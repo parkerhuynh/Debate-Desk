@@ -1,0 +1,89 @@
+# Builds the Podium desktop app (Mac .dmg, Windows installer) and attaches it to a GitHub Release.
+# Runs when a new version lands on main (package.json changes) and has no release yet, or by hand from the Actions tab.
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json, electron/**, .github/workflows/desktop.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: electron
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm pkg set version=${{ needs.version.outputs.version }}
+      - run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: podium-${{ matrix.os }}
+          path: |
+            electron/dist/*.dmg
+            electron/dist/*.exe
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          name: Podium ${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: 'true'
+          files: out/*
+          body: |
+            **Download:** Mac with Apple chip (M1 or newer): `Podium-mac-arm64.dmg` · Older Intel Mac: `Podium-mac-x64.dmg` · Windows: `Podium-Setup.exe`
+
+            The app isn't signed by Apple or Microsoft yet, so the first time you open it:
+            - **Mac:** open the .dmg and drag Podium to Applications, then open it. If macOS says it can't check it, go to System Settings → Privacy & Security, scroll down, and click **Open Anyway**.
+            - **Windows:** if SmartScreen appears, click **More info → Run anyway**.
+
+            After that Podium updates itself; you don't need to download it again.

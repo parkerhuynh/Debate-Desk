@@ -1,0 +1,141 @@
+// Podium as a real desktop app (Electron). No Node.js install and no Terminal needed.
+//
+// The app carries a copy of Podium's code (server.js, public/, package.json). On first launch it copies that
+// into a folder it can write to (Application Support on a Mac, AppData on Windows), so Podium's own
+// auto-updater keeps working there exactly as before. Your data lives in that folder's data/ subfolder.
+// If you used Podium before from a downloaded folder, your data is copied over the first time.
+//
+// The server runs as a separate background process, using the Node.js that's built into the app
+// (ELECTRON_RUN_AS_NODE), and the window shows http://127.0.0.1:4317.
+const { app, BrowserWindow, shell, session, Menu, dialog } = require('electron');
+const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
+const { spawn } = require('child_process');
+
+const PORT = 4317, ORIGIN = `http://127.0.0.1:${PORT}`;
+const BUNDLED = app.isPackaged ? path.join(process.resourcesPath, 'app-code') : path.join(__dirname, '..');
+const HOME_DIR = process.env.PODIUM_HOME || path.join(app.getPath('appData'), 'Podium');
+const APP_DIR = path.join(HOME_DIR, 'app');
+let win = null, server = null, quitting = false;
+
+const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const version = dir => (readJSON(path.join(dir, 'package.json')) || {}).version || '0.0.0';
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+
+// Where an older, downloaded-folder Podium kept its data, if there was one.
+function oldInstall() {
+  const home = os.homedir(), tries = [];
+  // the login item and the Applications launcher both remember the folder
+  const plist = path.join(home, 'Library', 'LaunchAgents', 'local.podium.server.plist');
+  const launcher = path.join(home, 'Applications', 'Podium.app', 'Contents', 'MacOS', 'Podium');
+  for (const f of [plist, launcher]) {
+    try { const m = fs.readFileSync(f, 'utf8').match(/(\/[^"<>\n]*?)\/(?:server\.js|start\.command|Contents\/MacOS)/g) || []; for (const x of m) tries.push(x.replace(/\/(server\.js|start\.command|Contents\/MacOS)$/, '')); } catch { }
+    try { const m = fs.readFileSync(f, 'utf8').match(/cd ["']?([^"'\n]+)["']?/); if (m) tries.push(m[1]); } catch { }
+  }
+  for (const base of ['', 'Documents', 'Desktop', 'Downloads', 'Developer', 'GitHub']) {
+    for (const name of ['debate-desk', 'Podium', 'podium', 'Podium-main', 'debate-desk-main', 'Debate Desk']) tries.push(path.join(home, base, name));
+  }
+  return tries.find(d => d && !d.startsWith(HOME_DIR) && fs.existsSync(path.join(d, 'data', 'state.json')) && fs.existsSync(path.join(d, 'server.js'))) || null;
+}
+
+// Put Podium's code where it can update itself, and bring over old data the first time.
+function prepare() {
+  fs.mkdirSync(APP_DIR, { recursive: true });
+  const fresh = !fs.existsSync(path.join(APP_DIR, 'server.js'));
+  if (fresh || newer(version(BUNDLED), version(APP_DIR))) {
+    for (const f of ['server.js', 'package.json', 'README.md', 'public']) {
+      const src = path.join(BUNDLED, f); if (fs.existsSync(src)) fs.cpSync(src, path.join(APP_DIR, f), { recursive: true, force: true });
+    }
+  }
+  if (!fs.existsSync(path.join(APP_DIR, 'data', 'state.json'))) {
+    const old = oldInstall();
+    if (old) {
+      fs.cpSync(path.join(old, 'data'), path.join(APP_DIR, 'data'), { recursive: true, force: false, errorOnExist: false });
+      for (const f of ['google-credentials.json']) if (fs.existsSync(path.join(old, f))) fs.copyFileSync(path.join(old, f), path.join(APP_DIR, f));
+      fs.writeFileSync(path.join(APP_DIR, 'data', 'imported-from.txt'), old + '\n');
+    }
+  }
+}
+
+function ping() {
+  return new Promise(ok => {
+    const rq = http.get(ORIGIN + '/api/update-check', { timeout: 1500 }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => { try { ok(JSON.parse(b)); } catch { ok(null); } }); });
+    rq.on('timeout', () => rq.destroy()); rq.on('error', () => ok(null));
+  });
+}
+function startServer() {
+  const log = fs.openSync(path.join(HOME_DIR, 'server.log'), 'a');
+  server = spawn(process.execPath, [path.join(APP_DIR, 'server.js')], {
+    cwd: APP_DIR, detached: true, stdio: ['ignore', log, log], windowsHide: true,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PODIUM_SHELL: 'electron' },
+  });
+  server.unref();
+}
+async function waitForServer(ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const r = await ping(); if (r && r.current) return r; await new Promise(r => setTimeout(r, 300)); }
+  return null;
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1360, height: 880, minWidth: 900, minHeight: 600, show: false, title: 'Podium',
+    backgroundColor: '#ffffff', autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  win.once('ready-to-show', () => win.show());
+  win.loadURL(ORIGIN + '/');
+  // Links to the web open in your browser; Podium's own pop-outs (the timer) open as app windows.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(ORIGIN)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, alwaysOnTop: /popout|timer/i.test(url), webPreferences: { contextIsolation: true, sandbox: true } } };
+    shell.openExternal(url); return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url.startsWith(ORIGIN)) return;
+    // Google sign-in for Calendar goes through Podium's server and comes back; anything else opens in the browser.
+    if (/^https:\/\/accounts\.google\.com\//.test(url)) return;
+    e.preventDefault(); shell.openExternal(url);
+  });
+  win.on('close', e => { if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
+  win.on('closed', () => { win = null; });
+}
+
+function menu() {
+  const mac = process.platform === 'darwin';
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac ? [{ role: 'appMenu' }] : [{ label: 'File', submenu: [{ role: 'quit' }] }]),
+    { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    { role: 'windowMenu' },
+    { role: 'help', submenu: [{ label: 'Podium on GitHub', click: () => shell.openExternal('https://github.com/parkerhuynh/Podium') }, { label: 'Show Podium’s folder', click: () => shell.openPath(APP_DIR) }] },
+  ]));
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+  app.whenReady().then(async () => {
+    app.setName('Podium');
+    menu();
+    // the flow's ~ and Cmd/Ctrl+Shift+V read the clipboard; the speech timer can beep
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['clipboard-read', 'clipboard-sanitized-write', 'notifications', 'media'].includes(perm)));
+    session.defaultSession.setPermissionCheckHandler((wc, perm) => ['clipboard-read', 'clipboard-sanitized-write', 'notifications'].includes(perm));
+    try { prepare(); } catch (e) { dialog.showErrorBox('Podium couldn’t set up its folder', String(e && e.message || e)); }
+    // A Podium may already be running (an older install's background server, or this app's from before).
+    // If it's a different version or folder, the new server asks it to quit and takes over.
+    const running = await ping();
+    if (!running || running.root !== APP_DIR || newer(version(APP_DIR), running.current)) startServer();
+    const ok = await waitForServer(90000); // the first start may download an update first
+    if (!ok) {
+      dialog.showErrorBox('Podium didn’t start', `Its log is at ${path.join(HOME_DIR, 'server.log')}. Try opening Podium again.`);
+      return app.quit();
+    }
+    createWindow();
+  });
+  app.on('activate', () => { if (win) win.show(); else if (app.isReady()) createWindow(); });
+  app.on('before-quit', () => {
+    quitting = true;
+    // Stop the background server too, so quitting Podium really quits it.
+    try { const rq = http.request(ORIGIN + '/api/quit', { method: 'POST', headers: { Origin: ORIGIN }, timeout: 1500 }); rq.on('error', () => { }); rq.end(); } catch { }
+  });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+}

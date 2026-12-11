@@ -1,4 +1,9 @@
 [
+  { "v": "1.15.0", "date": "2026-12-11", "items": [
+    "Podium is now a real desktop app for Mac and Windows: download it from GitHub Releases and open it. No Node.js and no Terminal needed.",
+    "It has its own window and Dock icon, updates itself, and brings over your tasks, maps, flows and Google connection from the old folder the first time.",
+    "The terms box's checkbox line no longer splits into columns."
+  ] },
   { "v": "1.14.1", "date": "2026-12-11", "items": [
     "Engine: now makes real .docx files with the debate-engine skill. It was being blocked from copying the skill's script, so no file got made.",
     "Engine: installs the Word-file library it needs if it's missing, and lists any step it wasn't allowed to do under the reply.",

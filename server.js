@@ -15,6 +15,9 @@ const ALLOWED_ORIGINS = [ORIGIN, `http://localhost:${PORT}`];
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
+// Set when Podium runs inside its desktop app (electron/main.js). The app has its own window and Dock icon,
+// so the browser launcher, the ~/Applications script app and the login item aren't used.
+const DESKTOP = process.env.PODIUM_SHELL === 'electron';
 const BACKUPS = path.join(DATA, 'backups');
 const STATE_FILE = path.join(DATA, 'state.json');
 const TOKEN_FILE = path.join(DATA, 'google-token.json');
@@ -70,7 +73,7 @@ async function applyUpdate() {
     const skip = new Set(['data', 'google-credentials.json', '.git', 'node_modules']);
     fs.cpSync(src, ROOT, { recursive: true, force: true, filter: f => !skip.has(path.relative(src, f).split(path.sep)[0]) });
     for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(ROOT, f), 0o755); } catch { }
-    if (process.platform === 'darwin' && hasMacApp()) try { installMacApp(); } catch { }
+    if (process.platform === 'darwin' && hasMacApp() && !DESKTOP) try { installMacApp(); } catch { }
     return v;
   } finally {
     updating = false;
@@ -465,7 +468,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/update-check') {
-    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && hasMacApp(), pwa: process.platform === 'darwin' && !!macShim() };
+    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
     try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
     return send(res, 200, out);
   }
@@ -485,6 +488,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/mac-app' && m === 'POST') {
+    if (DESKTOP) return send(res, 400, { error: 'You’re already using the Podium app' });
     if (process.platform !== 'darwin') return send(res, 400, { error: 'This is for Macs' });
     try { installMacApp(); } catch (e) { return send(res, 500, { error: e.message }); }
     let dock = false;
@@ -494,7 +498,7 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/mac-app/pwa' && m === 'POST') {
     // Called right after "Install as app": pin the browser's Podium app to the Dock and start Podium at login.
-    if (process.platform !== 'darwin') return send(res, 200, { ok: true });
+    if (process.platform !== 'darwin' || DESKTOP) return send(res, 200, { ok: true });
     let shim = null;
     for (let i = 0; i < 30 && !(shim = macShim()); i++) await new Promise(r => setTimeout(r, 500));
     let dock = false;
@@ -914,15 +918,36 @@ server.on('error', e => {
   }
   if (e.code === 'EADDRINUSE') {
     console.log(`Podium is already running at ${ORIGIN}`);
-    if (process.argv.includes('--open')) openApp();
+    if (process.argv.includes('--open') && !DESKTOP) openApp();
     setTimeout(() => process.exit(0), 500);
   } else { console.error(e); process.exit(1); }
 });
+
+// Inside the desktop app, the old way of starting Podium (a login item that runs a downloaded folder's server,
+// and the script app in ~/Applications) would start a second Podium that fights this one for the port.
+// Turn those off. The data was already copied over by the app on its first launch.
+function retireOldLauncher() {
+  if (process.platform !== 'darwin') return;
+  try {
+    if (fs.existsSync(LOGIN_AGENT)) {
+      try { execFileSync('launchctl', ['bootout', `gui/${process.getuid()}`, LOGIN_AGENT], { stdio: 'ignore' }); } catch { }
+      fs.rmSync(LOGIN_AGENT, { force: true });
+    }
+  } catch { }
+  for (const app of [MAC_APP, OLD_MAC_APP]) {
+    try {
+      const exe = path.join(app, 'Contents', 'MacOS', fs.existsSync(path.join(app, 'Contents', 'MacOS', 'Podium')) ? 'Podium' : 'Debate Desk');
+      // only the small script app Podium made itself, never anything else with that name
+      if (fs.existsSync(exe) && fs.statSync(exe).size < 20000 && /server\.js/.test(fs.readFileSync(exe, 'utf8'))) fs.rmSync(app, { recursive: true, force: true });
+    } catch { }
+  }
+}
 
 function start() {
   server.listen(PORT, HOST, () => {
     console.log(`\n  Podium ${PKG.version} is running → ${ORIGIN}`);
     console.log(`  Google Calendar: ${creds() ? (readJSON(TOKEN_FILE, null) ? 'connected' : 'ready to connect') : 'not set up (see README.md)'}`);
+    if (DESKTOP) return retireOldLauncher();
     console.log('  Leave this window open while you use the app. Ctrl+C to quit.\n');
     if (process.platform === 'darwin' && hasMacApp()) {
       try { installMacApp(); } catch { } // keeps the app pointing at this folder

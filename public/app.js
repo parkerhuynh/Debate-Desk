@@ -709,8 +709,8 @@ function renderNav() {
   const up = $('#upd');
   if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
   else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
-  else if (G.update && G.update.platform === 'darwin' && pwaPrompt && !G.update.pwa && !localStorage.getItem('dd-pwa-hide')) { up.hidden = false; up.innerHTML = `Give Podium its own Dock icon that shows when it’s open.<br><button class="link" data-a="pwa">Install as app</button> · <button class="link" data-a="pwa-hide">Not now</button>`; }
-  else if (G.update && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Podium like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
+  else if (G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' && pwaPrompt && !G.update.pwa && !localStorage.getItem('dd-pwa-hide')) { up.hidden = false; up.innerHTML = `Give Podium its own Dock icon that shows when it’s open.<br><button class="link" data-a="pwa">Install as app</button> · <button class="link" data-a="pwa-hide">Not now</button>`; }
+  else if (G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Podium like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
   else up.hidden = true;
   const g = $('#gbox');
   if (!G.configured) { g.innerHTML = `<div class="gs"><span class="dot"></span>Google Calendar</div><div class="glinks"><button class="link" data-g="setup">Set up sync</button></div>`; return; }
@@ -996,13 +996,13 @@ function openAppSettings() {
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
-    ${G.update && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
+    ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
       <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder and Dock so it opens like any other app, with no Terminal window.'}</p>
       <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div>
       <p class="note" style="margin-top:14px">${G.update.pwa ? 'Podium is installed as its own app: its window has a Podium Dock icon that shows when it’s open, and opening Podium again brings that window back. It starts quietly when you log in.' : 'Install Podium as its own app so its window gets a Podium Dock icon (with the dot that shows it’s open) instead of Chrome’s, and opening it again brings the same window back.'}</p>
       ${G.update.pwa ? '' : '<div class="actions" style="margin-top:10px"><button class="btn" data-a="pwa">Install as app</button></div>'}</div>` : ''}
-    <div><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
-      <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Podium</button></div></div>`, 'settings');
+    ${G.update && G.update.shell === 'electron' ? '' : `<div><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
+      <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Podium</button></div></div>`}`, 'settings');
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
@@ -1148,7 +1148,7 @@ function askTerms() {
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
     <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub. If you use them: partner sharing sends your shared rounds, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
     <p>Check every card against its source before you read it in a round.</p>
-    <label class="chk"><input type="checkbox" id="termsOk"> I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</label>
+    <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
   </div>`;
   document.body.appendChild(box);

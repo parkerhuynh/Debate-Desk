@@ -11,23 +11,34 @@ It runs on your own computer. Your data stays in the `data/` folder.
 
 ## Download
 
-On this GitHub page, click the green **Code** button, then **Download ZIP**. Unzip it.
+Get the app from the [latest release](https://github.com/parkerhuynh/Podium/releases/latest). Nothing else to install: no Node.js, no Terminal.
 
-## 1. Start it
+- **Mac with an Apple chip (M1 or newer):** [Podium-mac-arm64.dmg](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-arm64.dmg)
+- **Older Intel Mac:** [Podium-mac-x64.dmg](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-mac-x64.dmg)
+- **Windows:** [Podium-Setup.exe](https://github.com/parkerhuynh/Podium/releases/latest/download/Podium-Setup.exe)
 
-You need **Node.js** (free): https://nodejs.org (choose the LTS version). Nothing else to install.
+Not sure which Mac you have? Apple menu → About This Mac. "Chip: Apple M…" means Apple chip; "Processor: Intel" means Intel.
 
-- **Mac:** double-click `start.command`. If macOS blocks it the first time, right-click it, choose **Open**, then **Open** again.
-- **Windows:** double-click `start.bat`.
-- **Any system:** open a terminal in this folder and run `npm start`.
+## 1. Open it
 
-**Mac:** keep the folder in your home folder (Finder → Go → Home), not in Downloads, Documents or Desktop. macOS blocks Terminal from those folders.
+- **Mac:** open the .dmg and drag **Podium** into **Applications**. Open Podium from Applications or Launchpad.
+  The app isn't signed by Apple yet, so the first time macOS may say it can't check it. Click **Done**, then go to
+  **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Podium. You only do this once.
+- **Windows:** run **Podium-Setup.exe**. If SmartScreen appears, click **More info → Run anyway**. Podium is then in the Start menu and on your desktop.
 
-The app opens in its own window at http://127.0.0.1:4317. Keep the small terminal window open while you use it.
+Podium has its own window and Dock/taskbar icon. On a Mac, closing the window keeps it ready in the Dock; **⌘Q** quits it.
+It updates itself, so you only download it once.
 
-**To make it a real app with a dock/taskbar icon:** in Chrome or Edge, open http://127.0.0.1:4317, then click
-**⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
-You still need to run the start file first (or set it to run at login).
+**Used Podium before from the downloaded folder?** The app copies your tasks, maps, flows and Google connection over the first time it opens,
+and turns off the old launcher so only one Podium runs. Your old folder isn't changed; delete it once you've checked everything is there.
+
+Your data is in Podium's folder (**Help → Show Podium's folder**): `~/Library/Application Support/Podium/app` on a Mac,
+`%APPDATA%\Podium\app` on Windows.
+
+### Running from the code instead
+You can still run Podium from the source with **Node.js** (https://nodejs.org, LTS): click the green **Code** button → **Download ZIP**, unzip it, then
+double-click `start.command` (Mac) or `start.bat` (Windows), or run `npm start` in the folder. It opens at http://127.0.0.1:4317.
+To build the desktop app yourself: `cd electron && npm install && npx electron-builder`.
 
 ## 2. Connect Google Calendar (one-time, about 5 minutes)
 
@@ -38,7 +49,7 @@ Google requires every app to have its own "OAuth client". Make yours:
 3. **Google Auth Platform → Branding** (the OAuth consent screen): pick **External**, enter an app name and your email.
    Under **Audience**, add your Google account as a **Test user**.
 4. **Clients → Create client** → type **Desktop app** → **Create** → **Download JSON**.
-5. Rename the downloaded file to `google-credentials.json` and put it in this folder, next to `server.js`.
+5. Rename the downloaded file to `google-credentials.json` and put it in Podium's folder, next to `server.js` (in the app: **Help → Show Podium's folder**).
 6. Restart Podium and click **Connect** in the bottom left.
 
 Google will say the app is "unverified". It's your own app, so click **Continue**.
@@ -60,15 +71,8 @@ Coming from version 1.2.0 or older? Quit the app and double-click `update.comman
 After that, updates are automatic.
 
 ## Open it without Terminal
-- **Mac:** start Podium once with `start.command`, then click **Add to Applications** in the sidebar (or Settings → Mac app).
-  Podium is now in your Applications folder, Launchpad and your Dock (the Dock blinks once while it adds the icon). It opens with no Terminal window.
-  Already had the app? It's added to your Dock the next time Podium starts. If you remove it from the Dock, Podium leaves it removed.
-  If you move the debate-desk folder, run `start.command` from the new place once and the app follows it.
-  Opening Podium while it's already open brings its window back instead of opening a second one.
-  For a Dock icon that shows when Podium is open: click **Install as app** in the sidebar (or Settings → Mac app) in Chrome or Edge.
-  Podium then gets its own window and Dock icon, and starts quietly when you log in.
-- **Windows:** double-click `Debate Desk.vbs`. To put it on your desktop: right-click it → Send to → Desktop (create shortcut).
-- Podium keeps running quietly after you close its window. **Settings → Quit Podium** stops it.
+Use the desktop app (see **Download** above). If you run Podium from the code folder instead, the older options still work:
+**Add to Applications** in the sidebar (Mac), or `Debate Desk.vbs` (Windows). Podium keeps running quietly after you close its window; **Settings → Quit Podium** stops it.
 
 ## Using it
 - **1 Tasks:** type and press Enter. Pick a category: Debate, School, Work or Personal. ▶ starts the timer on a task. Click a task to edit it.
