@@ -1,6 +1,6 @@
 {
   "name": "debate-desk",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "Local, minimal to-do list, calendar (Google Calendar sync), debate research map and work tracker.",
   "main": "server.js",
@@ -14,6 +14,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/parkerhuynh/debate-desk"
+    "url": "https://github.com/parkerhuynh/Podium"
   }
 }

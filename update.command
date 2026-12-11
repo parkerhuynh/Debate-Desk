@@ -1,7 +1,7 @@
 #!/bin/bash
 # Double-click to update Podium to the newest version (Mac).
 # Your tasks, map, tracked time and Google connection are kept.
-REPO="parkerhuynh/debate-desk"
+REPO="parkerhuynh/Podium"
 cd "$(dirname "$0")" || exit 1
 if ! ls . >/dev/null 2>&1; then
   echo "macOS isn't letting Terminal open this folder. Move debate-desk into your home folder (Finder: Shift+Cmd+H) and try again."
