@@ -697,7 +697,17 @@ async function sendToSpeechDoc(items) {
   if (d.pending) return { ok: true, pending: 'consent' };
   const doc = (d.docs || []).find(x => x.isSpeech);
   if (!doc) return { ok: false, error: 'no-speech' };
-  // Runs of the same kind go in one insert (CardMirror makes one heading, tag or analytic per line).
+  // One insert in CardMirror's own markup, so the analytics land under the heading. (Sent one role at a time,
+  // CardMirror snaps a heading to the nearest outline slot but puts analytics at the cursor, so they could part.)
+  const h = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = items.map(it => it.role === 'block' ? `<h3 class="pmd-block">${h(it.text)}</h3>`
+    : it.role === 'tag' ? `<div class="pmd-card"><h4 class="pmd-tag">${h(it.text)}</h4></div>`
+    : `<div class="pmd-analytic-unit"><p class="pmd-analytic">${h(it.text)}</p></div>`).join('');
+  const one = await cmCall(s, 'POST', '/insert', { text: items.map(it => it.text).join('\n'), html, role: 'analytic', target: doc.target });
+  if (one.pending) return { ok: true, pending: 'consent' };
+  if (one.ok) return { ok: true, title: doc.title || '' };
+  if (one.error !== 'bad-request') return one;
+  // An older CardMirror that refuses the markup: one role at a time, as before.
   const groups = [];
   for (const it of items) { const last = groups[groups.length - 1]; if (last && last.role === it.role) last.text += '\n' + it.text; else groups.push({ ...it }); }
   for (const g of groups) {

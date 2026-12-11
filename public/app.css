@@ -791,3 +791,22 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fcadd input{flex:1;border:1px solid var(--fg);padding:5px 8px;font:13px inherit;background:var(--bg);color:var(--fg)}
 .fcempty{margin-top:4px}
 @media (max-width:1180px){.speechbar{gap:8px;padding:5px 8px}.speechbar .spchips{gap:3px}.speechbar .ftimer{gap:5px}.speechbar .fclock{font-size:22px;margin-right:0}.speechbar .fsep{margin:0 2px}}
+/* Flow macros */
+.machead,.macrow{display:grid;grid-template-columns:34px 110px 1fr 26px;gap:6px;align-items:center}
+.machead{margin:14px 0 4px}
+.maclist{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.mackey{font:11px var(--mono);opacity:.7;text-align:center}
+.macrow input{border:1px solid var(--fg);padding:5px 7px;font:13px inherit;background:var(--bg);color:var(--fg);min-width:0}
+.macab{font-family:var(--mono)!important}
+/* New round: the 1AC's advantages */
+.advask{margin:4px 0 14px}
+.advask .note{margin:4px 0 8px}
+.advrow{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;margin:0 0 4px!important}.advrow .advn{flex:none;margin:0!important;display:inline!important}
+.advn{font:11px var(--mono);width:14px;opacity:.7}
+.advrow input{flex:1}
+/* Flow: How to flow page */
+.drawer h3.fhh{font-size:13px;margin:20px 0 6px;text-transform:uppercase;letter-spacing:.08em;font-family:var(--mono)}
+.fhelp{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:6px 14px;margin:0;font-size:13px;line-height:1.45}
+.fhelp dt{white-space:nowrap}
+.fhelp dd{margin:0}
+.fhelp kbd{font:11px var(--mono);border:1px solid var(--fg);padding:0 4px;border-radius:2px}

@@ -93,6 +93,10 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
   **Flow a doc** (or drag a file onto the flow) reads a Word .docx (Verbatim works) or .txt: each tag becomes a box with its author and year, analytics are kept, card text is skipped, and each block heading gets its own sheet.
   **~ (tilde) sends to CardMirror:** select boxes on the flow and press `~`. They go into the doc you marked as the speech doc in CardMirror: the sheet's name as a block heading, each box under it as an analytic. CardMirror must be open; the first time it asks whether to allow Podium (pick Always Allow). Turn the heading off in Flow settings.
   **⌘/Ctrl+Enter: another response to the same argument.** Type a response, press ⌘/Ctrl+Enter, and type the next one: it goes on the line below,
+  **New round:** the form asks for the 1AC's advantages (or contentions) first; each gets its own sheet. Leave them empty for one Case sheet. Add more later with + Advantage.
+  **Macros:** your shortcuts for things you write often. Type a shortcut and press space (pdb becomes Perm do both), or press ⌥/Alt+1 to 9 for your first nine. Edit them with **Macros** in the flow toolbar.
+  **How to** in the flow toolbar lists every key and trick for flowing.
+  **~ to CardMirror:** the selected boxes go into your speech doc as analytics under the sheet's name as a heading, in one piece.
   and if that line already has the next argument, Podium opens a fresh line so every response stays beside the argument it answers. Responses to the same argument join into one tinted block with a bar down its left side.
   **Number** (in the flow toolbar, or Flow settings) numbers each argument in a column 1, 2, 3, and letters several responses to one argument 1a, 1b, 1c. Click it again to turn numbering off.
   **The starred and dropped list** beside the flow: click a heading to fold that list, or **»** to fold the whole panel into a thin strip (click it to open it again).

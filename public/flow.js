@@ -58,6 +58,111 @@ function migrateBlock(f) {
 }
 const SHEET_KINDS = [['Case', 'A'], ['Advantage', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
 const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
+const ALT = navigator.platform.startsWith('Mac') ? '⌥' : 'Alt+';
+
+/* ---------- macros: your own shortcuts for things you write often ---------- */
+// Type a macro's shortcut and a space (or Enter/Tab) and it turns into its text. ⌥/Alt+1–9 drops in the first nine.
+const DEFAULT_MACROS = [
+  { ab: 'pdb', text: 'Perm do both' }, { ab: 'pdcp', text: 'Perm do the CP' }, { ab: 'nl', text: 'No link' }, { ab: 'nu', text: 'Non-unique' },
+  { ab: 'lt', text: 'Link turn' }, { ab: 'it', text: 'Impact turn' }, { ab: 'sd', text: 'Solvency deficit' }, { ab: 'ow', text: 'Outweighs' }, { ab: 'ca', text: 'Cross-apply' },
+];
+const macros = () => Array.isArray(S.settings.flowMacros) ? S.settings.flowMacros : DEFAULT_MACROS;
+const macroFor = w => { w = String(w || '').toLowerCase(); return w ? macros().find(m => m.ab && m.ab.toLowerCase() === w && m.text) : null; };
+// ⌥/Alt+1–9 (by key position, since ⌥1 types ¡ on a Mac). undefined: not a macro key; null: a key with no macro yet.
+const macroKey = e => e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code || '') ? (macros()[+e.code.slice(5) - 1] || null) : undefined;
+// In a box being edited: if the word just before the caret is a shortcut, swap it for the macro's text.
+function expandInBox(el, after) {
+  const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return false;
+  const r = sel.getRangeAt(0), node = r.startContainer; if (node.nodeType !== 3 || !el.contains(node)) return false;
+  const before = node.textContent.slice(0, r.startOffset), m = before.match(/(^|\s)(\S+)$/), mac = m && macroFor(m[2]);
+  if (!mac) return false;
+  const w = document.createRange(); w.setStart(node, r.startOffset - m[2].length); w.setEnd(node, r.startOffset);
+  sel.removeAllRanges(); sel.addRange(w);
+  document.execCommand('insertText', false, mac.text + (after || ''));
+  return true;
+}
+function expandInBar(inp, after) {
+  const at = inp.selectionStart; if (at !== inp.selectionEnd) return false;
+  const m = inp.value.slice(0, at).match(/(^|\s)(\S+)$/), mac = m && macroFor(m[2]); if (!mac) return false;
+  inp.setRangeText(mac.text + (after || ''), at - m[2].length, at, 'end');
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+// Everything about using the flow, in one page (it used to run along the bottom of the flow).
+function openFlowHelp() {
+  const k = t => `<kbd>${t}</kbd>`;
+  const sec = (title, rows) => `<h3 class="fhh">${title}</h3><dl class="fhelp">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  openDrawer(`<div class="lbl">Flow</div><h2>How to flow</h2>
+    ${sec('Writing', [
+      [`Just type`, 'Writes in the selected box.'],
+      [k('Enter'), 'Saves the box and goes to the next line.'],
+      [k('⇧Enter'), 'A new line inside the same box.'],
+      [k('Tab') + ' / ' + k('⇧Tab'), 'Next speech / the speech before.'],
+      [k('Esc'), 'Stops writing and undoes what you typed in that box.'],
+      [k('Enter') + ' or ' + k('F2'), 'Edits the selected box.'],
+      [k('Delete'), 'Clears the selected boxes.'],
+    ])}
+    ${sec('Answering arguments', [
+      [k(MOD + 'Enter'), 'Another response to the same argument: type it on the line below. The responses get a tinted block and, with Number on, the letters 1a, 1b, 1c.'],
+      [k(MOD + '⇧Enter'), 'Adds an empty line above.'],
+      [k(MOD + '⇧Delete'), 'Deletes the line.'],
+      ['Number', 'In the toolbar: numbers each argument 1, 2, 3.'],
+    ])}
+    ${sec('Macros', [
+      ['A shortcut + ' + k('space'), 'Turns into its text: pdb becomes Perm do both.'],
+      [k(ALT + '1') + ' to ' + k(ALT + '9'), 'Puts in one of your first nine macros.'],
+      ['Macros', 'In the toolbar: add, change or remove your own.'],
+    ])}
+    ${sec('Moving and selecting', [
+      ['Arrows', 'Move. ' + k('⇧') + ' + arrows selects several boxes; ' + k(MOD) + ' + arrows jumps to the end of what’s written.'],
+      [k('Home') + ' / ' + k('End'), 'First / last speech.'],
+      [k('PgUp') + ' / ' + k('PgDn'), 'Up or down a screen.'],
+      [k(MOD + 'A'), 'Selects the whole sheet.'],
+      ['Drag', 'Selects boxes. Drag a selection’s edge to move it.'],
+      [k(MOD + 'Z') + ' / ' + k(MOD + '⇧Z'), 'Undo / redo.'],
+    ])}
+    ${sec('Marking arguments', [
+      [k(MOD + 'E'), 'Extend: copies the argument into the team’s next speech.'],
+      [k(MOD + '*'), 'Star it.'],
+      [k(MOD + 'D'), 'Mark it dropped (press again to undo).'],
+      ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
+    ])}
+    ${sec('Speech docs', [
+      [k('~'), 'Sends the selected boxes to your CardMirror speech doc: the sheet name as the heading and the boxes as analytics under it.'],
+      [k(MOD + '⇧V'), 'Flows what you copied in Verbatim or CardMirror (tags and analytics).'],
+      [k(MOD + 'C') + ' / ' + k(MOD + 'V'), 'Copy and paste, also to and from Google Sheets or Excel.'],
+    ])}
+    ${sec('Sheets and timer', [
+      ['+ Advantage, + DA …', 'Under the flow: adds a sheet. Double-click a sheet’s tab to rename, move or delete it.'],
+      ['Speech buttons', 'Above the flow: pick the speech, then Start. Aff / Neg run each side’s prep time.'],
+      ['Columns', 'Drag a column’s edge to size it; double-click the edge to reset it.'],
+    ])}`, 'flowhelp');
+}
+function openMacros() {
+  const list = macros().map(m => ({ ...m }));
+  const paint = () => {
+    $('#macList').innerHTML = list.map((m, i) => `<div class="macrow" data-mi="${i}">
+      <span class="mackey" title="${i < 9 ? `Press ${ALT}${i + 1} on the flow to put this in` : 'Only the first nine get a key'}">${i < 9 ? ALT + (i + 1) : ''}</span>
+      <input class="macab" data-mf="ab" value="${esc(m.ab || '')}" placeholder="pdb" aria-label="Shortcut" spellcheck="false" maxlength="20">
+      <input class="mactext" data-mf="text" value="${esc(m.text || '')}" placeholder="Perm do both" aria-label="Text it writes">
+      <button class="iconbtn sm" data-mdel="${i}" aria-label="Delete this macro" title="Delete">×</button></div>`).join('')
+      || '<p class="note">No macros. Add one below.</p>';
+  };
+  const store = () => { S.settings.flowMacros = list.map(m => ({ ab: String(m.ab || '').trim().replace(/\s+/g, ''), text: String(m.text || '').trim() })); save(); };
+  openDrawer(`<div class="lbl">Flow</div><h2>Macros</h2>
+    <p class="note">Shortcuts for things you write often. On the flow, type a shortcut and press space and it turns into its text. Or press <b>${ALT}1</b> to <b>${ALT}9</b> to put in one of the first nine, in this order.</p>
+    <div class="machead"><span></span><span class="lbl">Shortcut</span><span class="lbl">Writes</span><span></span></div>
+    <div id="macList" class="maclist"></div>
+    <div class="actions"><button class="btn solid" data-madd>+ Add macro</button><button class="btn" data-mreset>Back to the starting set</button></div>`, 'macros');
+  paint();
+  drawer.oninput = e => { const row = e.target.closest('[data-mi]'); if (!row || !e.target.dataset.mf) return; list[+row.dataset.mi][e.target.dataset.mf] = e.target.value; store(); };
+  drawer.onclick = e => {
+    const t = e.target;
+    if (t.closest('[data-madd]')) { list.push({ ab: '', text: '' }); paint(); store(); const r = $$('#macList .macab'); r[r.length - 1].focus(); }
+    else if (t.closest('[data-mdel]')) { list.splice(+t.closest('[data-mdel]').dataset.mdel, 1); paint(); store(); }
+    else if (t.closest('[data-mreset]')) { list.splice(0, list.length, ...DEFAULT_MACROS.map(m => ({ ...m }))); S.settings.flowMacros = null; save(); paint(); }
+  };
+}
 
 VIEWS.push('flow');
 RENDERERS.flow = renderFlow;
@@ -195,7 +300,7 @@ function renderFlow() {
     </div>
     <div class="sheettabs" role="tablist" aria-label="Sheets">
       ${f.sheets.map(s => `<button role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="Double-click for sheet options">${esc(s.name)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</button>`).join('')}
-      <span class="addsheet">${SHEET_KINDS.map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
+      <span class="addsheet">${SHEET_KINDS.filter(([n]) => n !== 'Case').map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
       <span class="grow"></span>
       <button class="link" data-fa="sheetmenu">Sheet options</button>
     </div>
@@ -209,6 +314,8 @@ function renderFlow() {
       <button class="tb ext" data-ft="ext" title="Mark extended (${MOD}E)">${ic('ext')}<span>Extend</span></button>
       <button class="tb" data-ft="clearmarks" title="Clear star, dropped and extended marks">${ic('eraser')}<span>Clear marks</span></button>
       <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span><span>Number</span></button>
+      <button class="tb" data-ft="macros" title="Your shortcuts: type one and press space, or ${ALT}1–9"><span class="tbnum" aria-hidden="true">${ALT.replace('+', '')}1</span><span>Macros</span></button>
+      <button class="tb" data-ft="help" title="How to flow: every key and trick"><span class="tbnum" aria-hidden="true">?</span><span>How to</span></button>
       <span class="tsep"></span>
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
@@ -219,8 +326,7 @@ function renderFlow() {
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
       <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
       <aside class="droppanel ${S.settings.flowPanelMin ? 'min' : ''}" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
-    </div>
-    <div class="fhint lbl">~ sends the selected boxes to your CardMirror speech doc · ${MOD}⇧V flows what you copied in Verbatim or CardMirror · Type to write · Enter next line · ${MOD}Enter another response to the same argument · Tab next speech · ⇧Enter new line in a box · drag to select · drag a selection’s edge to move it · ${MOD}C / ${MOD}V copy and paste with Sheets</div>`;
+    </div>`;
   paintSel(false);
   if (hadFocus) $('#gridScroll').focus({ preventScroll: true });
 }
@@ -300,7 +406,7 @@ function dropPanelHtml(f) {
   return `<div class="dptop"><button class="link dpmin" data-dpmin title="Fold this panel away for more room" aria-label="Fold the panel away">»</button></div>${sec('st', '★ Starred', stars, 'st')}
     ${sec('n', 'Dropped by the neg', byN, 'dr')}
     ${sec('a', 'Dropped by the aff', byA, 'dr')}
-    <p class="note" style="margin-top:14px">An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. Use Dropped or Answered to override.</p>`;
+`;
 }
 
 // refresh marks without rebuilding the grid (keeps an open edit where it is)
@@ -460,6 +566,8 @@ function tool(name) {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
   if (ui.fedit) commitEdit();
   if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
+  if (name === 'macros') return openMacros();
+  if (name === 'help') return openFlowHelp();
   if (name === 'number') {
     S.settings.flowNumber = !S.settings.flowNumber; save();
     const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', S.settings.flowNumber); b.setAttribute('aria-pressed', S.settings.flowNumber); }
@@ -665,6 +773,7 @@ async function openFolderSettings(msg) {
 }
 
 /* ---------- rounds and sheets ---------- */
+const advInput = n => `<label class="advrow"><span class="advn">${n}</span><input name="adv${n}" placeholder="${n === 1 ? 'e.g. Economy' : n === 2 ? 'e.g. Pandemics' : 'Advantage ' + n}" aria-label="Advantage ${n}"></label>`;
 function openRoundForm(f) {
   const isNew = !f;
   const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today() };
@@ -675,6 +784,10 @@ function openRoundForm(f) {
         <label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label></div>
       <div class="row2"><label><span class="lbl">Opponent</span><input name="opp" value="${esc(d.opp)}" placeholder="School and team code"></label>
         <label><span class="lbl">Judge</span><input name="judge" value="${esc(d.judge)}"></label></div>
+      ${isNew ? `<div class="advask"><span class="lbl">The 1AC’s advantages (or contentions)</span>
+        <p class="note">Each one gets its own sheet. Leave them empty to start with one Case sheet; you can add more later with + Advantage.</p>
+        <div id="advList">${[1, 2].map(advInput).join('')}</div>
+        <button type="button" class="link" data-a="addadv">+ Another advantage</button></div>` : ''}
       <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff / Pro / Gov'], ['N', 'Neg / Con / Opp']], d.side)}</label>
       <label><span class="lbl">Event and speech times</span><select name="format">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === d.format ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-a="delround">Delete round</button>'}</div>
@@ -683,13 +796,16 @@ function openRoundForm(f) {
     e.preventDefault(); const fm = e.target, side = segVal($('[data-seg=side]', fm));
     const vals = { tournament: fm.tournament.value.trim(), round: fm.round.value.trim(), opp: fm.opp.value.trim(), judge: fm.judge.value.trim(), date: fm.date.value, side };
     if (isNew) {
-      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: [newSheet('Case', 'A')] };
+      const advs = $$('#advList input', fm).map(i => i.value.trim()).filter(Boolean);
+      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Case', 'A')] };
       flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
     } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
     save(); closeDrawer(); renderFlow();
     if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);
   });
+  if (isNew) setTimeout(() => { const i = $('#advList input'); if (i) i.focus(); }, 0);
   drawer.onclick = e => {
+    if (e.target.closest('[data-a=addadv]')) { const l = $('#advList'), n = l.children.length + 1; l.insertAdjacentHTML('beforeend', advInput(n)); l.lastElementChild.querySelector('input').focus(); return; }
     if (e.target.closest('[data-a=delround]') && confirm('Delete this round’s flow? Files already saved to Dropbox stay there.')) {
       S.flows = flows().filter(x => x !== f); ui.flowId = null; ui.sheetId = null; save(); closeDrawer(); renderFlow();
     }
@@ -761,6 +877,12 @@ function onGridKey(e) {
   if (e.target.id !== 'gridScroll' || e.isComposing) return;
   const s = fsel(), mod = e.metaKey || e.ctrlKey, k = e.key;
   const handled = () => { e.preventDefault(); e.stopPropagation(); };
+  const mk = macroKey(e);
+  if (mk !== undefined) {
+    handled(); if (!mk || !mk.text) return toast('No macro on that key yet. Add one under Macros.');
+    const f = curFlow(), sh = curSheet(f), cur = sh.cells[cellKey(s.ar, visCols(f, sh)[s.ac])] || '';
+    return startEdit((cur ? cur.replace(/\s+$/, '') + ' ' : '') + mk.text);
+  }
   const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   if (arrows[k]) {
     handled(); const [dr, dc] = arrows[k];
@@ -804,6 +926,10 @@ function onEditKey(e) {
   const ed = ui.fedit; if (!ed || !e.target.classList.contains('ct') || e.isComposing) return;
   const k = e.key, mod = e.metaKey || e.ctrlKey, sh = curSheet(curFlow()), s = fsel();
   e.stopPropagation();
+  const mk = macroKey(e);
+  if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) document.execCommand('insertText', false, mk.text); return; }
+  if (k === ' ' && !mod && !e.altKey && expandInBox(e.target, ' ')) { e.preventDefault(); return; }
+  if ((k === 'Enter' || k === 'Tab') && !e.shiftKey) expandInBox(e.target);
   if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
   if (k === 'Enter' && mod && e.shiftKey) { e.preventDefault(); commitEdit(); return tool('rowabove'); }
   if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return anotherResponse(sh, s); }
@@ -976,6 +1102,10 @@ function bindGridPointer(v) {
 function onBarKey(e) {
   e.stopPropagation();
   const s = fsel(), sh = curSheet(curFlow());
+  const mk = macroKey(e);
+  if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) { e.target.setRangeText(mk.text, e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+  if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && expandInBar(e.target, ' ')) { e.preventDefault(); return; }
+  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) expandInBar(e.target);
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey) { e.preventDefault(); gridEl().focus(); refreshDrops(true); return anotherResponse(sh, s); }
   if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); const wrote = !!e.target.value.trim(); gridEl().focus(); refreshDrops(true); return enterDown(sh, s, wrote); }
   if (e.key === 'Tab') { e.preventDefault(); gridEl().focus(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
@@ -1274,6 +1404,7 @@ async function openFlowSettings() {
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
+    <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
     <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
     <div><div class="lbl h">~ sends to your CardMirror speech doc</div>
       <p class="note">Select boxes on the flow and press <b>~</b>: the sheet’s name goes into CardMirror’s speech doc as a block heading, with each box under it as an analytic (header boxes come in as tags). CardMirror must be open with a speech doc marked. The first time, CardMirror asks whether to allow Podium: pick <b>Always Allow</b>.</p>
@@ -1288,6 +1419,7 @@ async function openFlowSettings() {
   segSet('fsound', v => { st.flowSound = v === 'on'; });
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
+  $('#fsMacros').addEventListener('click', openMacros);
   $('#setFmt').addEventListener('change', e => { st.flowFormat = e.target.value; save(); });
   $('#fcw').addEventListener('input', e => { st.flowColW = +e.target.value; $('#fcwV').textContent = e.target.value + 'px'; if (st.flowColMode !== 'fixed') { st.flowColMode = 'fixed'; $$('[data-seg=fcols] button', drawer).forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); } reflow(); });
   $('#ffs').addEventListener('input', e => { st.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });

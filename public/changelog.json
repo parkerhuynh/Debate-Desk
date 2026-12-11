@@ -1,4 +1,10 @@
 [
+  { "v": "1.19.0", "date": "2026-12-11", "items": [
+    "Flow: starting a new round asks for the 1AC's advantages first, and each one gets its own sheet. The + Case button is gone (+ Advantage adds one later).",
+    "Flow: macros. Make your own shortcuts for things you write often: type one and press space (pdb becomes Perm do both), or press Option/Alt+1 to 9. Edit them with Macros in the flow toolbar.",
+    "Flow: ~ to CardMirror now puts your analytics under the sheet's heading in the speech doc, all in one piece.",
+    "Flow: the line of instructions under the flow is gone. Everything is on its own page now: How to in the flow toolbar."
+  ] },
   { "v": "1.18.2", "date": "2026-12-11", "items": [
     "Flow: the speech timer row is centered, and its buttons are wider and easier to click (they shrink only on small screens)."
   ] },
