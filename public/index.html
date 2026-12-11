@@ -27,6 +27,8 @@
   <button class="v" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
   <button class="v" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>8</kbd></button>
   <button class="v" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
+  <button class="v" data-view="cut"><i data-ic="cut"></i><span>Cut a card</span></button>
+  <button class="v" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
@@ -116,6 +118,8 @@
   <section tabindex="-1" class="view" id="v-engine"></section>
   <!-- FILES (built by files.js) -->
   <section tabindex="-1" class="view" id="v-files"></section>
+  <section tabindex="-1" class="view" id="v-cut"></section>
+  <section tabindex="-1" class="view" id="v-tourn"></section>
 
   <!-- TRACKER -->
   <section tabindex="-1" class="view" id="v-tracker">
@@ -157,6 +161,8 @@
 <script src="/cards.js"></script>
 <script src="/checklist.js"></script>
 <script src="/files.js"></script>
+<script src="/cutter.js"></script>
+<script src="/tourn.js"></script>
 <script src="/tour.js"></script>
 </body>
 </html>

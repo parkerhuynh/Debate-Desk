@@ -93,6 +93,8 @@ function seedBoard() {
 
 /* ================= icons ================= */
 const ICONS = {
+  cut: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 19M8.6 15.4 20 5"/>',
+  trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 21h8M9 18h6"/>',
   files: '<path d="M3 6h7l2 2h9v12H3z"/><circle cx="12" cy="14" r="2.6"/><path d="M14 16l2.5 2.5"/>',
   doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   tasks: '<rect x="3" y="3" width="18" height="18"/><path d="M7.5 12.5l3 3 6-7"/>',

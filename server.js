@@ -473,6 +473,12 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true });
   }
 
+  if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
+  if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
+  if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/cut/save' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutSave(b)); } catch (e) { return send(res, 200, { error: 'Couldn’t save: ' + (e.code === 'EEXIST' ? 'that file already exists.' : e.code === 'EBUSY' || e.code === 'EPERM' ? 'the file is open or locked.' : e.message) }); } }
+  if (p === '/api/cut/cardmirror' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cardToCM(b.card || {})); }
+
   if (p === '/api/cardmirror/speech' && m === 'POST') {
     const b = await readBody(req);
     const ROLES = ['block', 'hat', 'pocket', 'tag', 'analytic'];
@@ -716,6 +722,221 @@ async function sendToSpeechDoc(items) {
     if (r.pending) return { ok: true, pending: 'consent' };
   }
   return { ok: true, title: doc.title || '' };
+}
+
+/* ---------------- Card cutter: article in, card out (no AI) ---------------- */
+// Fetches a page (or reads a file you open), pulls out the article's paragraphs and what a cite needs (authors,
+// date, title, site), and writes cut cards into Word files in your folders. Everything runs on this computer.
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', hellip: '…', copy: '©', reg: '®', trade: '™', middot: '·', bull: '•', shy: '', thinsp: ' ', ensp: ' ', emsp: ' ' };
+const decodeEnt = s => String(s || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => e[0] === '#' ? (() => { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1); try { return String.fromCodePoint(n); } catch { return ''; } })() : ENT[e.toLowerCase()] ?? m);
+const stripTags = s => decodeEnt(String(s || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')).replace(/[\s ]+/g, ' ').trim();
+function htmlAttrs(tag) { const o = {}; for (const m of tag.matchAll(/([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/g)) o[m[1].toLowerCase()] = decodeEnt(m[3] ?? m[4] ?? m[5] ?? ''); return o; }
+
+// The article: paragraphs from <article> (or the page part with the most paragraph text), and its cite details.
+function extractArticle(html, url) {
+  const meta = {}, metas = {};
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const a = htmlAttrs(m[0]), k = (a.name || a.property || a.itemprop || '').toLowerCase();
+    if (k && a.content) (metas[k] = metas[k] || []).push(a.content.trim());
+  }
+  const first = (...ks) => { for (const k of ks) if (metas[k] && metas[k][0]) return metas[k][0]; return ''; };
+  // JSON-LD: most news sites describe the article there
+  let ld = {};
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x['@graph']) walk(x['@graph']);
+        const t = [].concat(x['@type'] || []).join(' '); if (/Article|Report|Posting|Blog|Scholarly/i.test(t) && !ld.headline) ld = x; };
+      walk(JSON.parse(m[1].trim()));
+    } catch { }
+  }
+  const names = v => [].concat(v || []).map(a => typeof a === 'string' ? a : a && a.name).filter(Boolean).map(s => String(s).trim());
+  let authors = metas.citation_author || [];
+  if (!authors.length) authors = names(ld.author);
+  if (!authors.length) authors = [first('author', 'article:author', 'parsely-author', 'sailthru.author', 'dc.creator')].filter(a => a && !/^https?:/.test(a));
+  if (!authors.length) { const b = html.match(/class=["'][^"']*\b(byline|author-name|author)[^"']*["'][^>]*>([\s\S]{0,300}?)<\//i); if (b) { const t = stripTags(b[2]).replace(/^by\s+/i, ''); if (t && t.length < 80) authors = [t]; } }
+  authors = [...new Set(authors.flatMap(a => a.split(/\s*(?:,| and |&)\s*(?=[A-Z])/)).map(a => a.replace(/^by\s+/i, '').trim()).filter(a => a && a.length < 80))].slice(0, 12);
+  const date = first('citation_publication_date', 'citation_date', 'article:published_time', 'datepublished', 'date', 'dc.date', 'parsely-pub-date', 'sailthru.date') || ld.datePublished || ld.dateCreated
+    || ((html.match(/<time[^>]+datetime=["']([^"']+)["']/i) || [])[1]) || '';
+  const title = first('citation_title', 'og:title', 'twitter:title') || ld.headline || stripTags((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+  const site = first('citation_journal_title', 'og:site_name', 'application-name') || (ld.publisher && ld.publisher.name) || (url ? new URL(url).hostname.replace(/^www\./, '') : '');
+  const doi = first('citation_doi', 'dc.identifier');
+  // the text
+  let body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|template|iframe|form|nav|header|footer|aside|figure|button|select)\b[\s\S]*?<\/\1>/gi, ' ');
+  const arts = [...body.matchAll(/<article\b[\s\S]*?<\/article>/gi)].map(m => m[0]);
+  const ptext = s => [...s.matchAll(/<(p|blockquote|li|h2|h3)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => ({ k: m[1].toLowerCase(), t: stripTags(m[2]) }));
+  let paras = arts.length ? ptext(arts.sort((a, b) => ptext(b).reduce((n, p) => n + p.t.length, 0) - ptext(a).reduce((n, p) => n + p.t.length, 0))[0]) : [];
+  if (paras.reduce((n, p) => n + p.t.length, 0) < 600) {
+    // no usable <article>: every paragraph on the page (menus and footers were removed above)
+    paras = ptext(body).filter(p => p.k === 'p' || p.k === 'blockquote');
+  }
+  const junk = /^(advertisement|subscribe|sign up|share this|read more|related|click here|cookie|all rights reserved|follow us|newsletter|image:|photo:|credit:)/i;
+  const seen = new Set();
+  paras = paras.filter(p => p.k !== 'h2' && p.k !== 'h3').map(p => p.t).filter(t => t.length > 1 && !junk.test(t) && !(t.length < 60 && !/[.!?”"]$/.test(t)) && !seen.has(t) && seen.add(t));
+  return { authors, date: String(date).trim(), title: String(title || '').trim(), site: String(site || '').trim(), doi, url: url || '', paras };
+}
+
+function textParas(text) {
+  return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/-\n(?=[a-z])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()).filter(p => p.length > 1);
+}
+function pdfParas(buf) {
+  const tmp = path.join(os.tmpdir(), 'podium-cut-' + crypto.randomBytes(6).toString('hex') + '.pdf');
+  try { fs.writeFileSync(tmp, buf); return textParas(execFileSync('pdftotext', ['-q', '-l', '80', tmp, '-'], { encoding: 'utf8', timeout: 30000, maxBuffer: 40e6, stdio: ['ignore', 'pipe', 'ignore'] })); }
+  catch { return null; } finally { try { fs.rmSync(tmp, { force: true }); } catch { } }
+}
+const privateHost = h => /^(localhost|.*\.local|.*\.internal|0\.0\.0\.0|\[?::1?\]?)$/i.test(h) || /^(127|10|0)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^\[?(fc|fd|fe80)/i.test(h);
+async function cutFetch(url) {
+  let u; try { u = new URL(String(url || '').trim()); } catch { return { error: 'That isn’t a web address.' }; }
+  if (!/^https?:$/.test(u.protocol)) return { error: 'Only http and https links work.' };
+  if (privateHost(u.hostname)) return { error: 'Podium only fetches public websites.' };
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+  try {
+    // follow redirects one at a time, so none can lead to this computer or your network
+    let r, at = u;
+    for (let hop = 0; ; hop++) {
+      r = await fetch(at, { signal: ac.signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', 'Accept': 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' } });
+      const loc = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (!loc) break;
+      if (hop >= 6) return { error: 'That link redirects too many times.' };
+      at = new URL(loc, at);
+      if (!/^https?:$/.test(at.protocol) || privateHost(at.hostname)) return { error: 'Podium only fetches public websites.' };
+    }
+    if (!r.ok) return { error: `The site answered ${r.status}${r.status === 403 || r.status === 401 ? ' (it blocks apps or needs a login): open it in your browser, select the article, and paste it here instead' : ''}.` };
+    const final = at.href;
+    const type = r.headers.get('content-type') || '';
+    const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 30e6) return { error: 'That file is too big.' };
+    if (/pdf/i.test(type) || buf.slice(0, 5).toString() === '%PDF-') {
+      const paras = pdfParas(buf);
+      if (!paras) return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' };
+      return { authors: [], date: '', title: decodeURIComponent(path.basename(u.pathname)).replace(/\.pdf$/i, ''), site: u.hostname.replace(/^www\./, ''), url: final, paras, pdf: true };
+    }
+    if (/^text\/plain/i.test(type)) return { authors: [], date: '', title: decodeURIComponent(path.basename(u.pathname)), site: at.hostname.replace(/^www\./, ''), url: final, paras: textParas(buf.toString('utf8')) };
+    const a = extractArticle(buf.toString('utf8'), final);
+    if (!a.paras.length) return { ...a, error: 'Couldn’t find the article’s text on that page. Select it in your browser and paste it here instead.' };
+    return a;
+  } catch (e) { return { error: e.name === 'AbortError' ? 'The site took too long to answer.' : 'Couldn’t reach that site.' }; }
+  finally { clearTimeout(t); }
+}
+function cutFile(name, b64) {
+  const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), base = path.basename(String(name || ''), ext);
+  if (ext === '.pdf') { const paras = pdfParas(buf); return paras ? { title: base, paras } : { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or copy the PDF’s text and paste it here.' }; }
+  if (ext === '.docx') { const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' }; return { title: base, paras: ps.filter(p => !p.level && p.text).map(p => p.text), runs: ps.filter(p => !p.level && p.text).map(p => p.runs) }; }
+  if (ext === '.html' || ext === '.htm') return extractArticle(buf.toString('utf8'), '');
+  return { title: base, paras: textParas(buf.toString('utf8')) };
+}
+
+/* --- writing .docx files: a small zip writer, and Word XML for a card --- */
+function zipWrite(entries) { // [[name, Buffer]]
+  const zlib = require('zlib'), parts = [], central = []; let off = 0;
+  for (const [name, data] of entries) {
+    const nb = Buffer.from(name), comp = zlib.deflateRawSync(data), crc = crc32(data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8);
+    h.writeUInt32LE(0x00210000, 10); h.writeUInt32LE(crc, 14); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nb.length, 26); h.writeUInt16LE(0, 28);
+    parts.push(h, nb, comp);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(0x00210000, 12); c.writeUInt32LE(crc, 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nb.length, 28); c.writeUInt32LE(off, 42);
+    central.push(c, nb); off += 30 + nb.length + comp.length;
+  }
+  const cd = Buffer.concat(central), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entries.length, 8); e.writeUInt16LE(entries.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+function zipReadAll(buf) { // every entry, as [name, Buffer], in order
+  const zlib = require('zlib'), out = [];
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('not a zip');
+  let p = buf.readUInt32LE(e + 16); const n = buf.readUInt16LE(e + 10);
+  for (let i = 0; i < n; i++) {
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nl).toString(); p += 46 + nl + xl + cl;
+    const ds = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28), raw = buf.slice(ds, ds + csize);
+    out.push([name, method === 8 ? zlib.inflateRawSync(raw) : Buffer.from(raw)]);
+  }
+  return out;
+}
+const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const wrun = (t, pr) => `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`;
+function cardXML(card, tagStyle) {
+  const cite = (card.citeRuns || []).map(([f, t]) => wrun(t, f & 2 ? '<w:b/><w:sz w:val="26"/>' : '<w:sz w:val="22"/>')).join('');
+  const paras = [[]];
+  for (const [f, t] of card.runs || []) String(t).split('\n').forEach((x, i) => { if (i) paras.push([]); if (x) paras[paras.length - 1].push([f, x]); });
+  const body = paras.filter(p => p.length).map(p => `<w:p>${p.map(([f, t]) => wrun(t, (f & 2 ? '<w:b/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '') + `<w:sz w:val="${f & 3 ? 22 : 16}"/>` + (f & 4 ? '<w:highlight w:val="yellow"/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : ''))).join('')}</w:p>`).join('');
+  return `<w:p><w:pPr><w:pStyle w:val="${tagStyle}"/></w:pPr>${wrun(card.tag || '', '<w:b/><w:sz w:val="26"/>')}</w:p><w:p>${cite}</w:p>${body}`;
+}
+const NEW_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="52"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:u w:val="double"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200"/><w:outlineLvl w:val="3"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style></w:styles>`;
+function newDocx(blockTitle, cardsXml) {
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blockTitle ? `<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr>${wrun(blockTitle)}</w:p>` : ''}${cardsXml}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  return zipWrite([
+    ['[Content_Types].xml', Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')],
+    ['_rels/.rels', Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')],
+    ['word/_rels/document.xml.rels', Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')],
+    ['word/document.xml', Buffer.from(doc)],
+    ['word/styles.xml', Buffer.from(NEW_STYLES)],
+  ]);
+}
+// Adds a card to the end of a Word file (before its section settings), using the file's own tag style.
+function appendDocx(buf, card) {
+  const entries = zipReadAll(buf), di = entries.findIndex(e => e[0] === 'word/document.xml'); if (di < 0) throw new Error('not a Word file');
+  const styles = (entries.find(e => e[0] === 'word/styles.xml') || [, Buffer.from('')])[1].toString('utf8');
+  let tagStyle = 'Heading4';
+  for (const m of styles.matchAll(/<w:style\b[^>]*w:type="paragraph"[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g)) { const nm = (m[2].match(/<w:name w:val="([^"]+)"/) || [])[1] || ''; if (/^heading 4$/i.test(nm)) { tagStyle = m[1]; break; } }
+  let xml = entries[di][1].toString('utf8');
+  const end = xml.lastIndexOf('</w:body>'), lastP = Math.max(xml.lastIndexOf('</w:p>', end), xml.lastIndexOf('</w:tbl>', end));
+  const sp = xml.indexOf('<w:sectPr', Math.max(0, lastP)), at = sp > -1 && sp < end ? sp : end;
+  xml = xml.slice(0, at) + cardXML(card, tagStyle) + xml.slice(at);
+  entries[di][1] = Buffer.from(xml);
+  return zipWrite(entries);
+}
+// Save a card: into an existing .docx in your search folders, or a new one in one of them. A copy of the file as
+// it was goes to data/cut-backups first.
+function cutSave(b) {
+  const card = b.card || {}; if (!String(card.tag || '').trim()) return { error: 'Write a tag first.' };
+  const target = String(b.file || ''), folders = searchFolders();
+  if (!target || !folders.some(r => insideDir(r, target))) return { error: 'Pick a file in one of your Files folders.' };
+  if (path.extname(target).toLowerCase() !== '.docx') return { error: 'Cards go into Word (.docx) files.' };
+  if (fs.existsSync(path.join(path.dirname(target), '~$' + path.basename(target).slice(2)))) return { error: 'That file is open in Word. Close it there first, then save again.' };
+  if (fs.existsSync(target)) {
+    const old = fs.readFileSync(target), bk = path.join(DATA, 'cut-backups');
+    fs.mkdirSync(bk, { recursive: true }); fs.writeFileSync(path.join(bk, Date.now() + '-' + path.basename(target)), old);
+    for (const f of fs.readdirSync(bk).sort().slice(0, -30)) try { fs.rmSync(path.join(bk, f)); } catch { }
+    const out = appendDocx(old, card), tmp = target + '.podium-tmp';
+    fs.writeFileSync(tmp, out); fs.renameSync(tmp, target); reindexOne(target);
+    return { ok: true, file: target, added: true };
+  }
+  if (!fs.existsSync(path.dirname(target))) return { error: 'That folder doesn’t exist.' };
+  fs.writeFileSync(target, newDocx(String(b.block || ''), cardXML(card, 'Heading4')), { flag: 'wx' }); reindexOne(target);
+  return { ok: true, file: target, created: true };
+}
+// The file you just saved a card into shows up in Files search right away.
+function reindexOne(f) {
+  try { const st = fs.statSync(f), idx = loadSearchIdx(), e = indexDocx(f, fs.readFileSync(f), st); if (e) { idx.files[f] = e; fs.writeFileSync(SEARCH_INDEX, JSON.stringify(idx)); } } catch { }
+}
+// Word files you can save cards into: those in the Files index, newest first.
+function cutFiles() {
+  const idx = loadSearchIdx(), roots = searchFolders();
+  const files = Object.entries(idx.files).filter(([f, e]) => e.ext === '.docx' && roots.some(r => insideDir(r, f))).sort((a, b) => b[1].mtime - a[1].mtime).slice(0, 3000).map(([f]) => f);
+  return { folders: roots, files };
+}
+// A cut card into the CardMirror speech doc, as a whole card in CardMirror's own markup.
+function cardCMHTML(card) {
+  const h = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const cite = (card.citeRuns || []).map(([f, t]) => f & 2 ? `<span class="pmd-cite">${h(t)}</span>` : h(t)).join('');
+  const paras = [[]];
+  for (const [f, t] of card.runs || []) String(t).split('\n').forEach((x, i) => { if (i) paras.push([]); if (x) paras[paras.length - 1].push([f, x]); });
+  const run = ([f, t]) => { let x = h(t); if (f & 4) x = `<span class="pmd-highlight" data-highlight="yellow">${x}</span>`; return (f & 3) === 3 ? `<span class="pmd-emphasis">${x}</span>` : f & 1 ? `<span class="pmd-underline">${x}</span>` : `<span data-half-points="16">${x}</span>`; };
+  return `<div class="pmd-card"><h4 class="pmd-tag">${h(card.tag || '')}</h4><p class="pmd-cite-para">${cite}</p>${paras.filter(p => p.length).map(p => `<p class="pmd-card-body">${p.map(run).join('')}</p>`).join('')}</div>`;
+}
+async function cardToCM(card) {
+  const s = cmSession();
+  if (!s || !pidAlive(s.pid)) return { ok: false, error: 'not-running' };
+  const d = await cmCall(s, 'GET', '/docs');
+  if (!d.ok) return d;
+  if (d.pending) return { ok: true, pending: 'consent' };
+  const doc = (d.docs || []).find(x => x.isSpeech);
+  if (!doc) return { ok: false, error: 'no-speech' };
+  const text = [card.tag, (card.citeRuns || []).map(r => r[1]).join(''), (card.runs || []).map(r => r[1]).join('')].join('\n');
+  const r = await cmCall(s, 'POST', '/insert', { text, html: cardCMHTML(card), role: 'tag', target: doc.target });
+  if (r.pending) return { ok: true, pending: 'consent' };
+  if (r.ok) return { ok: true, title: doc.title || '' };
+  if (r.error === 'bad-request') return { ok: false, error: 'old-cardmirror' };
+  return r;
 }
 
 /* ---------------- Engine: talk to Claude Code with the debate-engine skill ---------------- */

@@ -839,3 +839,33 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fstext.house .u{text-decoration:underline;text-underline-offset:2px}
 .fstext.house .b{font-weight:700}
 .fstext.house .hl{background:#ffef7a;color:#000}
+/* Cut a card */
+.cutsrc{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.cutsrc input{flex:1;min-width:260px;border:1px solid var(--fg);padding:9px 12px;font:14px var(--sans,inherit);background:var(--bg);color:var(--fg)}
+.cutempty{padding:28px 0;line-height:2}
+.cutempty kbd{opacity:.8;border:1px solid currentColor;padding:0 4px}
+.cuttools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin-bottom:6px}
+.cuttools .btn kbd{opacity:.55;margin-left:4px}
+.cuttools .sep,.cutout .sep{width:1px;height:22px;background:var(--fg);opacity:.2;margin:0 4px}
+.cuttools .grow{flex:1}
+.cutemph{outline:1px solid currentColor;outline-offset:1px;text-decoration:underline}
+.cuthl{background:#ffff00;color:#000;padding:0 2px}
+.cutfields{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;max-width:900px}
+.cutfields input,.cutfields textarea{border:1px solid color-mix(in srgb,var(--fg) 30%,transparent);padding:7px 10px;background:var(--bg);color:var(--fg);font:13px var(--sans,inherit)}
+.cutfields .cuttag{font-weight:700;font-size:15px}
+.cutcite{display:flex;gap:6px}
+.cutcite #cutCB{width:170px;font-weight:700}
+.cutcite #cutCR{flex:1}
+.cutfields .link{align-self:flex-start}
+.cutdet{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;padding:10px;border:1px dashed color-mix(in srgb,var(--fg) 30%,transparent)}
+.cutdet label{display:flex;flex-direction:column;gap:3px;font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.cutdet label input,.cutdet label textarea{text-transform:none;letter-spacing:0}
+.cutdet .btn{align-self:end;justify-self:start}
+.cutcard{position:relative;padding-left:34px}
+.cutcard .cm-body{position:relative}
+.cutx{position:absolute;left:-26px;top:0;width:18px;height:18px;line-height:16px;text-align:center;font:13px var(--mono);color:#999;border:1px solid transparent;background:none;opacity:0;user-select:none;-webkit-user-select:none;cursor:pointer}
+.cutcard .cm-body:hover .cutx{opacity:1}
+.cutx:hover{color:#c00;border-color:#c00}
+.cutout{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 30px;max-width:900px}
+.cutout #cutFile{flex:1;min-width:240px;border:1px solid var(--fg);padding:7px 10px;background:var(--bg);color:var(--fg);font:13px var(--sans,inherit)}
+.cutout select{max-width:260px}
