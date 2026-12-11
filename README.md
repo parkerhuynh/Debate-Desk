@@ -82,7 +82,11 @@ After that, updates are automatic.
 - **7 Flow:** flow a round with a column for every speech. Pick the event and the speeches change to match: policy (high school, college or middle school times), LD, Public Forum or Parli. Change a round's event any time in **Details**; boxes stay with their speech.
   Every column fits on screen by default. **Settings → Flow** switches to fixed-width columns and sets the width, the flow's text size, the default event and whether the dropped list shows beside the flow.
   **Flow a doc** (or drag a file onto the flow) reads a Word .docx (Verbatim works) or .txt: each tag becomes a box with its author and year, analytics are kept, card text is skipped, and each block heading gets its own sheet.
-  **~ (tilde) from Verbatim or CardMirror:** copy a block, tags or analytics in your doc, click a box on the flow and press `~`. The block's heading comes in as a bold header box with each tag (plus author and year) and analytic under it; card text is skipped. The first time, the browser asks to let Podium read the clipboard.
+  **~ (tilde) sends to CardMirror:** select boxes on the flow and press `~`. They go into the doc you marked as the speech doc in CardMirror: the sheet's name as a block heading, each box under it as an analytic. CardMirror must be open; the first time it asks whether to allow Podium (pick Always Allow). Turn the heading off in Flow settings.
+  **Block column:** in policy, the 2NC and 1NR share one **Block** column. The speech timer still times them separately.
+  **Extend** marks an argument and writes it again in the same team's next speech, on the same line. Turn that off in Flow settings.
+  **Flow settings:** the gear on the Flow page: default event, column width, text size, the dropped list, extending, timer beeps, Dropbox saving and CardMirror.
+  **⌘/Ctrl+Shift+V from Verbatim or CardMirror:** copy a block, tags or analytics in your doc, click a box on the flow and press ⌘/Ctrl+Shift+V. The block's heading comes in as a bold header box with each tag (plus author and year) and analytic under it; card text is skipped. The first time, the browser asks to let Podium read the clipboard.
   **Advantages:** each advantage has its own sheet. **+ Advantage** adds one, and flowing a 1AC with **Flow a doc** makes one per advantage. Delete any single sheet with the × on its tab.
   **Pop out timer** opens the speech and prep timer in a small window that stays on top of your other windows.
   It works like Google Sheets: click a box and type, Enter goes to the next line, Tab answers in the next speech, arrows move, Enter or F2 edits a box, Shift+Enter adds a line inside a box. Drag across boxes (or Shift+click, Shift+arrows) to select several; drag a selection's blue edge to move it; Delete clears it. ⌘/Ctrl+C and V copy and paste, including to and from Google Sheets or Excel. ⌘/Ctrl+Z undoes. Drag a column's edge to make it wider. The bar above the grid shows the whole box for long arguments. Sheets for case and each off-case position.
@@ -93,7 +97,7 @@ After that, updates are automatic.
 - **Accessibility:** Settings has text size, high contrast, reduced motion, highlight color and timer beeps. Everything works from the keyboard: Tab, Enter or Space, Esc.
 - **Motion:** Podium opens with the same logo animation as the website. On Flow and Card search the sidebar fades away; move the mouse to the left edge to bring it back. The version is at the bottom of the sidebar.
 - **Full view:** press `F` (or the button at the bottom right) to hide the sidebar on any page, so Flow, Card search and the rest use the whole window. Press `F` again to bring it back.
-- **Dark mode:** the moon button at the bottom left. **Settings** (next to it) renames, adds or removes categories.
+- **Dark mode:** the moon button at the bottom left. **Settings** (the gear) also picks the font, accent color and background. **Settings** (next to it) renames, adds or removes categories.
 - Shortcuts: `1`–`7` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
 
 ## Your data

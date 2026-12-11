@@ -101,7 +101,7 @@ const ICONS = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
-  settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   card: '<rect x="4" y="3" width="16" height="18"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   cloud: '<path d="M7 18h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/>',
@@ -950,6 +950,10 @@ async function doUpdate() {
 }
 
 /* ================= app settings ================= */
+/* ================= look: font, accent color, background ================= */
+const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], readable: ['Readable'], mono: ['Mono'] };
+const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
+const BGS = { plain: ['White / black', '#ffffff', '#000000'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
 /* ================= accessibility ================= */
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
@@ -957,6 +961,7 @@ function applyA11y() {
   h.classList.toggle('hc', !!st.contrast);
   h.classList.toggle('calm', !!st.calm);
   document.body.classList.toggle('full', !!st.full);
+  h.dataset.font = st.font || 'system'; h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
 }
 // Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
@@ -971,17 +976,14 @@ function openAppSettings() {
       <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label>
-      <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], S.settings.flowSound === false ? 'off' : 'on')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–7 switch pages.</p></div>
     <div><div class="lbl h">Layout</div>
+      <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
+      <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
+      <label><span class="lbl">Background</span><div class="swatches" data-seg="bgc">${Object.entries(BGS).map(([k, v]) => `<button type="button" class="acsw bgsw ${(S.settings.bgc || 'plain') === k ? 'on' : ''}" data-v="${k}" style="--sw:${isDark() ? v[2] : v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
       <label><span class="lbl">Full view: hide the sidebar on every page (key: F)</span>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label></div>
-    <div><div class="lbl h">Flow</div>
-      <label><span class="lbl">Default event for new rounds</span><select id="setFmt">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === (S.settings.flowFormat || 'hs') ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      <label><span class="lbl">Columns</span>${seg('fcols', [['fit', 'Fit every speech on screen'], ['fixed', 'Fixed width']], S.settings.flowColMode === 'fixed' ? 'fixed' : 'fit')}</label>
-      <label><span class="lbl">Column width (fixed): <b id="fcwV">${S.settings.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${S.settings.flowColW || 210}"></label>
-      <label><span class="lbl">Flow text size: <b id="ffsV">${S.settings.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${S.settings.flowFs || 13}"></label>
-      <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], S.settings.flowPanel === false ? 'off' : 'on')}</label>
-      <p class="note" style="margin-top:10px">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p></div>
+    <div><div class="lbl h">Flow</div><p class="note">Flow has its own settings: the gear on the Flow page.</p>
+      <div class="actions" style="margin-top:8px"><button class="btn" data-a="flowset">Open Flow settings</button></div></div>
     <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
@@ -1005,20 +1007,17 @@ function openAppSettings() {
   segSet('hc', v => { S.settings.contrast = v === 'on'; });
   segSet('calm', v => { S.settings.calm = v === 'on'; });
   segSet('hl', v => { S.settings.hl = v; });
-  segSet('fsound', v => { S.settings.flowSound = v === 'on'; });
-  const reflow = () => { save(); if (ui.view === 'flow') renderView(); };
+  segSet('font', v => { S.settings.font = v; });
+  const pickSwatch = (name, key) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings[key] = b.dataset.v; $$(`[data-seg=${name}] button`, drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
+  pickSwatch('accent', 'accent'); pickSwatch('bgc', 'bgc');
   segSet('full', v => { S.settings.full = v === 'on'; if (ui.view === 'map' || ui.view === 'flow') renderView(); });
-  segSet('fcols', v => { S.settings.flowColMode = v; reflow(); });
-  segSet('fpanel', v => { S.settings.flowPanel = v === 'on'; reflow(); });
-  $('#setFmt').addEventListener('change', e => { S.settings.flowFormat = e.target.value; save(); });
-  $('#fcw').addEventListener('input', e => { S.settings.flowColW = +e.target.value; $('#fcwV').textContent = e.target.value + 'px'; if (S.settings.flowColMode !== 'fixed') { S.settings.flowColMode = 'fixed'; $$('[data-seg=fcols] button', drawer).forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); } reflow(); });
-  $('#ffs').addEventListener('input', e => { S.settings.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });
   $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
+    if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;

@@ -405,6 +405,16 @@ async function handleApi(req, res, u) {
     if (o && !ALLOWED_ORIGINS.includes(o)) return send(res, 403, { error: 'Bad origin' });
   }
 
+  if (p === '/api/cardmirror/speech' && m === 'POST') {
+    const b = await readBody(req);
+    const ROLES = ['block', 'hat', 'pocket', 'tag', 'analytic'];
+    const items = (Array.isArray(b && b.items) ? b.items : []).slice(0, 300)
+      .map(i => ({ role: ROLES.includes(i && i.role) ? i.role : 'analytic', text: String((i && i.text) || '').replace(/\s+/g, ' ').trim().slice(0, 4000) }))
+      .filter(i => i.text);
+    if (!items.length) return send(res, 200, { ok: false, error: 'empty' });
+    return send(res, 200, await sendToSpeechDoc(items));
+  }
+
   if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
 
@@ -568,6 +578,51 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, e.status || 500, { error: e.message });
   }
 });
+
+/* ---------------- CardMirror: send to the speech doc ---------------- */
+// CardMirror publishes where it listens in a shared "cardmirror-bridge" folder. Podium (the server, so no
+// browser Origin header goes along) asks it for the open docs, then inserts into the one marked as the speech doc.
+const CM_DIR = process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support', 'cardmirror-bridge')
+  : process.platform === 'win32' ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'cardmirror-bridge')
+  : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'cardmirror-bridge');
+function cmSession() {
+  for (const n of ['cardmirror.session.json', 'cardmirror.json']) {
+    try { const j = JSON.parse(fs.readFileSync(path.join(CM_DIR, n), 'utf8')); if (j && j.port && j.token) return j; } catch { }
+  }
+  return null;
+}
+function pidAlive(pid) { if (!pid) return true; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+function cmCall(s, method, route, body) {
+  return new Promise(resolve => {
+    const data = body ? JSON.stringify(body) : null;
+    const rq = http.request({ host: '127.0.0.1', port: s.port, path: route, method, timeout: 5000,
+      headers: { 'X-Bridge-Token': s.token, 'X-App-Id': 'podium', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}) } }, r => {
+      let out = ''; r.setEncoding('utf8'); r.on('data', c => out += c);
+      r.on('end', () => { try { resolve(JSON.parse(out)); } catch { resolve({ ok: false, error: 'bad-response' }); } });
+    });
+    rq.on('timeout', () => rq.destroy(new Error('timeout')));
+    rq.on('error', () => resolve({ ok: false, error: 'not-running' }));
+    if (data) rq.write(data); rq.end();
+  });
+}
+async function sendToSpeechDoc(items) {
+  const s = cmSession();
+  if (!s || !pidAlive(s.pid)) return { ok: false, error: 'not-running' };
+  const d = await cmCall(s, 'GET', '/docs');
+  if (!d.ok) return d;
+  if (d.pending) return { ok: true, pending: 'consent' };
+  const doc = (d.docs || []).find(x => x.isSpeech);
+  if (!doc) return { ok: false, error: 'no-speech' };
+  // Runs of the same kind go in one insert (CardMirror makes one heading, tag or analytic per line).
+  const groups = [];
+  for (const it of items) { const last = groups[groups.length - 1]; if (last && last.role === it.role) last.text += '\n' + it.text; else groups.push({ ...it }); }
+  for (const g of groups) {
+    const r = await cmCall(s, 'POST', '/insert', { text: g.text, role: g.role, target: doc.target });
+    if (!r.ok) return r;
+    if (r.pending) return { ok: true, pending: 'consent' };
+  }
+  return { ok: true, title: doc.title || '' };
+}
 
 /* ---------------- open as an app window ---------------- */
 function openApp() {

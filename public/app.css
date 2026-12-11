@@ -514,3 +514,28 @@ body.full .nav,body.full #navEdge{display:none!important}
 .stab .sdel{display:inline-block;margin-left:8px;width:16px;height:16px;line-height:15px;text-align:center;border-radius:50%;opacity:0;font-size:13px;transition:opacity .2s,background .2s}
 .stab:hover .sdel,.stab:focus-visible .sdel,.stab.on .sdel{opacity:.55}
 .stab .sdel:hover{opacity:1;background:var(--drop);color:#fff}
+
+/* ---------- look: font, accent color, background ---------- */
+html[data-font=serif]{--sans:Charter,"Iowan Old Style","Palatino Linotype",Georgia,serif}
+html[data-font=rounded]{--sans:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Avenir Next",sans-serif}
+html[data-font=readable]{--sans:"Atkinson Hyperlegible",Verdana,Tahoma,sans-serif}
+html[data-font=mono]{--sans:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+html[data-accent=purple]{--accent:#7c3aed;--accent-bg:rgba(124,58,237,.12)}
+html[data-accent=green]{--accent:#188038;--accent-bg:rgba(24,128,56,.12)}
+html[data-accent=orange]{--accent:#e8710a;--accent-bg:rgba(232,113,10,.13)}
+html[data-accent=pink]{--accent:#d01884;--accent-bg:rgba(208,24,132,.11)}
+html[data-accent=red]{--accent:#d93025;--accent-bg:rgba(217,48,37,.11)}
+html[data-accent=black]{--accent:#111;--accent-bg:rgba(0,0,0,.09)}
+html[data-theme=dark][data-accent=purple]{--accent:#c4a7ff;--accent-bg:rgba(196,167,255,.18)}
+html[data-theme=dark][data-accent=green]{--accent:#81c995;--accent-bg:rgba(129,201,149,.18)}
+html[data-theme=dark][data-accent=orange]{--accent:#fcad70;--accent-bg:rgba(252,173,112,.18)}
+html[data-theme=dark][data-accent=pink]{--accent:#ff8bcb;--accent-bg:rgba(255,139,203,.18)}
+html[data-theme=dark][data-accent=red]{--accent:#f28b82;--accent-bg:rgba(242,139,130,.18)}
+html[data-theme=dark][data-accent=black]{--accent:#eee;--accent-bg:rgba(255,255,255,.14)}
+html[data-bgc=paper]{--bg:#f7f3ea}html[data-bgc=gray]{--bg:#f1f1ef}html[data-bgc=sky]{--bg:#eef3fa}html[data-bgc=sage]{--bg:#eff4ee}
+html[data-theme=dark][data-bgc=paper]{--bg:#1c1915}html[data-theme=dark][data-bgc=gray]{--bg:#1b1b1d}html[data-theme=dark][data-bgc=sky]{--bg:#0e1525}html[data-theme=dark][data-bgc=sage]{--bg:#111a14}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.acsw{width:28px;height:28px;border-radius:50%;background:var(--sw);border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);transition:transform .2s}
+.acsw:hover{transform:scale(1.12)}
+.acsw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
+.ftop .iconbtn{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid var(--fg)}
