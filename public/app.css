@@ -754,7 +754,7 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fssnip{font-size:13px;opacity:.85;margin-top:4px}
 .fsr b.hit{background:color-mix(in srgb,var(--fg) 14%,transparent);font-weight:inherit}
 .fsr .actions{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
-.fsbody{margin:10px 0 0 76px}
+.fsbody{margin:10px 0 0 76px}.fsbody .actions{margin-top:10px}
 .fstext{font-size:13px;line-height:1.55;max-height:420px;overflow:auto;border-left:2px solid var(--fg);padding-left:12px}
 .fstext mark{background:#ffef7a;color:#000;font-weight:600}
 .fsempty{padding:28px 0}.fsempty p{max-width:560px;margin:0 0 14px;line-height:1.55}.fsempty .actions{display:flex;gap:8px}
@@ -810,6 +810,25 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fhelp dt{white-space:nowrap}
 .fhelp dd{margin:0}
 .fhelp kbd{font:11px var(--mono);border:1px solid var(--fg);padding:0 4px;border-radius:2px}
+/* Cards in house format (CardMirror's look): a white sheet you can select and copy */
+@font-face{font-family:"Times New Roman";font-weight:400;font-style:normal;font-display:swap;src:local("Times New Roman"),local("Tinos"),url("fonts/tinos-400.woff2") format("woff2")}
+@font-face{font-family:"Times New Roman";font-weight:700;font-style:normal;font-display:swap;src:local("Times New Roman Bold"),local("Tinos Bold"),url("fonts/tinos-700.woff2") format("woff2")}
+@font-face{font-family:"Times New Roman";font-weight:400;font-style:italic;font-display:swap;src:local("Times New Roman Italic"),local("Tinos Italic"),url("fonts/tinos-400-italic.woff2") format("woff2")}
+.cmcard{background:#fff;color:#000;font-family:"Times New Roman",Times,serif;font-size:11pt;line-height:1.3;padding:18px 22px;border:1px solid #d6d6d6;box-shadow:0 1px 3px rgba(0,0,0,.08);max-width:900px;user-select:text;-webkit-user-select:text;cursor:text}
+.cmcard .cm-tag{font-size:13pt;font-weight:700;line-height:1.2;margin:0 0 3px;font-family:inherit;letter-spacing:0;text-transform:none}
+.cmcard .cm-citep{margin:0 0 2px;line-height:1.2}
+.cmcard .cm-cite{font-size:13pt;font-weight:700}
+.cmcard .cm-citerest{font-size:11pt}
+.cmcard .cm-body{margin:0;line-height:1.3}
+.cmcard .cm-sm{font-size:8pt}
+.cmcard .cm-u{font-size:11pt;text-decoration:underline}
+.cmcard .cm-b{font-size:11pt;font-weight:700}
+.cmcard .cm-emph{font-size:11pt;font-weight:700;text-decoration:underline;outline:1pt solid #000;outline-offset:-1px}
+.cmcard .cm-hl{background:#ffff00}
+.cmcard ::selection,.cmcard::selection{background:#b4d5fe}
+.fsbody .cmcard{max-height:560px;overflow:auto}
+.fscrumb.open{cursor:pointer}
+.fsclose{opacity:.7}
 /* Files: a card in house format */
 .fscite{font-size:12px;margin-bottom:8px;line-height:1.5}
 .fscite b{font-size:15px}
