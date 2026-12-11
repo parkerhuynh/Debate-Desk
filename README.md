@@ -1,6 +1,7 @@
 # Debate Desk
 
-A to-do list, calendar, debate research map and work tracker in one minimal black-and-white app.
+A complete workspace for all debate related needs. A to-do list, calendar, debate research map and work tracker in one cohesive app perfect for before, after, and during tournament day.
+
 It runs on your own computer. Your data stays in the `data/` folder.
 
 ## Download
