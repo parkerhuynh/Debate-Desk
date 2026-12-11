@@ -76,13 +76,17 @@ After that, updates are automatic.
 - **4 Tracker:** start/stop timer, daily and weekly totals, a 14-day chart split by category, a weekly debate-hours goal, and manual entries.
 - **5 Debate prep:** a study guide: the 2026–27 topic, how each position works and how to answer it, what each speech does, theory, and how to cut cards.
 - **6 Card search:** searches cards other debaters have read (from the free Logos database). Highlighting shows in yellow, or pick another color in Settings. **Read-through only** shows just what gets read aloud. **Copy card** pastes into Word / Verbatim with the highlighting, underlining and emphasis kept. Recut cards yourself and check them against the source.
-- **7 Flow:** flow a round with a column for every speech (policy high school or college times, or LD).
+- **7 Flow:** flow a round with a column for every speech. Pick the event and the speeches change to match: policy (high school, college or middle school times), LD, Public Forum or Parli. Change a round's event any time in **Details**; boxes stay with their speech.
+  Every column fits on screen by default. **Settings → Flow** switches to fixed-width columns and sets the width, the flow's text size, the default event and whether the dropped list shows beside the flow.
+  **Flow a doc** (or drag a file onto the flow) reads a Word .docx (Verbatim works) or .txt: each tag becomes a box with its author and year, analytics are kept, card text is skipped, and each block heading gets its own sheet.
+  **Pop out timer** opens the speech and prep timer in a small window that stays on top of your other windows.
   It works like Google Sheets: click a box and type, Enter goes to the next line, Tab answers in the next speech, arrows move, Enter or F2 edits a box, Shift+Enter adds a line inside a box. Drag across boxes (or Shift+click, Shift+arrows) to select several; drag a selection's blue edge to move it; Delete clears it. ⌘/Ctrl+C and V copy and paste, including to and from Google Sheets or Excel. ⌘/Ctrl+Z undoes. Drag a column's edge to make it wider. The bar above the grid shows the whole box for long arguments. Sheets for case and each off-case position.
   The speech bar times every speech (CX included) and both teams' prep, and beeps at 1:00 and at time.
   Once the other team's next speech is over, any argument with nothing beside it is marked **DROPPED** in red and listed on the right.
   The toolbar marks the selected boxes: **Star** (your key arguments, listed on the right), **Dropped**, **Answered** (not dropped), **Extend**, and inserts or deletes lines. Shortcuts: ⌘/Ctrl+D dropped/answered, ⌘/Ctrl+E extend, ⌘/Ctrl+Shift+8 star.
   **Save to Dropbox** writes the round as an Excel file to `Dropbox/Podium/Flows` (it also saves on its own while you flow). This needs the Dropbox app on your computer; Settings in the save panel lets you pick another folder instead. **Download .xlsx** saves a copy anywhere.
 - **Accessibility:** Settings has text size, high contrast, reduced motion, highlight color and timer beeps. Everything works from the keyboard: Tab, Enter or Space, Esc.
+- **Full view:** press `F` (or the button at the bottom right) to hide the sidebar on any page, so Flow, Card search and the rest use the whole window. Press `F` again to bring it back.
 - **Dark mode:** the moon button at the bottom left. **Settings** (next to it) renames, adds or removes categories.
 - Shortcuts: `1`–`7` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
 

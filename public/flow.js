@@ -18,7 +18,23 @@ const FLOW_FORMATS = {
     cols: [['AC', 'A'], ['NC', 'N'], ['1AR', 'A'], ['NR', 'N'], ['2AR', 'A']],
     speeches: [['AC', 6], ['CX of AC', 3, 'cx'], ['NC', 7], ['CX of NC', 3, 'cx'], ['1AR', 4], ['NR', 6], ['2AR', 3]],
   },
+  pf: {
+    name: 'Public Forum (4-4-3-4-4-3-3-3-3-2-2, 3 prep)', prep: 3, sides: ['Pro', 'Con'],
+    cols: [['Pro Case', 'A'], ['Con Case', 'N'], ['Pro Reb', 'A'], ['Con Reb', 'N'], ['Pro Summ', 'A'], ['Con Summ', 'N'], ['Pro FF', 'A'], ['Con FF', 'N']],
+    speeches: [['Pro Case', 4], ['Con Case', 4], ['Crossfire', 3, 'cx'], ['Pro Reb', 4], ['Con Reb', 4], ['Crossfire 2', 3, 'cx'], ['Pro Summ', 3], ['Con Summ', 3], ['Grand CX', 3, 'cx'], ['Pro FF', 2], ['Con FF', 2]],
+  },
+  parli: {
+    name: 'Parliamentary · NPDA (7-8-8-8-4-5)', prep: 0, sides: ['Gov', 'Opp'],
+    cols: [['PMC', 'A'], ['LOC', 'N'], ['MG', 'A'], ['MO', 'N'], ['LOR', 'N'], ['PMR', 'A']],
+    speeches: [['PMC', 7], ['LOC', 8], ['MG', 8], ['MO', 8], ['LOR', 4], ['PMR', 5]],
+  },
+  ms: {
+    name: 'Policy · middle school (5-2-3, 5 prep)', prep: 5,
+    cols: [['1AC', 'A'], ['1NC', 'N'], ['2AC', 'A'], ['2NC', 'N'], ['1NR', 'N'], ['1AR', 'A'], ['2NR', 'N'], ['2AR', 'A']],
+    speeches: [['1AC', 5], ['CX of 1AC', 2, 'cx'], ['1NC', 5], ['CX of 1NC', 2, 'cx'], ['2AC', 5], ['CX of 2AC', 2, 'cx'], ['2NC', 5], ['CX of 2NC', 2, 'cx'], ['1NR', 3], ['1AR', 3], ['2NR', 3], ['2AR', 3]],
+  },
 };
+const sideNames = f => fmt(f).sides || ['Aff', 'Neg'];
 const SHEET_KINDS = [['Case', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
 const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
 
@@ -56,7 +72,7 @@ function normSheet(sh) {
 }
 function flowTitle(f) {
   const bits = [f.tournament, f.round && (/^\d+$/.test(f.round) ? 'R' + f.round : f.round), f.opp && 'vs ' + f.opp].filter(Boolean);
-  return (bits.join(' ') || 'Untitled round') + (f.side ? ` (${f.side === 'A' ? 'Aff' : 'Neg'})` : '');
+  return (bits.join(' ') || 'Untitled round') + (f.side ? ` (${sideNames(f)[f.side === 'A' ? 0 : 1]})` : '');
 }
 
 /* ---------- dropped arguments ---------- */
@@ -131,7 +147,9 @@ function renderFlow() {
       <select id="flowSel">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
       <button class="btn" data-fa="new">${ic('plus')} Round</button>
       <button class="btn" data-fa="details">Details</button>
+      <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
       <span class="grow"></span>
+      <button class="btn" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">${ic('plus')} Flow a doc</button>
       <button class="btn" data-fa="xlsx" title="Download this round as an Excel file">Download .xlsx</button>
       <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save to Dropbox</button>
     </div>
@@ -144,8 +162,10 @@ function renderFlow() {
         <button class="btn" data-fa="reset">Reset</button>
         <button class="btn" data-fa="next" title="Next speech">Next ›</button>
         <span class="fsep"></span>
-        <button class="btn prep ${ui.ft && ui.ft.kind === 'A' ? 'on' : ''}" data-fa="prepA">Aff prep <b id="prepA">${mmss((f.prep || {}).A ?? F.prep * 60)}</b></button>
-        <button class="btn prep ${ui.ft && ui.ft.kind === 'N' ? 'on' : ''}" data-fa="prepN">Neg prep <b id="prepN">${mmss((f.prep || {}).N ?? F.prep * 60)}</b></button>
+        ${F.prep ? `<button class="btn prep ${ui.ft && ui.ft.kind === 'A' ? 'on' : ''}" data-fa="prepA">${sideNames(f)[0]} prep <b id="prepA">${mmss((f.prep || {}).A ?? F.prep * 60)}</b></button>
+        <button class="btn prep ${ui.ft && ui.ft.kind === 'N' ? 'on' : ''}" data-fa="prepN">${sideNames(f)[1]} prep <b id="prepN">${mmss((f.prep || {}).N ?? F.prep * 60)}</b></button>` : ''}
+        <span class="grow"></span>
+        <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')} Pop out timer</button>
       </div>
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
     </div>
@@ -170,7 +190,7 @@ function renderFlow() {
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
     </div>
     <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
-    <div class="flowwrap">
+    <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
       <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
       <aside class="droppanel" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
     </div>
@@ -185,8 +205,9 @@ function cellBadges(sh, k, drops) {
 function gridHtml(f, sh) {
   const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh);
   const curName = (F.speeches[f.cur || 0] || [])[0];
-  let h = `<table class="fgrid" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="width:${sh.widths[c] || 210}px">`).join('')}</colgroup>
-    <thead><tr><th class="corner" data-all title="Select all"></th>${vis.map((c, vc) => `<th scope="col" data-vc="${vc}" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${F.cols[c][0] === curName ? 'cur' : ''}"><span class="hn">${esc(F.cols[c][0])}</span><small>${F.cols[c][1] === 'A' ? 'aff' : 'neg'}</small><span class="rsz" data-rsz="${c}" title="Drag to resize"></span></th>`).join('')}</tr></thead><tbody>`;
+  const fit = S.settings.flowColMode !== 'fixed', defW = S.settings.flowColW || 210, SN = sideNames(f);
+  let h = `<table class="fgrid ${fit ? 'fit' : ''}" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="${sh.widths[c] ? `width:${sh.widths[c]}px` : fit ? '' : `width:${defW}px`}">`).join('')}</colgroup>
+    <thead><tr><th class="corner" data-all title="Select all"></th>${vis.map((c, vc) => `<th scope="col" data-vc="${vc}" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${F.cols[c][0] === curName ? 'cur' : ''}" title="${esc(F.cols[c][0])}"><span class="hn">${esc(F.cols[c][0])}</span><small>${F.cols[c][1] === 'A' ? SN[0] : SN[1]}</small><span class="rsz" data-rsz="${c}" title="Drag to resize"></span></th>`).join('')}</tr></thead><tbody>`;
   for (let r = 0; r < rows; r++) {
     h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
       const k = cellKey(r, c), t = cellText(sh, r, c);
@@ -471,6 +492,7 @@ function ftTick() {
   ftPaint();
 }
 function ftPaint() {
+  popPaint();
   const f = curFlow(); if (!f || ui.view !== 'flow') return;
   const t = ui.ft && ui.ft.flowId === f.id ? ui.ft : null;
   const clock = $('#fClock'); if (!clock) return;
@@ -479,7 +501,7 @@ function ftPaint() {
   clock.classList.toggle('low', !!t && t.left <= 30);
   $('#fGo').textContent = t && t.running && t.kind === 'speech' ? 'Pause' : 'Start';
   const P = fmt(f).prep * 60, pr = f.prep || {};
-  $('#prepA').textContent = mmss(pr.A ?? P); $('#prepN').textContent = mmss(pr.N ?? P);
+  if ($('#prepA')) { $('#prepA').textContent = mmss(pr.A ?? P); $('#prepN').textContent = mmss(pr.N ?? P); }
   $$('#v-flow .prep').forEach(b => b.classList.toggle('on', !!t && t.running && b.dataset.fa === 'prep' + t.kind));
 }
 function flashTime() { const c = $('#fClock'); if (c) { c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 2400); } }
@@ -560,7 +582,7 @@ async function openFolderSettings(msg) {
 /* ---------- rounds and sheets ---------- */
 function openRoundForm(f) {
   const isNew = !f;
-  const d = f || { tournament: '', round: '', opp: '', side: 'A', format: 'hs', judge: '', date: today() };
+  const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today() };
   openDrawer(`<div class="lbl">${isNew ? 'New round' : 'Round details'}</div><h2>${isNew ? 'Start a flow' : esc(flowTitle(f))}</h2>
     <form id="roundForm" autocomplete="off">
       <label><span class="lbl">Tournament</span><input name="tournament" value="${esc(d.tournament)}" placeholder="e.g. Glenbrooks"></label>
@@ -568,8 +590,8 @@ function openRoundForm(f) {
         <label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label></div>
       <div class="row2"><label><span class="lbl">Opponent</span><input name="opp" value="${esc(d.opp)}" placeholder="School and team code"></label>
         <label><span class="lbl">Judge</span><input name="judge" value="${esc(d.judge)}"></label></div>
-      <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff'], ['N', 'Neg']], d.side)}</label>
-      <label><span class="lbl">Event and speech times</span><select name="format" ${isNew ? '' : 'disabled'}>${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === d.format ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff / Pro / Gov'], ['N', 'Neg / Con / Opp']], d.side)}</label>
+      <label><span class="lbl">Event and speech times</span><select name="format">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === d.format ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-a="delround">Delete round</button>'}</div>
     </form>`, 'round');
   $('#roundForm').addEventListener('submit', e => {
@@ -578,7 +600,7 @@ function openRoundForm(f) {
     if (isNew) {
       const nf = { id: uid(), created: Date.now(), format: fm.format.value, cur: 0, prep: {}, ...vals, sheets: [newSheet('Case', 'A')] };
       flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
-    } else Object.assign(f, vals);
+    } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
     save(); closeDrawer(); renderFlow();
     if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);
   });
@@ -771,6 +793,8 @@ function bindGridPointer(v) {
     if (fa === 'xlsx') return downloadXlsx();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu') return openSheetMenu();
+    if (fa === 'popout') return popOut();
+    if (fa === 'upload') return openDocFlow();
     if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
     if (fa === 'next') return setSpeech((curFlow().cur || 0) + 1);
@@ -840,3 +864,204 @@ function onBarKey(e) {
     flowEdited(); gridEl().focus(); syncBar();
   }
 }
+
+/* ---------- changing the event of a round ---------- */
+// Boxes follow their speech by name (1NC stays 1NC); speeches the new event doesn't have keep their place.
+function changeFormat(f, nf) {
+  const oldCols = fmt(f).cols, newCols = FLOW_FORMATS[nf].cols;
+  const to = oldCols.map((c, i) => { const j = newCols.findIndex(x => x[0] === c[0]); return j > -1 ? j : Math.min(i, newCols.length - 1); });
+  for (const sh of f.sheets) {
+    normSheet(sh);
+    for (const m of MAPS) {
+      const out = {};
+      for (const [k, v] of Object.entries(sh[m])) {
+        const [r, c] = k.split(':').map(Number), k2 = cellKey(r, to[c] ?? c);
+        out[k2] = m === 'cells' && out[k2] ? out[k2] + '\n' + v : v;
+      }
+      sh[m] = out;
+    }
+    const w = {}; for (const [c, v] of Object.entries(sh.widths)) w[to[c] ?? c] = v; sh.widths = w;
+  }
+  const curName = (fmt(f).speeches[f.cur || 0] || [])[0];
+  f.format = nf; f.prep = {};
+  const ci = FLOW_FORMATS[nf].speeches.findIndex(x => x[0] === curName);
+  f.cur = ci > -1 ? ci : Math.min(f.cur || 0, FLOW_FORMATS[nf].speeches.length);
+  if (ui.ft && ui.ft.flowId === f.id) { if (ui.ft.running) ftPause(); ui.ft = null; }
+}
+
+/* ---------- pop-out timer ---------- */
+// A small always-on-top window (Picture-in-Picture in Chrome and Edge; a popup elsewhere)
+// that shows and runs the same speech and prep timer.
+let popWin = null;
+async function popOut() {
+  if (popWin && !popWin.closed) { popWin.focus(); return; }
+  let w = null;
+  try { if (window.documentPictureInPicture) w = await documentPictureInPicture.requestWindow({ width: 320, height: 210 }); } catch { }
+  if (!w) w = window.open('', 'podium-timer', 'popup,width=340,height=240');
+  if (!w) return toast('Your browser blocked the pop-out window');
+  popWin = w;
+  const cs = getComputedStyle(document.documentElement), fg = cs.getPropertyValue('--fg').trim() || '#000', bg = cs.getPropertyValue('--bg').trim() || '#fff';
+  const d = w.document;
+  d.title = 'Podium timer';
+  d.head.innerHTML = `<meta charset="utf-8"><style>
+    *{box-sizing:border-box}html,body{margin:0;height:100%;background:${bg};color:${fg};font:12px ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+    body{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:12px 14px}
+    #pc{font:600 54px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+    #pc.low{text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:8px}
+    #pc.flash{animation:f .4s steps(2) 6}@keyframes f{50%{background:${fg};color:${bg}}}
+    #pl{text-transform:uppercase;letter-spacing:.1em;font-size:10px;opacity:.75}
+    .r{display:flex;gap:5px;flex-wrap:wrap}
+    button{font:11px inherit;font-family:inherit;border:1px solid ${fg};background:${bg};color:${fg};padding:5px 9px;cursor:pointer}
+    button.solid,button.on{background:${fg};color:${bg}}
+    button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+  </style>`;
+  d.body.innerHTML = `<div id="pl"></div><div id="pc" aria-live="off"></div>
+    <div class="r"><button class="solid" id="pgo" data-p="go">Start</button><button data-p="reset">Reset</button><button data-p="next">Next ›</button></div>
+    <div class="r"><button id="pa" data-p="prepA"></button><button id="pn" data-p="prepN"></button></div>`;
+  d.body.addEventListener('click', e => { const a = e.target.closest('[data-p]')?.dataset.p; if (a) timerAction(a); });
+  d.addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); timerAction('go'); } });
+  w.addEventListener('pagehide', () => { popWin = null; });
+  popPaint();
+}
+function timerAction(a) {
+  const f = curFlow(); if (!f) return;
+  if (a === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
+  if (a === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } return ftPaint(); }
+  if (a === 'next') { setSpeech((f.cur || 0) + 1); return ftPaint(); }
+  if (a === 'prepA' || a === 'prepN') { const k = a.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
+}
+function popPaint() {
+  if (!popWin || popWin.closed) return;
+  const d = popWin.document, q = id => d.getElementById(id); if (!q('pc')) return;
+  const f = curFlow();
+  if (!f) { q('pc').textContent = '–'; q('pl').textContent = 'No round'; return; }
+  const t = ui.ft && ui.ft.flowId === f.id ? ui.ft : null, prep = t && t.kind !== 'speech', SN = sideNames(f);
+  q('pc').textContent = mmss(prep ? t.left : ftLeft(f));
+  q('pl').textContent = (prep ? SN[t.kind === 'A' ? 0 : 1] + ' prep' : ftLabel(f)) + ' · ' + flowTitle(f);
+  q('pc').classList.toggle('low', !!t && t.left <= 30);
+  if (t && t.left <= 0 && !t.running && !q('pc').dataset.done) { q('pc').dataset.done = 1; q('pc').classList.add('flash'); setTimeout(() => q('pc') && q('pc').classList.remove('flash'), 2400); }
+  if (t && t.left > 0) delete q('pc').dataset.done;
+  q('pgo').textContent = t && t.running && t.kind === 'speech' ? 'Pause' : 'Start';
+  const P = fmt(f).prep * 60, pr = f.prep || {};
+  q('pa').hidden = q('pn').hidden = !P;
+  q('pa').innerHTML = `${SN[0]} prep <b>${mmss(pr.A ?? P)}</b>`; q('pn').innerHTML = `${SN[1]} prep <b>${mmss(pr.N ?? P)}</b>`;
+  q('pa').classList.toggle('on', !!t && t.running && t.kind === 'A'); q('pn').classList.toggle('on', !!t && t.running && t.kind === 'N');
+  popWin.document.title = mmss(prep ? t.left : ftLeft(f)) + ' · Podium timer';
+}
+
+/* ---------- flowing a speech doc ---------- */
+// Reads a .docx (Verbatim or any Word file) in the browser: block headings become sheets,
+// tags become one box each (with the author and year from the cite), analytics are kept,
+// and card text is skipped.
+async function readZip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), td = new TextDecoder();
+  let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('That file isn’t a Word .docx');
+  const n = dv.getUint16(e + 10, true), files = {}; let p = dv.getUint32(e + 16, true);
+  for (let i = 0; i < n; i++) {
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    files[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), at: dv.getUint32(p + 42, true) };
+    p += 46 + nl + xl + cl;
+  }
+  return async name => {
+    const x = files[name]; if (!x) return null;
+    const start = x.at + 30 + dv.getUint16(x.at + 26, true) + dv.getUint16(x.at + 28, true), data = u8.subarray(start, start + x.size);
+    if (x.method === 0) return td.decode(data);
+    return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  };
+}
+const WNS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+async function docParagraphs(file) {
+  if (/\.(txt|md)$/i.test(file.name)) return (await file.text()).split(/\r?\n/).map(t => ({ text: t.trim(), level: 0, allBold: false, lead: '' }));
+  const get = await readZip(await file.arrayBuffer()), xml = await get('word/document.xml');
+  if (!xml) throw new Error('That file isn’t a Word .docx');
+  const P = new DOMParser(), names = {}, sx = await get('word/styles.xml');
+  if (sx) for (const st of P.parseFromString(sx, 'application/xml').getElementsByTagNameNS(WNS, 'style')) {
+    const nm = st.getElementsByTagNameNS(WNS, 'name')[0];
+    names[st.getAttributeNS(WNS, 'styleId')] = (nm ? nm.getAttributeNS(WNS, 'val') : st.getAttributeNS(WNS, 'styleId')).toLowerCase();
+  }
+  const out = [];
+  for (const p of P.parseFromString(xml, 'application/xml').getElementsByTagNameNS(WNS, 'p')) {
+    const ps = p.getElementsByTagNameNS(WNS, 'pStyle')[0], id = ps ? ps.getAttributeNS(WNS, 'val') : '', sn = (names[id] || id).toLowerCase();
+    const hm = sn.match(/heading\s*(\d)/), level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    let text = '', lead = '', leading = true, allBold = true;
+    for (const r of p.getElementsByTagNameNS(WNS, 'r')) {
+      let t = ''; for (const c of r.childNodes) t += c.localName === 't' ? c.textContent : (c.localName === 'tab' || c.localName === 'br') ? ' ' : '';
+      if (!t) continue;
+      const rp = r.getElementsByTagNameNS(WNS, 'rPr')[0], b = rp && rp.getElementsByTagNameNS(WNS, 'b')[0], rs = rp && rp.getElementsByTagNameNS(WNS, 'rStyle')[0];
+      const strong = (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) || /cite|strong/.test(rs ? (names[rs.getAttributeNS(WNS, 'val')] || '') : '');
+      if (!strong && t.trim()) { allBold = false; leading = false; }
+      if (strong && leading) lead += t;
+      text += t;
+    }
+    out.push({ text: text.replace(/\s+/g, ' ').trim(), level, allBold: allBold && !!text.trim(), lead: lead.trim() });
+  }
+  return out;
+}
+function docArgs(paras) {
+  const styled = paras.some(p => p.level === 4), items = []; let state = 'none', last = null;
+  for (const p of paras) {
+    if (!p.text) continue;
+    if (p.level >= 1 && p.level <= 3) { items.push({ head: p.level, text: p.text }); state = 'none'; continue; }
+    if (p.level === 4 || (!styled && p.allBold && p.text.length < 400)) { last = { text: p.text }; items.push(last); state = 'tag'; continue; }
+    if (state === 'tag') { if (p.lead && p.lead.length < 80) last.cite = p.lead.replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
+    if (state === 'card') continue; // card text
+    items.push({ text: p.text, analytic: true });
+  }
+  return items;
+}
+function openDocFlow(file) {
+  const f = curFlow(); if (!f) return toast('Start a round first');
+  const F = fmt(f), curName = (F.speeches[f.cur || 0] || [])[0], ci = Math.max(0, F.cols.findIndex(c => c[0] === curName));
+  openDrawer(`<div class="lbl">Flow a doc</div><h2>Auto-flow a speech doc</h2>
+    <p class="note">Pick a Word file (.docx, Verbatim works) or a .txt. Each tag becomes one box with its author and year, analytics are kept as they are, and card text is skipped. Block headings can each get their own sheet.</p>
+    <label><span class="lbl">File</span><input type="file" id="docFile" accept=".docx,.txt,.md"></label>
+    <label><span class="lbl">Put it in this speech</span><select id="docCol">${F.cols.map((c, i) => `<option value="${i}" ${i === ci ? 'selected' : ''}>${esc(c[0])}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each block heading (matches sheets with the same name)</label>
+    <label class="chk"><input type="checkbox" id="docCite" checked> Add the author and year after each tag</label>
+    <div id="docPrev" class="note"></div>
+    <div class="actions"><button class="btn solid" id="docGo" disabled>Flow it</button></div>`, 'docflow');
+  let items = null;
+  const load = async fl => {
+    $('#docPrev').textContent = 'Reading…'; $('#docGo').disabled = true;
+    try { items = docArgs(await docParagraphs(fl)); } catch (err) { items = null; $('#docPrev').textContent = err.message; return; }
+    const args = items.filter(x => !x.head), heads = items.filter(x => x.head);
+    if (!args.length) { $('#docPrev').textContent = 'Found no tags or analytics in that file.'; return; }
+    $('#docPrev').innerHTML = `<b>${args.length}</b> boxes (${args.filter(a => a.cite).length} cards, ${args.filter(a => !a.cite).length} analytics)${heads.length ? `, <b>${heads.length}</b> headings` : ''}<ul class="docprev">${items.slice(0, 60).map(x => x.head ? `<li class="h">${esc(x.text)}</li>` : `<li>${esc(x.text.slice(0, 120))}${x.cite ? ` <i>— ${esc(x.cite)}</i>` : ''}</li>`).join('')}${items.length > 60 ? '<li>…</li>' : ''}</ul>`;
+    $('#docGo').disabled = false;
+  };
+  $('#docFile').addEventListener('change', e => e.target.files[0] && load(e.target.files[0]));
+  if (file) { const dt = new DataTransfer(); dt.items.add(file); $('#docFile').files = dt.files; load(file); }
+  $('#docGo').addEventListener('click', () => {
+    if (!items) return;
+    const n = flowDoc(f, items, +$('#docCol').value, $('#docSheets').checked, $('#docCite').checked);
+    closeDrawer(); renderFlow(); toast(`Flowed ${n} boxes`);
+  });
+}
+function flowDoc(f, items, col, split, withCite) {
+  const deepest = split ? Math.max(0, ...items.filter(x => x.head).map(x => x.head)) : 0;
+  const start = col === 0 ? 'A' : 'N', touched = new Set(), next = {};
+  let sh = curSheet(f), n = 0;
+  const target = name => {
+    let s = f.sheets.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (!s) { s = newSheet(name.slice(0, 40), start); f.sheets.push(s); }
+    return normSheet(s);
+  };
+  const put = (s, text) => {
+    if (!touched.has(s.id)) { pushUndo(s); touched.add(s.id); if (col === 0) s.start = 'A'; }
+    if (next[s.id] == null) { let last = -1; for (const k of Object.keys(s.cells)) { const [r, c] = k.split(':').map(Number); if (c === col && s.cells[k].trim() && r > last) last = r; } next[s.id] = last + 1; }
+    const r = next[s.id]++; s.cells[cellKey(r, col)] = text; s.rows = Math.max(sheetRows(s), r + 6); n++;
+  };
+  for (const x of items) {
+    if (x.head) { if (split && x.head === deepest) sh = target(x.text); continue; }
+    put(sh, x.text + (withCite && x.cite ? ' — ' + x.cite : ''));
+  }
+  if (touched.size) { if (!touched.has(curSheet(f).id)) ui.sheetId = [...touched][0]; flowEdited(); }
+  return n;
+}
+(function bindDocDrop() {
+  const v = $('#v-flow');
+  v.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); v.classList.add('dropping'); } });
+  v.addEventListener('dragleave', e => { if (!v.contains(e.relatedTarget)) v.classList.remove('dropping'); });
+  v.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; v.classList.remove('dropping'); if (!fl) return; e.preventDefault(); if (/\.(docx|txt|md)$/i.test(fl.name)) openDocFlow(fl); else toast('Drop a .docx or .txt file'); });
+})();

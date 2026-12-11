@@ -451,3 +451,20 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none!important;tran
 .terms-card .chk{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
 .terms-card .chk input{margin-top:4px;flex:none}
 .terms-card .btn[disabled]{opacity:.35;cursor:not-allowed}
+
+/* ---------- full view ---------- */
+.fullbtn{position:absolute;right:12px;bottom:10px;z-index:6;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:4px 8px;border:1px solid var(--fg);background:var(--bg);color:var(--fg);opacity:.55}
+.fullbtn:hover,.fullbtn:focus-visible{opacity:1}
+body.full .nav{display:none}
+body.full .view{padding:20px 28px 40px}
+body.full #v-flow{padding:8px 12px 6px}
+/* ---------- flow layout settings ---------- */
+.fgrid.fit{width:100%}
+.flowwrap .fgrid .ct{font-size:var(--ffs,13px)}
+.flowwrap.nopanel .droppanel{display:none}
+.fevent{align-self:center;margin-left:4px;opacity:.7}
+#v-flow.dropping{outline:3px dashed var(--accent);outline-offset:-6px}
+.docprev{margin:8px 0 0;padding:0;list-style:none;max-height:260px;overflow:auto;border-top:1px dotted var(--fg)}
+.docprev li{padding:4px 0;border-bottom:1px dotted color-mix(in srgb,var(--fg) 30%,transparent);font-size:12px}
+.docprev li.h{font-weight:700;text-transform:uppercase;font-size:10.5px;letter-spacing:.08em;padding-top:8px}
+.drawer input[type=range]{width:100%}

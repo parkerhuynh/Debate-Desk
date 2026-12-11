@@ -938,7 +938,11 @@ function applyA11y() {
   h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
   h.classList.toggle('hc', !!st.contrast);
   h.classList.toggle('calm', !!st.calm);
+  document.body.classList.toggle('full', !!st.full);
+  const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
 }
+// Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
+function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); applyA11y(); if (ui.view === 'map' || ui.view === 'flow') renderView(); }
 
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
@@ -951,6 +955,15 @@ function openAppSettings() {
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label>
       <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], S.settings.flowSound === false ? 'off' : 'on')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–7 switch pages.</p></div>
+    <div><div class="lbl h">Layout</div>
+      <label><span class="lbl">Full view: hide the sidebar on every page (key: F)</span>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label></div>
+    <div><div class="lbl h">Flow</div>
+      <label><span class="lbl">Default event for new rounds</span><select id="setFmt">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === (S.settings.flowFormat || 'hs') ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <label><span class="lbl">Columns</span>${seg('fcols', [['fit', 'Fit every speech on screen'], ['fixed', 'Fixed width']], S.settings.flowColMode === 'fixed' ? 'fixed' : 'fit')}</label>
+      <label><span class="lbl">Column width (fixed): <b id="fcwV">${S.settings.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${S.settings.flowColW || 210}"></label>
+      <label><span class="lbl">Flow text size: <b id="ffsV">${S.settings.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${S.settings.flowFs || 13}"></label>
+      <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], S.settings.flowPanel === false ? 'off' : 'on')}</label>
+      <p class="note" style="margin-top:10px">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p></div>
     <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
@@ -973,6 +986,13 @@ function openAppSettings() {
   segSet('calm', v => { S.settings.calm = v === 'on'; });
   segSet('hl', v => { S.settings.hl = v; });
   segSet('fsound', v => { S.settings.flowSound = v === 'on'; });
+  const reflow = () => { save(); if (ui.view === 'flow') renderView(); };
+  segSet('full', v => { S.settings.full = v === 'on'; if (ui.view === 'map' || ui.view === 'flow') renderView(); });
+  segSet('fcols', v => { S.settings.flowColMode = v; reflow(); });
+  segSet('fpanel', v => { S.settings.flowPanel = v === 'on'; reflow(); });
+  $('#setFmt').addEventListener('change', e => { S.settings.flowFormat = e.target.value; save(); });
+  $('#fcw').addEventListener('input', e => { S.settings.flowColW = +e.target.value; $('#fcwV').textContent = e.target.value + 'px'; if (S.settings.flowColMode !== 'fixed') { S.settings.flowColMode = 'fixed'; $$('[data-seg=fcols] button', drawer).forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); } reflow(); });
+  $('#ffs').addEventListener('input', e => { S.settings.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });
   $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
   drawer.onclick = async e => {
@@ -992,6 +1012,7 @@ function openAppSettings() {
 /* ================= wiring ================= */
 function bindStatic() {
   $$('.nav .v').forEach(b => b.onclick = () => go(b.dataset.view));
+  $('#fullBtn').onclick = () => toggleFull();
   $('#taskFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.taskFilter = b.dataset.v; renderTasks(); } });
   $('#taskList').addEventListener('click', onTaskListClick);
   $('#addTask').addEventListener('submit', e => {
@@ -1072,6 +1093,7 @@ function bindStatic() {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^[1-9]$/.test(e.key) && VIEWS[e.key - 1]) go(VIEWS[e.key - 1]);
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {
       e.preventDefault();
