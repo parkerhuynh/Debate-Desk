@@ -1,4 +1,7 @@
 [
+  { "v": "1.16.2", "date": "2026-12-11", "items": [
+    "Flow: several responses to one argument now join into one block, with a light tint, no lines between them and a bar down the left side, instead of numbers."
+  ] },
   { "v": "1.16.1", "date": "2026-12-11", "items": [
     "Flow: several responses to one argument now share a bracket down their left side and are numbered 1, 2, 3, so they read as one set of answers.",
     "The sidebar's pages are now evenly spaced."
