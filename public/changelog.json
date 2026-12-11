@@ -1,4 +1,7 @@
 [
+  { "v": "1.19.1", "date": "2026-12-11", "items": [
+    "Files: cards show in house format, as in Verbatim: unread text small, underlining and emphasis kept, highlights in yellow, and the author and date big in the cite. Copy card pastes it the same way. Your folders are read again once to pick up the formatting."
+  ] },
   { "v": "1.19.0", "date": "2026-12-11", "items": [
     "Flow: starting a new round asks for the 1AC's advantages first, and each one gets its own sheet. The + Case button is gone (+ Advantage adds one later).",
     "Flow: macros. Make your own shortcuts for things you write often: type one and press space (pdb becomes Perm do both), or press Option/Alt+1 to 9. Edit them with Macros in the flow toolbar.",

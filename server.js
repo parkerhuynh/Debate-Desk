@@ -830,7 +830,8 @@ const SEARCH_EXT = new Set(['.docx', '.doc', '.pdf', '.txt', '.md', '.rtf', '.xl
 const SEARCH_SKIP_DIR = /^(\.|node_modules$|__pycache__$|Library$|AppData$|\$RECYCLE\.BIN$|System Volume Information$)/;
 let searchIdx = null, searchScan = { running: false, done: 0, total: 0, error: null, started: 0 };
 function searchFolders() { const s = readJSONSync(STATE_FILE).settings || {}; return (Array.isArray(s.searchFolders) ? s.searchFolders : []).map(tilde).filter(Boolean); }
-function loadSearchIdx() { if (!searchIdx) searchIdx = readJSONSync(SEARCH_INDEX); if (!searchIdx || !searchIdx.files) searchIdx = { files: {}, at: 0 }; return searchIdx; }
+const SEARCH_IDX_V = 2; // 2: cards keep their underlining, bold and highlighting
+function loadSearchIdx() { if (!searchIdx) searchIdx = readJSONSync(SEARCH_INDEX); if (!searchIdx || !searchIdx.files || searchIdx.v !== SEARCH_IDX_V) searchIdx = { v: SEARCH_IDX_V, files: {}, at: 0 }; return searchIdx; }
 
 // a small reader for .docx files (they're zip files)
 function readZipEntries(buf, want) {
@@ -852,19 +853,28 @@ function readZipEntries(buf, want) {
 const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
 // Paragraphs of a Word file: heading level (1 pocket, 2 hat, 3 block, 4 tag), text, the bold lead (the cite's
 // author and year), and the text again with highlighted parts between \u0001 and \u0002.
+// How a run looks, as bits: 1 underlined, 2 bold, 4 highlighted. Verbatim's Underline, Emphasis and cite styles included.
+function runFlags(rpr, styleName) {
+  let f = 0;
+  if (/<w:u\s+w:val="(?!none|0|false)[^"]+"/.test(rpr) || /underline|emphasis/.test(styleName)) f |= 1;
+  if (/<w:b(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr) || /emphasis|strong|cite|bold/.test(styleName)) f |= 2;
+  if (/<w:highlight w:val="(?!none)[^"]+"/.test(rpr) || /<w:shd [^>]*w:fill="(?!auto|FFFFFF)[0-9A-F]{6}"/i.test(rpr)) f |= 4;
+  return f;
+}
 function docxParas(buf) {
   const z = readZipEntries(buf, ['word/document.xml', 'word/styles.xml']), xml = z['word/document.xml'];
   if (!xml) return null;
-  const names = {};
+  const names = {}, sflags = {};
   for (const m of (z['word/styles.xml'] || '').matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g)) {
     const nm = m[2].match(/<w:name w:val="([^"]+)"/); names[m[1]] = (nm ? nm[1] : m[1]).toLowerCase();
+    sflags[m[1]] = runFlags((m[2].match(/<w:rPr>([\s\S]*?)<\/w:rPr>/) || ['', ''])[1], names[m[1]]);
   }
   const out = [];
   for (const pm of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
     const px = pm[1], ps = px.match(/<w:pStyle w:val="([^"]+)"/), sn = ps ? (names[ps[1]] || ps[1]).toLowerCase() : '';
     const hm = sn.match(/heading\s*(\d)/);
     const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
-    let text = '', marked = '', lead = '', leading = true;
+    let text = '', marked = '', lead = '', leading = true; const runs = [];
     for (const rm of px.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)) {
       const rx = rm[1];
       let t = '';
@@ -872,13 +882,17 @@ function docxParas(buf) {
       if (!t) continue;
       const rpr = (rx.match(/<w:rPr>([\s\S]*?)<\/w:rPr>/) || ['', ''])[1];
       const rs = rpr.match(/<w:rStyle w:val="([^"]+)"/), rsn = rs ? (names[rs[1]] || rs[1]).toLowerCase() : '';
-      const bold = /<w:b(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr) || /cite|strong/.test(rsn);
-      const hl = /<w:highlight w:val="(?!none)[^"]+"/.test(rpr) || /<w:shd [^>]*w:fill="(?!auto|FFFFFF)[0-9A-F]{6}"/i.test(rpr);
+      // the run's own settings win over its character style's (w:b w:val="0" turns bold off)
+      const own = runFlags(rpr, ''), off = f => new RegExp(`<w:${f}\\s+w:val="(0|false|none)"`).test(rpr);
+      let fl = (rs ? sflags[rs[1]] || 0 : 0) | own;
+      if (off('u')) fl &= ~1; if (off('b')) fl &= ~2;
+      const bold = !!(fl & 2) || /cite|strong/.test(rsn), hl = !!(fl & 4);
       if (!bold && t.trim()) leading = false;
       if (bold && leading) lead += t;
       text += t; marked += hl ? '\u0001' + t + '\u0002' : t;
+      const last = runs[runs.length - 1]; if (last && last[0] === fl) last[1] += t; else runs.push([fl, t]);
     }
-    out.push({ level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim() });
+    out.push({ level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
   }
   return out;
 }
@@ -902,15 +916,16 @@ function indexDocx(file, buf, stat) {
   const paras = docxParas(buf); if (!paras) return null;
   const name = path.basename(file), cards = [], heads = { 1: '', 2: '', 3: '' };
   let card = null, text = '';
-  const push = () => { if (card) { card.text = card.text.slice(0, 6000); cards.push(card); } card = null; };
+  const push = () => { if (card) { card.text = card.text.slice(0, 6000); delete card.rlen; cards.push(card); } card = null; };
   paras.forEach((p, i) => {
     if (!p.text) return;
     text += p.text + '\n';
     if (p.level >= 1 && p.level <= 3) { push(); heads[p.level] = p.text; for (let l = p.level + 1; l <= 3; l++) heads[l] = ''; return; }
-    if (p.level === 4) { push(); card = { tag: p.text.slice(0, 600), cite: '', author: '', text: '', pocket: heads[1], hat: heads[2], block: heads[3], i }; return; }
+    if (p.level === 4) { push(); card = { tag: p.text.slice(0, 600), cite: '', author: '', text: '', pocket: heads[1], hat: heads[2], block: heads[3], i, citeRuns: [], runs: [], rlen: 0 }; return; }
     if (!card) return;
-    if (!card.cite && !card.text) { card.cite = p.text.slice(0, 600); card.author = p.lead.slice(0, 120).replace(/[\s,.;:–—-]+$/, ''); return; }
+    if (!card.cite && !card.text) { card.cite = p.text.slice(0, 600); card.author = p.lead.slice(0, 120).replace(/[\s,.;:–—-]+$/, ''); card.citeRuns = p.runs; return; }
     card.text += (card.text ? '\n' : '') + p.marked;
+    if (card.rlen < 12000) { if (card.runs.length) card.runs.push([0, '\n']); for (const r of p.runs) { card.runs.push(r); card.rlen += r[1].length; } }
   });
   push();
   for (const c of cards) c.pos = positionOf(c.block, c.hat, c.pocket, name);

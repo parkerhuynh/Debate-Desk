@@ -21,6 +21,30 @@ function fmark(html) {
 }
 // Card text: \u0001…\u0002 marks what's highlighted in the Word file.
 const fcardHTML = t => esc(t || '').replace(/\u0001/g, '<mark>').replace(/\u0002/g, '</mark>').replace(/\n/g, '<br>');
+// House format from the Word file's runs ([flags, text]; flags 1 underlined, 2 bold, 4 highlighted):
+// unread text small, underlined text full size, emphasis bold, highlights yellow. Paragraphs as in the file.
+function runsHTML(runs, copy) {
+  const paras = [[]];
+  for (const [f, t] of runs || []) {
+    const parts = String(t).split('\n');
+    parts.forEach((p, i) => { if (i) paras.push([]); if (p) paras[paras.length - 1].push([f, p]); });
+  }
+  const span = ([f, t]) => {
+    const x = esc(t);
+    if (copy) {
+      let st = f & 1 ? 'text-decoration:underline;font-size:11pt;' : 'font-size:8pt;';
+      if (f & 2) st += 'font-weight:bold;'; if (f & 4) st += 'background:yellow;';
+      return `<span style="${st}">${x}</span>`;
+    }
+    return f ? `<span class="${f & 1 ? 'u' : 'nu'}${f & 2 ? ' b' : ''}${f & 4 ? ' hl' : ''}">${x}</span>` : `<span class="sm">${x}</span>`;
+  };
+  return paras.filter(p => p.length).map(p => copy ? `<p style="margin:0">${p.map(span).join('')}</p>` : `<p>${p.map(span).join('')}</p>`).join('');
+}
+// The cite: what's bold in the file (author and date) big and bold, the rest small.
+function citeHTML(card, copy) {
+  if (!card.citeRuns || !card.citeRuns.length) return esc(card.cite || '');
+  return card.citeRuns.map(([f, t]) => f & 2 ? (copy ? `<b style="font-size:13pt">${esc(t)}</b>` : `<b>${esc(t)}</b>`) : (copy ? `<span style="font-size:8pt">${esc(t)}</span>` : `<span class="sm">${esc(t)}</span>`)).join('');
+}
 
 function renderFiles() {
   const v = $('#v-files'), st = fs_.stat;
@@ -62,11 +86,11 @@ function fcardRow(c, i) {
     <div class="fshead" role="button" tabindex="0" data-fopen="${i}" aria-expanded="${!!open}">
       <span class="tag pos">${esc(fposName(c.pos))}</span>
       <div class="fsmain"><div class="ctag">${fmark(esc(c.tag || '(no tag)'))}</div>
-      ${cite ? `<div class="ccite">${fmark(au && cite.startsWith(au) ? '<b>' + au + '</b>' + cite.slice(au.length) : cite)}</div>` : ''}
+      ${cite && !(open && open.citeRuns && open.citeRuns.length) ? `<div class="ccite">${fmark(au && cite.startsWith(au) ? '<b>' + au + '</b>' + cite.slice(au.length) : cite)}</div>` : ''}
       <div class="fscrumb">${crumbs}</div>
       ${!open && c.snippet ? `<div class="fssnip">${fmark(esc(c.snippet))}</div>` : ''}</div>
     </div>
-    ${open ? `<div class="fsbody">${open === 1 ? 'Loading…' : open.error ? esc(open.error) : `<div class="fstext">${fcardHTML(open.text)}</div>`}
+    ${open ? `<div class="fsbody">${open === 1 ? 'Loading…' : open.error ? esc(open.error) : (open.runs && open.runs.length ? `<div class="fscard"><div class="fscite">${citeHTML(open)}</div><div class="fstext house">${runsHTML(open.runs)}</div></div>` : `<div class="fstext">${fcardHTML(open.text)}</div>`)}
       <div class="actions"><button class="btn solid" data-fcopy="${i}">Copy card</button><button class="btn" data-fofile="${i}">Open file</button><button class="btn" data-freveal="${i}">Show in folder</button></div></div>` : ''}
   </div>`;
 }
@@ -140,7 +164,9 @@ async function fpick() {
 
 async function fcopy(c, card) {
   const au = c.author || '', cite = card.cite || '';
-  const html = `<p><b>${esc(card.tag || '')}</b></p><p>${au && cite.startsWith(au) ? '<b>' + esc(au) + '</b>' + esc(cite.slice(au.length)) : esc(cite)}</p><p>${esc(card.text || '').replace(/\u0001/g, '<span style="background:yellow"><b><u>').replace(/\u0002/g, '</u></b></span>').replace(/\n/g, '</p><p>')}</p>`;
+  const html = card.runs && card.runs.length
+    ? `<h4 style="font-size:13pt;font-weight:bold;margin:0">${esc(card.tag || '')}</h4><p style="margin:0">${citeHTML(card, true)}</p>${runsHTML(card.runs, true)}`
+    : `<p><b>${esc(card.tag || '')}</b></p><p>${au && cite.startsWith(au) ? '<b>' + esc(au) + '</b>' + esc(cite.slice(au.length)) : esc(cite)}</p><p>${esc(card.text || '').replace(/\u0001/g, '<span style="background:yellow"><b><u>').replace(/\u0002/g, '</u></b></span>').replace(/\n/g, '</p><p>')}</p>`;
   const text = [card.tag, cite, (card.text || '').replace(/[\u0001\u0002]/g, '')].filter(Boolean).join('\n');
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);

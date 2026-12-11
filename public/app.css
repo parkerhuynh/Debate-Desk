@@ -810,3 +810,13 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fhelp dt{white-space:nowrap}
 .fhelp dd{margin:0}
 .fhelp kbd{font:11px var(--mono);border:1px solid var(--fg);padding:0 4px;border-radius:2px}
+/* Files: a card in house format */
+.fscite{font-size:12px;margin-bottom:8px;line-height:1.5}
+.fscite b{font-size:15px}
+.fscite .sm{font-size:11px;opacity:.85}
+.fstext.house{font-size:15px;line-height:1.5}
+.fstext.house p{margin:0 0 6px}
+.fstext.house .sm,.fstext.house .nu{font-size:9.5px}
+.fstext.house .u{text-decoration:underline;text-underline-offset:2px}
+.fstext.house .b{font-weight:700}
+.fstext.house .hl{background:#ffef7a;color:#000}
