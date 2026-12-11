@@ -954,6 +954,8 @@ function openAppSettings() {
     <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
+    <div><div class="lbl h">Terms and privacy</div>
+      <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="/legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: parkerhuynh16@gmail.com</p></div>
     <div><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
@@ -1087,12 +1089,37 @@ function moveMonth(n) {
   if (G.connected && G.range && (ui.calMonth < G.range[0] || new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + 1, 1) > G.range[1])) pull().then(renderCalendar).catch(e => toast(e.message));
 }
 
+/* ================= terms and privacy (first run) ================= */
+const TERMS_VERSION = '2026-12-11';
+function askTerms() {
+  if (S.settings.termsAccepted === TERMS_VERSION) return;
+  const again = !!S.settings.termsAccepted;
+  const box = document.createElement('div');
+  box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'termsH');
+  box.innerHTML = `<div class="terms-card">
+    <img src="/icon.svg" alt="" width="56" height="56">
+    <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
+    <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
+    <p>Debate Desk runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub.</p>
+    <p>Check every card against its source before you read it in a round.</p>
+    <label class="chk"><input type="checkbox" id="termsOk"> I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</label>
+    <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
+  </div>`;
+  document.body.appendChild(box);
+  const ok = $('#termsOk', box), go_ = $('#termsGo', box);
+  ok.onchange = () => { go_.disabled = !ok.checked; };
+  go_.onclick = () => { if (!ok.checked) return; S.settings.termsAccepted = TERMS_VERSION; save(); box.remove(); };
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }, true);
+  setTimeout(() => ok.focus(), 50);
+}
+
 (async function init() {
   try { await load(); } catch (e) { toast('Could not load data: ' + e.message); }
   paintIcons(); applyTheme(); applyHl(); applyA11y(); fillCatSegs();
   bindStatic();
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'tasks');
+  askTerms();
   const qs = new URLSearchParams(location.search);
   if (qs.has('connected')) toast('Google Calendar connected');
   const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }

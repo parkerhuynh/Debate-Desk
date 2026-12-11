@@ -83,3 +83,6 @@ After that, updates are automatic.
 ## Your data
 Everything is in `data/state.json`. A backup is kept every day in `data/backups/` (the last 30 days).
 `data/google-token.json` holds your Google sign-in. Don't share it, or `google-credentials.json`.
+
+## Terms and privacy
+The first time you open Debate Desk (and when the terms change) it asks you to agree to the Terms of Service and Privacy Policy. Read them any time at http://127.0.0.1:4317/legal.html or from Settings. Questions: parkerhuynh16@gmail.com

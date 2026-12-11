@@ -440,3 +440,14 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none!important;tran
 .node.sel{outline-color:var(--accent)!important}
 .fclock.low{color:var(--drop)}
 .check:hover{border-color:var(--accent)}
+
+/* terms gate */
+.terms-gate{position:fixed;inset:0;z-index:1000;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px}
+.terms-card{max-width:460px;width:100%;background:var(--bg);border:1px solid var(--fg);padding:28px 26px;display:grid;gap:12px}
+.terms-card h2{font-size:24px;letter-spacing:-.02em}
+.terms-card p{opacity:.75}
+.terms-card a{text-decoration:underline}
+.terms-card code{font:12px var(--mono)}
+.terms-card .chk{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+.terms-card .chk input{margin-top:4px;flex:none}
+.terms-card .btn[disabled]{opacity:.35;cursor:not-allowed}
