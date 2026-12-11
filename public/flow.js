@@ -35,7 +35,7 @@ const FLOW_FORMATS = {
   },
 };
 const sideNames = f => fmt(f).sides || ['Aff', 'Neg'];
-const SHEET_KINDS = [['Case', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
+const SHEET_KINDS = [['Case', 'A'], ['Advantage', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
 const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
 
 VIEWS.push('flow');
@@ -188,8 +188,7 @@ function renderFlow() {
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
-      <span class="tsep"></span>
-      <button class="tb" data-ft="delsec" title="Delete the advantage (or block) you're in: its header box and every line under it, across all speeches">${ic('rowdel')}<span>Delete advantage</span></button>
+
     </div>
     <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
@@ -383,7 +382,6 @@ function tool(name) {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
   if (ui.fedit) commitEdit();
   if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
-  if (name === 'delsec') return deleteSection(f, sh);
   const keys = rangeKeys(true), { r0, r1 } = fRange();
   if (['star', 'ext', 'drop', 'ok', 'clearmarks'].includes(name) && !keys.length) return toast('Select a box with writing in it first');
   pushUndo(sh);
@@ -814,7 +812,7 @@ function bindGridPointer(v) {
     const st = e.target.closest('[data-sheet]'); if (st) { ui.sheetId = st.dataset.sheet; renderFlow(); return; }
     const as = e.target.closest('[data-addsheet]');
     if (as) {
-      const f = curFlow(), base = as.dataset.addsheet; let name = base, k = 2;
+      const f = curFlow(), base = as.dataset.addsheet; let name = base === 'Advantage' ? 'Advantage 1' : base, k = 2;
       while (f.sheets.some(s => s.name === name)) name = base + ' ' + k++;
       const sh = newSheet(name, as.dataset.start); f.sheets.push(sh); ui.sheetId = sh.id; save(); renderFlow();
       gridEl().focus(); return;
@@ -1014,6 +1012,10 @@ function docArgs(paras) {
     if (!p.text) continue;
     if (p.level >= 1 && p.level <= 3) { items.push({ head: p.level, text: p.text }); state = 'none'; continue; }
     if (p.level === 4 || (!styled && p.allBold && p.text.length < 400)) { last = { text: p.text }; items.push(last); state = 'tag'; continue; }
+    if (p.kind === 'undertag') continue;
+    if (p.kind === 'analytic') { items.push({ text: p.text, analytic: true }); state = 'card'; continue; } // CardMirror analytic (its explanation paragraphs are skipped like card text)
+    if (p.kind === 'cite') { if (last && state !== 'none' && !last.cite && p.lead) last.cite = p.lead.slice(0, 80).replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
+    if (p.kind === 'body') { state = 'card'; continue; }
     if (state === 'tag') { if (p.lead && p.lead.length < 80) last.cite = p.lead.replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
     if (state === 'card') continue; // card text
     items.push({ text: p.text, analytic: true });
@@ -1027,7 +1029,7 @@ function openDocFlow(file) {
     <p class="note">Pick a Word file (.docx, Verbatim works) or a .txt. Each tag becomes one box with its author and year, analytics are kept as they are, and card text is skipped. Block headings can each get their own sheet.</p>
     <label><span class="lbl">File</span><input type="file" id="docFile" accept=".docx,.txt,.md"></label>
     <label><span class="lbl">Put it in this speech</span><select id="docCol">${F.cols.map((c, i) => `<option value="${i}" ${i === ci ? 'selected' : ''}>${esc(c[0])}</option>`).join('')}</select></label>
-    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each off-case block heading (matches sheets with the same name). The 1AC stays on the Case sheet with each advantage as a header.</label>
+    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each block heading, so each advantage or off-case position gets its own sheet (matches sheets with the same name)</label>
     <label class="chk"><input type="checkbox" id="docCite" checked> Add the author and year after each tag</label>
     <div id="docPrev" class="note"></div>
     <div class="actions"><button class="btn solid" id="docGo" disabled>Flow it</button></div>`, 'docflow');
@@ -1049,7 +1051,6 @@ function openDocFlow(file) {
   });
 }
 function flowDoc(f, items, col, split, withCite) {
-  if (col === 0) split = false; // the 1AC / AC: advantages stay on the Case sheet as header boxes
   const deepest = split ? Math.max(0, ...items.filter(x => x.head).map(x => x.head)) : 0;
   const start = col === 0 ? 'A' : 'N', touched = new Set(), next = {};
   let sh = curSheet(f), n = 0;
@@ -1105,7 +1106,12 @@ function htmlParagraphs(html) {
       if (!b && t.trim()) { allBold = false; leading = false; }
       if (b && leading) lead += t;
     }
-    return { text: text.replace(/\s+/g, ' ').trim(), level, allBold: allBold && !!text.trim(), lead: lead.replace(/\s+/g, ' ').trim() };
+    // CardMirror marks every paragraph's role in its class: pmd-tag, pmd-cite-para, pmd-card-body, pmd-analytic, pmd-undertag.
+    // Its short cite is the span.pmd-cite inside the cite paragraph.
+    const kind = /pmd-cite-para/.test(cl) ? 'cite' : /pmd-card-body/.test(cl) ? 'body' : /pmd-analytic\b/.test(cl) ? 'analytic' : /pmd-undertag/.test(cl) ? 'undertag' : '';
+    const pc = kind === 'cite' && [...el.querySelectorAll('.pmd-cite')].map(x => x.textContent).join(' ').replace(/\s+/g, ' ').trim();
+    if (kind === 'analytic') level = 0;
+    return { text: text.replace(/\s+/g, ' ').trim(), level, kind, allBold: allBold && !!text.trim(), lead: (pc || lead).replace(/\s+/g, ' ').trim() };
   });
 }
 async function pasteFromDoc() {
@@ -1136,17 +1142,3 @@ async function pasteFromDoc() {
   announce(`Flowed ${n} boxes`); toast(`Flowed ${n} ${n === 1 ? 'box' : 'boxes'} from your doc`);
 }
 
-/* ---------- deleting one advantage ---------- */
-// An advantage is a header box and the lines under it, down to the next header in the same column.
-function deleteSection(f, sh) {
-  const vis = visCols(f, sh), s = fsel(), headAt = (r, c) => !!sh.head[cellKey(r, c)];
-  let col = null, top = -1;
-  for (let r = s.ar; r >= 0 && top < 0; r--) for (const c of [vis[s.ac], ...vis]) if (headAt(r, c)) { top = r; col = c; break; }
-  if (top < 0) return toast('Click inside an advantage first (its header box or a line under it)');
-  const rows = sheetRows(sh); let end = top;
-  for (let r = top + 1; r < rows; r++) { if (headAt(r, col)) break; if (vis.some(c => cellText(sh, r, c).trim())) end = r; }
-  const name = cellText(sh, top, col).split('\n')[0];
-  if (!confirm(`Delete “${name}” and the ${end - top} ${end - top === 1 ? 'line' : 'lines'} under it, in every speech?`)) return;
-  pushUndo(sh); deleteRows(sh, top, end); flowEdited(); rerenderGrid(); select(Math.max(0, top - 1), s.ac);
-  toast(`Deleted ${name} · ${MOD}Z to undo`);
-}

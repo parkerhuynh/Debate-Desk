@@ -135,7 +135,8 @@ fi
 mkdir -p "$DIR/data"
 LOG="$DIR/data/server.log"
 [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ] && : > "$LOG"
-cd "$DIR" && nohup "$NODE" server.js --open >> "$LOG" 2>&1 &
+OPEN="--open"; [ "$1" = "--background" ] && OPEN=""
+cd "$DIR" && nohup "$NODE" server.js $OPEN >> "$LOG" 2>&1 &
 `);
   fs.chmodSync(exe, 0o755);
   try { execFileSync('touch', [MAC_APP]); } catch { }
@@ -144,19 +145,44 @@ cd "$DIR" && nohup "$NODE" server.js --open >> "$LOG" 2>&1 &
 }
 // Pins Podium.app to the Dock, unless it is already there. Returns true if it added it.
 const DOCK_MARK = path.join(DATA, '.dock-added');
-function addToDock() {
-  const url = require('url').pathToFileURL(MAC_APP).href + '/';
+function addToDock(app = MAC_APP) {
+  const url = require('url').pathToFileURL(app).href + '/';
   let cur = '';
   try { cur = execFileSync('defaults', ['read', 'com.apple.dock', 'persistent-apps'], { encoding: 'utf8' }); } catch { }
   let added = false;
-  if (!cur.includes(url) && !cur.includes(MAC_APP)) {
+  if (!cur.includes(url) && !cur.includes(app)) {
     execFileSync('defaults', ['write', 'com.apple.dock', 'persistent-apps', '-array-add',
       `<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>${xmlEsc(url)}</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>`]);
     try { execFileSync('killall', ['Dock']); } catch { } // the Dock restarts and shows the new icon
     added = true;
   }
-  try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(DOCK_MARK, new Date().toISOString()); } catch { }
+  if (app === MAC_APP) try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(DOCK_MARK, new Date().toISOString()); } catch { }
   return added;
+}
+// When Podium is installed from Chrome or Edge ("Install as app"), the browser makes its own Podium.app
+// with Podium's icon. Its window shows in the Dock as Podium, and opening it again brings that window back.
+function macShim() {
+  for (const d of ['Chrome Apps.localized', 'Chrome Apps', 'Edge Apps.localized', 'Edge Apps']) {
+    const p = path.join(os.homedir(), 'Applications', d, 'Podium.app');
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+// Starts Podium quietly when you log in, so the installed app always has something to open.
+const LOGIN_AGENT = path.join(os.homedir(), 'Library', 'LaunchAgents', 'local.podium.server.plist');
+function installLoginItem() {
+  const exe = path.join(MAC_APP, 'Contents', 'MacOS', 'Podium');
+  if (!fs.existsSync(exe)) installMacApp();
+  fs.mkdirSync(path.dirname(LOGIN_AGENT), { recursive: true });
+  fs.writeFileSync(LOGIN_AGENT, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>local.podium.server</string>
+<key>ProgramArguments</key><array><string>${xmlEsc(exe)}</string><string>--background</string></array>
+<key>RunAtLoad</key><true/>
+<key>AbandonProcessGroup</key><true/>
+</dict></plist>
+`);
 }
 
 /* ---------------- flows: Excel files + Dropbox folder ---------------- */
@@ -402,7 +428,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/update-check') {
-    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && hasMacApp() };
+    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && hasMacApp(), pwa: process.platform === 'darwin' && !!macShim() };
     try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
     return send(res, 200, out);
   }
@@ -427,6 +453,17 @@ async function handleApi(req, res, u) {
     let dock = false;
     try { addToDock(); dock = true; } catch { exec(`open -R ${shq(MAC_APP)}`); } // if the Dock can't be changed, show the app in Finder to drag instead
     return send(res, 200, { ok: true, path: MAC_APP, dock });
+  }
+
+  if (p === '/api/mac-app/pwa' && m === 'POST') {
+    // Called right after "Install as app": pin the browser's Podium app to the Dock and start Podium at login.
+    if (process.platform !== 'darwin') return send(res, 200, { ok: true });
+    let shim = null;
+    for (let i = 0; i < 30 && !(shim = macShim()); i++) await new Promise(r => setTimeout(r, 500));
+    let dock = false;
+    try { installLoginItem(); } catch { }
+    if (shim) try { addToDock(shim); dock = true; } catch { }
+    return send(res, 200, { ok: true, shim, dock });
   }
 
   if (p === '/api/flows/folder') {
@@ -537,7 +574,26 @@ function openApp() {
   const url = ORIGIN;
   const fallback = () => exec(process.platform === 'darwin' ? `open "${url}"` : process.platform === 'win32' ? `start "" "${url}"` : `xdg-open "${url}"`);
   if (process.platform === 'darwin') {
-    exec(`open -na "Google Chrome" --args --app="${url}"`, err => err && fallback());
+    const newWindow = () => exec(`open -na "Google Chrome" --args --app="${url}"`, err => err && fallback());
+    // Installed as its own app: open that. It brings back the Podium window if one is already open.
+    const shim = macShim();
+    if (shim) return exec(`open ${shq(shim)}`, err => err && newWindow());
+    // Otherwise bring an open Podium window to the front instead of opening another one.
+    const script = `if application "Google Chrome" is running then
+  tell application "Google Chrome"
+    repeat with w in windows
+      try
+        if (URL of active tab of w) starts with "${url}" then
+          set index of w to 1
+          activate
+          return "found"
+        end if
+      end try
+    end repeat
+  end tell
+end if
+return "none"`;
+    execFile('osascript', ['-e', script], { timeout: 6000 }, (err, out) => { if (err || String(out).trim() !== 'found') newWindow(); });
   } else if (process.platform === 'win32') {
     const pf = [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean);
     const exe = pf.map(d => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe')).find(fs.existsSync)

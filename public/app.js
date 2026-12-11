@@ -686,6 +686,19 @@ async function pull(around = ui.calMonth) {
   if (changed) save();
 }
 
+// Chrome / Edge can install Podium as its own app: its own window and Dock icon, and opening it
+// again brings that window back instead of opening another.
+let pwaPrompt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwaPrompt = e; if (typeof renderNav === 'function' && $('#upd')) renderNav(); });
+addEventListener('appinstalled', async () => {
+  pwaPrompt = null; toast('Installing Podium as an app…');
+  try { const r = await api('POST', '/api/mac-app/pwa'); if (G.update) G.update.pwa = !!r.shim; toast(r.dock ? 'Podium now has its own Dock icon. Open it from there.' : 'Podium is installed. Open it from Applications or Launchpad.'); } catch { }
+  renderNav();
+});
+async function installPwa() {
+  if (!pwaPrompt) return toast('In Chrome: ⋮ → Cast, save and share → Install page as app. In Edge: ⋯ → Apps → Install this site as an app.');
+  const p = pwaPrompt; pwaPrompt = null; p.prompt(); try { await p.userChoice; } catch { } renderNav();
+}
 // Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
 const AUTOHIDE = ['flow', 'cards'];
 function renderNav() {
@@ -694,6 +707,7 @@ function renderNav() {
   const up = $('#upd');
   if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
   else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
+  else if (G.update && G.update.platform === 'darwin' && pwaPrompt && !G.update.pwa && !localStorage.getItem('dd-pwa-hide')) { up.hidden = false; up.innerHTML = `Give Podium its own Dock icon that shows when it’s open.<br><button class="link" data-a="pwa">Install as app</button> · <button class="link" data-a="pwa-hide">Not now</button>`; }
   else if (G.update && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Podium like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
   else up.hidden = true;
   const g = $('#gbox');
@@ -979,7 +993,9 @@ function openAppSettings() {
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
     ${G.update && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
       <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder and Dock so it opens like any other app, with no Terminal window.'}</p>
-      <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div></div>` : ''}
+      <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div>
+      <p class="note" style="margin-top:14px">${G.update.pwa ? 'Podium is installed as its own app: its window has a Podium Dock icon that shows when it’s open, and opening Podium again brings that window back. It starts quietly when you log in.' : 'Install Podium as its own app so its window gets a Podium Dock icon (with the dot that shows it’s open) instead of Chrome’s, and opening it again brings the same window back.'}</p>
+      ${G.update.pwa ? '' : '<div class="actions" style="margin-top:10px"><button class="btn" data-a="pwa">Install as app</button></div>'}</div>` : ''}
     <div><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Podium</button></div></div>`, 'settings');
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
@@ -1002,6 +1018,7 @@ function openAppSettings() {
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
+    if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
@@ -1160,6 +1177,8 @@ function askTerms() {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'update') doUpdate();
     if (a === 'macapp-hide') { localStorage.setItem('dd-macapp-hide', '1'); renderNav(); }
+    if (a === 'pwa') installPwa();
+    if (a === 'pwa-hide') { localStorage.setItem('dd-pwa-hide', '1'); renderNav(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; renderNav(); toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); } catch (err) { toast('Couldn’t make the app: ' + err.message); } }
   });
   if (G.connected) sync();

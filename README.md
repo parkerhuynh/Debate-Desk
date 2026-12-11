@@ -64,6 +64,9 @@ After that, updates are automatic.
   Podium is now in your Applications folder, Launchpad and your Dock (the Dock blinks once while it adds the icon). It opens with no Terminal window.
   Already had the app? It's added to your Dock the next time Podium starts. If you remove it from the Dock, Podium leaves it removed.
   If you move the debate-desk folder, run `start.command` from the new place once and the app follows it.
+  Opening Podium while it's already open brings its window back instead of opening a second one.
+  For a Dock icon that shows when Podium is open: click **Install as app** in the sidebar (or Settings → Mac app) in Chrome or Edge.
+  Podium then gets its own window and Dock icon, and starts quietly when you log in.
 - **Windows:** double-click `Debate Desk.vbs`. To put it on your desktop: right-click it → Send to → Desktop (create shortcut).
 - Podium keeps running quietly after you close its window. **Settings → Quit Podium** stops it.
 
@@ -80,7 +83,7 @@ After that, updates are automatic.
   Every column fits on screen by default. **Settings → Flow** switches to fixed-width columns and sets the width, the flow's text size, the default event and whether the dropped list shows beside the flow.
   **Flow a doc** (or drag a file onto the flow) reads a Word .docx (Verbatim works) or .txt: each tag becomes a box with its author and year, analytics are kept, card text is skipped, and each block heading gets its own sheet.
   **~ (tilde) from Verbatim or CardMirror:** copy a block, tags or analytics in your doc, click a box on the flow and press `~`. The block's heading comes in as a bold header box with each tag (plus author and year) and analytic under it; card text is skipped. The first time, the browser asks to let Podium read the clipboard.
-  **Advantages:** they're on the Case sheet, each under a header box (flowing a 1AC doc or pressing `~` makes these). Click in an advantage and press **Delete advantage** to remove it and everything flowed against it. Delete a whole sheet with the × on its tab.
+  **Advantages:** each advantage has its own sheet. **+ Advantage** adds one, and flowing a 1AC with **Flow a doc** makes one per advantage. Delete any single sheet with the × on its tab.
   **Pop out timer** opens the speech and prep timer in a small window that stays on top of your other windows.
   It works like Google Sheets: click a box and type, Enter goes to the next line, Tab answers in the next speech, arrows move, Enter or F2 edits a box, Shift+Enter adds a line inside a box. Drag across boxes (or Shift+click, Shift+arrows) to select several; drag a selection's blue edge to move it; Delete clears it. ⌘/Ctrl+C and V copy and paste, including to and from Google Sheets or Excel. ⌘/Ctrl+Z undoes. Drag a column's edge to make it wider. The bar above the grid shows the whole box for long arguments. Sheets for case and each off-case position.
   The speech bar times every speech (CX included) and both teams' prep, and beeps at 1:00 and at time.
