@@ -686,7 +686,11 @@ async function pull(around = ui.calMonth) {
   if (changed) save();
 }
 
+// Flow and Card search use the whole window: the sidebar fades away and comes back when you hover the left edge.
+const AUTOHIDE = ['flow', 'cards'];
 function renderNav() {
+  document.body.classList.toggle('autohide', AUTOHIDE.includes(ui.view));
+  const vl = $('#verLbl'); if (vl) vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : '';
   const up = $('#upd');
   if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
   else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }

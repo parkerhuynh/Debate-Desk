@@ -86,6 +86,7 @@ After that, updates are automatic.
   The toolbar marks the selected boxes: **Star** (your key arguments, listed on the right), **Dropped**, **Answered** (not dropped), **Extend**, and inserts or deletes lines. Shortcuts: ⌘/Ctrl+D dropped/answered, ⌘/Ctrl+E extend, ⌘/Ctrl+Shift+8 star.
   **Save to Dropbox** writes the round as an Excel file to `Dropbox/Podium/Flows` (it also saves on its own while you flow). This needs the Dropbox app on your computer; Settings in the save panel lets you pick another folder instead. **Download .xlsx** saves a copy anywhere.
 - **Accessibility:** Settings has text size, high contrast, reduced motion, highlight color and timer beeps. Everything works from the keyboard: Tab, Enter or Space, Esc.
+- **Motion:** Podium opens with the same logo animation as the website. On Flow and Card search the sidebar fades away; move the mouse to the left edge to bring it back. The version is at the bottom of the sidebar.
 - **Full view:** press `F` (or the button at the bottom right) to hide the sidebar on any page, so Flow, Card search and the rest use the whole window. Press `F` again to bring it back.
 - **Dark mode:** the moon button at the bottom left. **Settings** (next to it) renames, adds or removes categories.
 - Shortcuts: `1`–`7` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
