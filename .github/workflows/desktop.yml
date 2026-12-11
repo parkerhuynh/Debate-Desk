@@ -8,8 +8,9 @@ on:
     paths: [package.json, electron/**, .github/workflows/desktop.yml]
   workflow_dispatch:
 
+# Read-only by default; only the release job may write (to publish the release).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -24,6 +25,8 @@ jobs:
       notes: ${{ steps.v.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,11 +55,16 @@ jobs:
         working-directory: electron
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
-      - run: npm pkg set version=${{ needs.version.outputs.version }}
+      # npm ci installs exactly what package-lock.json pins and fails if anything doesn't match
+      - run: npm ci --no-audit --no-fund
+      - run: npm pkg set version="$V"
+        env:
+          V: ${{ needs.version.outputs.version }}
       - run: npx electron-builder --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -71,12 +79,14 @@ jobs:
   release:
     needs: [version, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2, pinned to an exact commit
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: Podium ${{ needs.version.outputs.version }}

@@ -84,7 +84,7 @@ async function applyUpdate() {
 }
 // Start a fresh copy of the server (running the new code) and quit this one.
 function relaunch(open) {
-  try { fs.mkdirSync(DATA, { recursive: true }); } catch { }
+  try { fs.mkdirSync(DATA, { recursive: true, mode: 0o700 }); } catch { }
   const log = fs.openSync(path.join(DATA, 'server.log'), 'a');
   const go = () => {
     spawn(process.execPath, [path.join(ROOT, 'server.js'), '--restarted', ...(open ? ['--open'] : [])], { cwd: ROOT, detached: true, stdio: ['ignore', log, log] }).unref();
@@ -275,14 +275,27 @@ const TYPES = {
 };
 
 const readJSON = (f, fb) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fb; } };
+// Your data folder (state, Google sign-in token, logs) is readable by your account only, not other people on this computer.
+function lockDown() {
+  if (process.platform === 'win32') return;
+  try { fs.mkdirSync(DATA, { recursive: true, mode: 0o700 }); fs.chmodSync(DATA, 0o700); } catch { }
+  try { for (const n of fs.readdirSync(DATA)) { const f = path.join(DATA, n); try { if (fs.lstatSync(f).isFile()) fs.chmodSync(f, 0o600); } catch { } } } catch { }
+  try { if (fs.existsSync(CRED_FILE)) fs.chmodSync(CRED_FILE, 0o600); } catch { }
+}
 function writeJSON(f, v) {
   const tmp = f + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(v, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(v, null, 2), { mode: 0o600 }); // only you can read your data and sign-in tokens
   fs.renameSync(tmp, f);
 }
 
+// Other websites may not show Podium inside a frame (click-tricking), guess file types, or see where links came from.
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
+};
 function send(res, code, body, type = 'application/json; charset=utf-8', extra = {}) {
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra });
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SEC_HEADERS, ...extra });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
@@ -406,8 +419,10 @@ async function handleApi(req, res, u) {
   const m = req.method;
 
   if (m !== 'GET') {
-    const o = req.headers.origin;
+    // Only Podium's own page may change anything: refuse other sites, even when the browser leaves out Origin.
+    const o = req.headers.origin, site = req.headers['sec-fetch-site'];
     if (o && !ALLOWED_ORIGINS.includes(o)) return send(res, 403, { error: 'Bad origin' });
+    if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { error: 'Bad origin' });
   }
 
   if (p === '/api/engine/usage' && m === 'GET') return send(res, 200, readJSON(USAGE_FILE, {}));
@@ -597,7 +612,8 @@ async function handleApi(req, res, u) {
 }
 
 function serveStatic(req, res, u) {
-  let rel = decodeURIComponent(u.pathname);
+  let rel; try { rel = decodeURIComponent(u.pathname); } catch { return send(res, 400, 'Bad request', 'text/plain'); }
+  if (rel.includes('\0')) return send(res, 400, 'Bad request', 'text/plain');
   if (rel === '/') rel = '/index.html';
   const f = path.normalize(path.join(PUB, rel));
   if (!f.startsWith(PUB + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
@@ -616,6 +632,7 @@ function serveStatic(req, res, u) {
   });
 }
 
+lockDown();
 const server = http.createServer(async (req, res) => {
   try {
     // Only answer requests addressed to this machine (blocks DNS-rebinding tricks).

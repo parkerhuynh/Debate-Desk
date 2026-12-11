@@ -1,0 +1,12 @@
+# Weekly pull requests for security fixes and updates to the desktop build's packages and the GitHub Actions it uses.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /electron
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
