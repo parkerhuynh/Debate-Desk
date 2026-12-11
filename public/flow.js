@@ -186,10 +186,10 @@ function renderFlow() {
         <button class="btn" data-fa="reset">Reset</button>
         <button class="btn" data-fa="next" title="Next speech">Next ›</button>
         <span class="fsep"></span>
-        ${F.prep ? `<button class="btn prep ${ui.ft && ui.ft.kind === 'A' ? 'on' : ''}" data-fa="prepA">${sideNames(f)[0]} prep <b id="prepA">${mmss((f.prep || {}).A ?? F.prep * 60)}</b></button>
-        <button class="btn prep ${ui.ft && ui.ft.kind === 'N' ? 'on' : ''}" data-fa="prepN">${sideNames(f)[1]} prep <b id="prepN">${mmss((f.prep || {}).N ?? F.prep * 60)}</b></button>` : ''}
+        ${F.prep ? `<button class="btn prep ${ui.ft && ui.ft.kind === 'A' ? 'on' : ''}" data-fa="prepA" title="${sideNames(f)[0]} prep time">${sideNames(f)[0]}<span class="pw"> prep</span> <b id="prepA">${mmss((f.prep || {}).A ?? F.prep * 60)}</b></button>
+        <button class="btn prep ${ui.ft && ui.ft.kind === 'N' ? 'on' : ''}" data-fa="prepN" title="${sideNames(f)[1]} prep time">${sideNames(f)[1]}<span class="pw"> prep</span> <b id="prepN">${mmss((f.prep || {}).N ?? F.prep * 60)}</b></button>` : ''}
         <span class="grow"></span>
-        <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')} Pop out timer</button>
+        <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')}<span class="pw"> Pop out timer</span></button>
       </div>
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
     </div>

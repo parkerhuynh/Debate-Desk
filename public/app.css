@@ -719,14 +719,19 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fgrid td.num.grp .ct,.fgrid td.num.grp .bd{padding-left:34px}
 .ftools .tb.on,.ftools .tb.on:hover{background:var(--fg);color:var(--bg);opacity:1}
 .tbnum{font:600 11px var(--mono);letter-spacing:0}
-/* speech bar on one line */
-.speechbar{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:6px 10px}
-.speechbar .ftimer{flex:1 1 auto;gap:6px;flex-wrap:wrap}
+/* speech bar: everything on one row */
+.speechbar{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px;padding:5px 8px;overflow-x:auto;scrollbar-width:thin}
+.speechbar .spchips{flex-wrap:nowrap;gap:3px;flex:none}
+.speechbar .spc{padding:3px 5px;font-size:10px;letter-spacing:.02em;white-space:nowrap}
+.speechbar .ftimer{flex:1 0 auto;flex-wrap:nowrap;gap:5px}
 .speechbar .ftimer .grow{display:none}
 .speechbar .ftimer [data-fa="popout"]{margin-left:auto}
-.speechbar .fclock{font-size:24px;min-width:0}
-.speechbar .flbl{min-width:0;margin-right:4px}
-.speechbar .btn{padding:4px 9px}
+.speechbar .fclock{font-size:22px;min-width:0}
+.speechbar .flbl,.speechbar .pw{display:none}
+.speechbar .btn{padding:3px 7px;font-size:10px;letter-spacing:.05em}
+.speechbar .btn .ic{margin-right:0}
+.speechbar .fsep{margin:0 2px}
+@media (min-width:1700px){.speechbar .pw{display:inline}.speechbar .btn[data-fa="popout"] .ic{margin-right:4px}}
 /* Files: search your folders */
 .fsbar{display:flex;gap:10px;align-items:stretch;margin-bottom:12px}
 .fsq{flex:1;border:1px solid var(--fg);padding:10px 12px;font:15px var(--sans,inherit);background:var(--bg);color:var(--fg)}
