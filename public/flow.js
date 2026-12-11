@@ -93,7 +93,7 @@ function normSheet(sh) {
 }
 function flowTitle(f) {
   const bits = [f.tournament, f.round && (/^\d+$/.test(f.round) ? 'R' + f.round : f.round), f.opp && 'vs ' + f.opp].filter(Boolean);
-  return (bits.join(' ') || 'Untitled round') + (f.side ? ` (${sideNames(f)[f.side === 'A' ? 0 : 1]})` : '');
+  return (bits.join(' ') || 'Untitled round') + (f.side ? ` (${sideNames(f)[f.side === 'A' ? 0 : 1]})` : '') + (f.share && f.owner ? ` · ${f.owner}` : '');
 }
 
 /* ---------- dropped arguments ---------- */
@@ -157,10 +157,11 @@ function renderFlow() {
   if (!f) {
     el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
       <div class="empty">No rounds yet. Start one to flow every speech, time speeches and prep, and catch dropped arguments.</div>
-      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div>`;
+      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div>`;
     return;
   }
   const F = fmt(f), sh = curSheet(f);
+  setTimeout(() => typeof paintShare === 'function' && paintShare());
   if (ui.fselSheet !== sh.id) { ui.fsel = { ar: 0, ac: 0, br: 0, bc: 0 }; ui.fselSheet = sh.id; }
   el.innerHTML = `
     <div class="ftop">
@@ -173,6 +174,7 @@ function renderFlow() {
       <button class="btn" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">${ic('plus')} Flow a doc</button>
       <button class="btn" data-fa="xlsx" title="Download this round as an Excel file">Download .xlsx</button>
       <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save to Dropbox</button>
+      <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')} Share<span class="shstat"></span></button>
       <button class="iconbtn" data-fa="fsettings" title="Flow settings" aria-label="Flow settings">${ic('settings')}</button>
     </div>
     <div class="speechbar" role="group" aria-label="Speech timer">
@@ -841,6 +843,7 @@ function bindGridPointer(v) {
     if (fa === 'sheetmenu') return openSheetMenu();
     if (fa === 'popout') return popOut();
     if (fa === 'fsettings') return openFlowSettings();
+    if (fa === 'share') return openShare();
     if (fa === 'upload') return openDocFlow();
     if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }

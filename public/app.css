@@ -539,3 +539,7 @@ html[data-theme=dark][data-bgc=paper]{--bg:#1c1915}html[data-theme=dark][data-bg
 .acsw:hover{transform:scale(1.12)}
 .acsw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
 .ftop .iconbtn{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid var(--fg)}
+
+/* ---------- sharing ---------- */
+.sharecode{font:600 30px/1.2 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.12em;padding:14px 0 6px;user-select:all}
+[data-fa=share].on{border-color:var(--accent);color:var(--accent)}
