@@ -405,6 +405,32 @@ async function handleApi(req, res, u) {
     if (o && !ALLOWED_ORIGINS.includes(o)) return send(res, 403, { error: 'Bad origin' });
   }
 
+  if (p === '/api/engine/status' && m === 'GET') return send(res, 200, engineStatus(readJSON(STATE_FILE, {})));
+  if (p === '/api/engine/send' && m === 'POST') return engineSend(req, res);
+  if (p === '/api/engine/stop' && m === 'POST') {
+    const { runId } = await readBody(req); const c = engineRuns.get(String(runId || ''));
+    if (c) c.kill('SIGTERM'); return send(res, 200, { ok: !!c });
+  }
+  if (p === '/api/engine/upload' && m === 'POST') {
+    const { name, data } = await readBody(req);
+    const st = readJSON(STATE_FILE, {}), dir = engineDir(((st.settings || {}).engineDir) || '');
+    const safe = path.basename(String(name || 'file')).replace(/[^\w .()\-]+/g, '_').slice(0, 120) || 'file';
+    const f = path.join(dir, 'uploads', safe);
+    fs.writeFileSync(f, Buffer.from(String(data || ''), 'base64'));
+    return send(res, 200, { ok: true, path: f, rel: path.join('uploads', safe) });
+  }
+  if (p === '/api/engine/open' && m === 'POST') {
+    const { file, reveal } = await readBody(req);
+    const st = readJSON(STATE_FILE, {}), dir = engineDir(((st.settings || {}).engineDir) || '');
+    const f = file ? path.resolve(dir, String(file)) : dir;
+    if (f !== dir && !insideDir(dir, f)) return send(res, 400, { error: 'Not in the engine folder' });
+    if (!fs.existsSync(f)) return send(res, 404, { error: 'File not found' });
+    if (process.platform === 'darwin') execFile('open', reveal && f !== dir ? ['-R', f] : [f]);
+    else if (process.platform === 'win32') execFile('explorer', reveal && f !== dir ? ['/select,', f] : [f]);
+    else execFile('xdg-open', [reveal ? path.dirname(f) : f]);
+    return send(res, 200, { ok: true });
+  }
+
   if (p === '/api/cardmirror/speech' && m === 'POST') {
     const b = await readBody(req);
     const ROLES = ['block', 'hat', 'pocket', 'tag', 'analytic'];
@@ -622,6 +648,155 @@ async function sendToSpeechDoc(items) {
     if (r.pending) return { ok: true, pending: 'consent' };
   }
   return { ok: true, title: doc.title || '' };
+}
+
+/* ---------------- Engine: talk to Claude Code with the debate-engine skill ---------------- */
+// The Engine tab runs Claude Code (the `claude` command, signed in with your Claude account) on this
+// computer in headless mode, so the debate-engine skill can research, run its script and write .docx files.
+const ENGINE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Skill', 'TodoWrite',
+  'Bash(python3:*)', 'Bash(python:*)', 'Bash(pip3 install:*)', 'Bash(pip install:*)', 'Bash(python3 -m pip install:*)', 'Bash(ls:*)', 'Bash(mkdir:*)'];
+const ENGINE_PROMPT = `You are running inside Podium, a debate app, in its Engine tab. The person is a debater talking to you in a chat panel.
+For debate work (cutting or finding cards, building files and blocks, 1ACs, theory, opponent prep, explaining arguments) use the debate-engine skill and follow it.
+Save every file you make in the current working folder unless the person names another folder; Podium shows the new files under your reply with buttons to open them.
+Files the person attached are in the "uploads" folder of the working folder.
+Answer in short Markdown suited to a chat panel. Ask a question only when you cannot go on without the answer.`;
+const engineRuns = new Map();
+function enginePromptFile() { const f = path.join(DATA, 'engine-prompt.md'); try { if (fs.readFileSync(f, 'utf8') === ENGINE_PROMPT) return f; } catch { } fs.writeFileSync(f, ENGINE_PROMPT); return f; }
+const homeP = (...p) => path.join(os.homedir(), ...p);
+const tilde = p => String(p || '').trim().replace(/^~(?=$|[\/\\])/, os.homedir());
+let claudePath = null;
+function findClaude() {
+  if (claudePath && fs.existsSync(claudePath)) return claudePath;
+  const win = process.platform === 'win32';
+  const tries = win ? [path.join(process.env.APPDATA || '', 'npm', 'claude.cmd'), homeP('.local', 'bin', 'claude.exe'), homeP('.claude', 'local', 'claude.exe')]
+    : [homeP('.claude', 'local', 'claude'), homeP('.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude', homeP('.npm-global', 'bin', 'claude'), homeP('.bun', 'bin', 'claude'), '/usr/bin/claude'];
+  for (const t of tries) if (t && fs.existsSync(t)) return (claudePath = t);
+  try {
+    // Podium may start from the Dock or at login, with a short PATH: ask the login shell.
+    const out = win ? execFileSync('where', ['claude'], { encoding: 'utf8', timeout: 5000 })
+      : execFileSync(process.env.SHELL || '/bin/zsh', ['-lc', 'command -v claude'], { encoding: 'utf8', timeout: 8000 });
+    const p = out.split(/\r?\n/).map(s => s.trim()).find(s => s && fs.existsSync(s));
+    if (p) return (claudePath = p);
+  } catch { }
+  return null;
+}
+// The debate-engine plugin: installed in Claude Code (loads by itself), or a folder Podium points Claude Code at.
+function isEnginePlugin(dir) {
+  try { const j = JSON.parse(fs.readFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), 'utf8')); return j.name === 'debate-engine'; } catch { return false; }
+}
+function findEngine(custom) {
+  custom = tilde(custom);
+  if (custom) return isEnginePlugin(custom) ? { dir: custom, installed: false } : null;
+  const walk = (dir, depth) => {
+    if (isEnginePlugin(dir)) return dir;
+    if (!depth) return null;
+    let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+    for (const e of ents) if (e.isDirectory() && e.name !== 'node_modules' && e.name !== '.git') { const r = walk(path.join(dir, e.name), depth - 1); if (r) return r; }
+    return null;
+  };
+  const inst = walk(homeP('.claude', 'plugins'), 6);
+  if (inst) return { dir: inst, installed: true };
+  for (const base of ['Documents', 'Desktop', 'Developer', 'GitHub', 'Projects', 'code', '']) {
+    for (const name of ['Debate-Engine', 'debate-engine', 'Debate Engine']) {
+      const d = homeP(base, name); if (isEnginePlugin(d)) return { dir: d, installed: false };
+    }
+  }
+  return null;
+}
+function engineDir(custom) {
+  const d = tilde(custom) || homeP('Documents', 'Podium Engine');
+  fs.mkdirSync(path.join(d, 'uploads'), { recursive: true });
+  return d;
+}
+const insideDir = (dir, f) => { const r = path.relative(dir, f); return r && !r.startsWith('..') && !path.isAbsolute(r); };
+function listNewFiles(dir, since) {
+  const out = [];
+  const walk = (d, depth) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.name.startsWith('.') || e.name === 'uploads' || e.name === 'node_modules') continue;
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (depth) walk(f, depth - 1); continue; }
+      try { const st = fs.statSync(f); if (st.mtimeMs >= since - 1000) out.push({ name: path.relative(dir, f), path: f, size: st.size }); } catch { }
+    }
+  };
+  walk(dir, 2);
+  return out.slice(0, 30);
+}
+function engineStatus(st) {
+  const s = (st && st.settings) || {};
+  const claude = findClaude(), eng = findEngine(s.enginePath || '');
+  let dir = null; try { dir = engineDir(s.engineDir || ''); } catch { }
+  return { claude: !!claude, claudePath: claude, engine: eng, dir };
+}
+async function engineSend(req, res) {
+  const b = await readBody(req);
+  const st = readJSON(STATE_FILE, {}), s = st.settings || {};
+  const claude = findClaude();
+  if (!claude) return send(res, 200, { error: 'no-claude' });
+  const eng = findEngine(s.enginePath || '');
+  const dir = engineDir(s.engineDir || '');
+  const text = String(b.text || '').slice(0, 100000);
+  if (!text.trim()) return send(res, 400, { error: 'empty' });
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits',
+    '--allowedTools', ...ENGINE_TOOLS, '--append-system-prompt-file', enginePromptFile()];
+  if (eng && !eng.installed) args.push('--plugin-dir', eng.dir);
+  if (b.session && /^[0-9a-f-]{36}$/i.test(b.session)) args.push('--resume', b.session);
+  if (b.model && /^[a-z0-9.-]{2,40}$/i.test(b.model)) args.push('--model', b.model);
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  const out = o => { try { res.write(JSON.stringify(o) + '\n'); } catch { } };
+  const started = Date.now();
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: process.env.CLAUDE_CODE_ENTRYPOINT || 'podium' };
+  if (process.platform !== 'win32') env.PATH = [path.dirname(claude), '/opt/homebrew/bin', '/usr/local/bin', env.PATH || ''].join(':');
+  const win = process.platform === 'win32' && /\.(cmd|bat)$/i.test(claude);
+  const child = spawn(win ? `"${claude}"` : claude, win ? args.map(a => `"${a.replace(/"/g, '""')}"`) : args, { cwd: dir, env, shell: win, windowsHide: true });
+  const id = b.runId || String(child.pid);
+  engineRuns.set(id, child);
+  child.stdin.end(text);
+  let buf = '', sawDelta = false, err = '', result = null;
+  child.stdout.on('data', c => {
+    buf += c; let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (e.parent_tool_use_id) continue; // work inside a helper agent
+      if (e.type === 'system' && e.subtype === 'init') out({ type: 'session', id: e.session_id });
+      else if (e.type === 'stream_event' && e.event) {
+        const ev = e.event;
+        if (ev.type === 'message_start') sawDelta = false;
+        if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') { sawDelta = true; out({ type: 'text', text: ev.delta.text }); }
+        if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'text') out({ type: 'block' });
+      } else if (e.type === 'assistant' && e.message) {
+        for (const blk of e.message.content || []) {
+          if (blk.type === 'text' && !sawDelta) out({ type: 'text', text: blk.text });
+          if (blk.type === 'tool_use') out({ type: 'tool', name: blk.name, detail: toolDetail(blk.name, blk.input || {}) });
+        }
+      } else if (e.type === 'result') result = e;
+    }
+  });
+  child.stderr.on('data', c => { err = (err + c).slice(-4000); });
+  child.on('error', e => { err += e.message; });
+  child.on('close', code => {
+    engineRuns.delete(id);
+    const files = listNewFiles(dir, started);
+    if (result && !result.is_error) out({ type: 'done', session: result.session_id, cost: result.total_cost_usd, files });
+    else {
+      const msg = (result && (result.result || (result.errors || []).join(' '))) || err.trim().split('\n').slice(-3).join(' ') || `Claude Code stopped (code ${code})`;
+      out({ type: 'error', message: /log ?in|logged in|authenticat|\/login/i.test(msg) ? 'Claude Code isn’t signed in. Open Terminal, run claude, and sign in once.' : msg, stopped: child.killed, session: result && result.session_id, files });
+    }
+    res.end();
+  });
+  res.on('close', () => { if (!res.writableEnded && child.exitCode == null) child.kill('SIGTERM'); });
+}
+function toolDetail(name, i) {
+  const short = s => String(s || '').replace(/\s+/g, ' ').slice(0, 120);
+  if (name === 'WebSearch') return short(i.query);
+  if (name === 'WebFetch') return short(i.url);
+  if (name === 'Read' || name === 'Write' || name === 'Edit') return short(path.basename(String(i.file_path || '')));
+  if (name === 'Bash') return short(i.description || i.command);
+  if (name === 'Skill') return short(i.skill || i.command);
+  if (name === 'Grep' || name === 'Glob') return short(i.pattern);
+  return '';
 }
 
 /* ---------------- open as an app window ---------------- */

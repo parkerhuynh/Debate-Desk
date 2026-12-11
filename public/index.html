@@ -25,6 +25,7 @@
   <button class="v" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>5</kbd></button>
   <button class="v" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>6</kbd></button>
   <button class="v" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
+  <button class="v" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>8</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
@@ -108,6 +109,9 @@
   <!-- FLOW (built by flow.js) -->
   <section tabindex="-1" class="view" id="v-flow"></section>
 
+  <!-- ENGINE (built by engine.js) -->
+  <section tabindex="-1" class="view" id="v-engine"></section>
+
   <!-- TRACKER -->
   <section tabindex="-1" class="view" id="v-tracker">
     <header class="vh"><div><div class="lbl">Work tracker</div><h1>Tracker</h1></div></header>
@@ -144,5 +148,6 @@
 <script src="/app.js"></script>
 <script src="/flow.js"></script>
 <script src="/share.js"></script>
+<script src="/engine.js"></script>
 </body>
 </html>
