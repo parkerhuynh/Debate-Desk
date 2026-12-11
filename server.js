@@ -139,6 +139,84 @@ cd "$DIR" && nohup "$NODE" server.js --open >> "$LOG" 2>&1 &
   try { execFileSync('touch', [MAC_APP]); } catch { }
 }
 
+/* ---------------- flows: Excel files + Dropbox folder ---------------- */
+// Dropbox's desktop app keeps a normal folder on your computer in sync, so saving
+// into that folder is saving to Dropbox. No Dropbox sign-in is needed here.
+function dropboxDirs() {
+  const home = os.homedir(), out = [];
+  if (process.env.DROPBOX_DIR) out.push(process.env.DROPBOX_DIR);
+  const infos = [path.join(home, '.dropbox', 'info.json')];
+  if (process.env.LOCALAPPDATA) infos.push(path.join(process.env.LOCALAPPDATA, 'Dropbox', 'info.json'));
+  if (process.env.APPDATA) infos.push(path.join(process.env.APPDATA, 'Dropbox', 'info.json'));
+  for (const f of infos) { const j = readJSONSync(f); for (const k of ['personal', 'business']) if (j[k] && j[k].path) out.push(j[k].path); }
+  const cs = path.join(home, 'Library', 'CloudStorage');
+  try { for (const d of fs.readdirSync(cs)) if (/^Dropbox/i.test(d)) out.push(path.join(cs, d)); } catch { }
+  out.push(path.join(home, 'Dropbox'));
+  return [...new Set(out)].filter(d => { try { return fs.statSync(d).isDirectory(); } catch { return false; } });
+}
+function flowFolder() {
+  const st = readJSONSync(STATE_FILE), custom = st.settings && st.settings.flowFolder;
+  if (custom) return { dir: custom, base: custom, custom: true, ok: (() => { try { return fs.statSync(custom).isDirectory(); } catch { return false; } })() };
+  const db = dropboxDirs()[0];
+  return db ? { dir: path.join(db, 'Debate Desk', 'Flows'), base: db, custom: false, ok: true } : { dir: '', base: '', custom: false, ok: false };
+}
+
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zipFiles(files) {
+  const zlib = require('zlib'), locals = [], centrals = []; let off = 0;
+  for (const [name, content] of files) {
+    const data = Buffer.from(content, 'utf8'), comp = zlib.deflateRawSync(data), nm = Buffer.from(name, 'utf8'), crc = crc32(data);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(0, 10); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26); lh.writeUInt16LE(0, 28);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(0, 12); ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nm, comp); centrals.push(ch, nm); off += 30 + nm.length + comp.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+const xmlEsc = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+// flow = { name, sheets: [{ name, cols: ['1AC', ...], rows: [[{ t, drop, ext }, ...], ...] }] }
+function flowXlsx(flow) {
+  const sheets = (Array.isArray(flow.sheets) ? flow.sheets : []).slice(0, 60);
+  if (!sheets.length) throw Object.assign(new Error('This round has no sheets'), { status: 400 });
+  const used = new Set();
+  const names = sheets.map((sh, i) => {
+    let n = String(sh.name || 'Sheet ' + (i + 1)).replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 31) || 'Sheet ' + (i + 1);
+    let k = 2; while (used.has(n.toLowerCase())) n = n.slice(0, 27) + ' (' + k++ + ')';
+    used.add(n.toLowerCase()); return n;
+  });
+  const sheetXml = sh => {
+    const cols = (sh.cols || []).slice(0, 20), rows = (sh.rows || []).slice(0, 2000);
+    const cell = (r, c, v, st) => `<c r="${colName(c)}${r}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+    let out = `<row r="1">${cols.map((n, c) => cell(1, c, n, 1)).join('')}</row>`;
+    rows.forEach((row, i) => {
+      const cs = (row || []).slice(0, cols.length).map((x, c) => x && x.t ? cell(i + 2, c, (x.drop ? '[DROPPED] ' : '') + x.t, x.drop ? 2 : x.ext ? 3 : 0) : '').join('');
+      if (cs) out += `<row r="${i + 2}">${cs}</row>`;
+    });
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="${Math.max(1, cols.length)}" width="36" customWidth="1"/></cols><sheetData>${out}</sheetData></worksheet>`;
+  };
+  const files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${names.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${xmlEsc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8E8E8"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><bottom style="medium"><color rgb="FF000000"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)]),
+  ];
+  return zipFiles(files);
+}
+const safeFileName = n => (String(n || 'Flow').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 120) || 'Flow') + '.xlsx';
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
@@ -328,6 +406,28 @@ async function handleApi(req, res, u) {
     try { installMacApp(); } catch (e) { return send(res, 500, { error: e.message }); }
     exec(`open -R ${shq(MAC_APP)}`);
     return send(res, 200, { ok: true, path: MAC_APP });
+  }
+
+  if (p === '/api/flows/folder') {
+    const f = flowFolder();
+    return send(res, 200, { ...f, detected: dropboxDirs() });
+  }
+
+  if (p === '/api/flows/xlsx' && m === 'POST') {
+    const flow = await readBody(req);
+    return send(res, 200, flowXlsx(flow), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', { 'Content-Disposition': `attachment; filename="${encodeURIComponent(safeFileName(flow.name))}"` });
+  }
+
+  if (p === '/api/flows/save' && m === 'POST') {
+    const flow = await readBody(req), f = flowFolder();
+    if (!f.ok) return send(res, 400, { error: f.custom ? 'That save folder doesn’t exist any more' : 'No Dropbox folder found on this computer' });
+    const buf = flowXlsx(flow);
+    const dir = path.resolve(f.dir);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, safeFileName(flow.name));
+    if (path.dirname(file) !== dir) return send(res, 400, { error: 'Bad file name' });
+    fs.writeFileSync(file, buf);
+    return send(res, 200, { ok: true, path: file, where: f.custom ? f.dir : path.join('Dropbox', 'Debate Desk', 'Flows') });
   }
 
   if (p === '/api/google/status') return send(res, 200, { configured: !!creds(), connected: !!readJSON(TOKEN_FILE, null), redirect: REDIRECT });

@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<nav class="nav">
+<a class="skip" href="#main" onclick="setTimeout(()=>document.querySelector('.view.on')?.focus())">Skip to content</a>
+<nav class="nav" aria-label="Pages">
   <div class="brand"><span class="mark"></span>Debate Desk</div>
   <button class="v" data-view="tasks"><i data-ic="tasks"></i><span>Tasks</span><kbd>1</kbd></button>
   <button class="v" data-view="calendar"><i data-ic="calendar"></i><span>Calendar</span><kbd>2</kbd></button>
@@ -20,16 +21,17 @@
   <div class="navsep"></div>
   <button class="v" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>5</kbd></button>
   <button class="v" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>6</kbd></button>
+  <button class="v" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
   <div id="gbox" class="gbox"></div>
-  <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode"><i data-ic="moon"></i></button><button id="appSettings" class="iconbtn" title="Settings"><i data-ic="settings"></i></button></div>
+  <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode" aria-label="Switch light or dark mode"><i data-ic="moon"></i></button><button id="appSettings" class="iconbtn" title="Settings" aria-label="Settings"><i data-ic="settings"></i></button></div>
 </nav>
 
-<main>
+<main id="main">
   <!-- TASKS -->
-  <section class="view" id="v-tasks">
+  <section tabindex="-1" class="view" id="v-tasks">
     <header class="vh">
       <div><div class="lbl" id="todayLbl"></div><h1>Tasks</h1></div>
       <div class="seg" id="taskFilter">
@@ -45,13 +47,13 @@
   </section>
 
   <!-- CALENDAR -->
-  <section class="view" id="v-calendar">
+  <section tabindex="-1" class="view" id="v-calendar">
     <header class="vh">
       <div><div class="lbl" id="calSub">Calendar</div><h1 id="calTitle"></h1></div>
       <div class="tools">
-        <button class="btn" id="calPrev" title="Previous month">‹</button>
+        <button class="btn" id="calPrev" title="Previous month" aria-label="Previous month">‹</button>
         <button class="btn" id="calToday">Today</button>
-        <button class="btn" id="calNext" title="Next month">›</button>
+        <button class="btn" id="calNext" title="Next month" aria-label="Next month">›</button>
       </div>
     </header>
     <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
@@ -60,7 +62,7 @@
   </section>
 
   <!-- MAP -->
-  <section class="view map" id="v-map">
+  <section tabindex="-1" class="view map" id="v-map">
     <div class="stage" id="stage"><div class="world" id="world"></div></div>
     <div class="maptools">
       <select id="boardSel" title="Board"></select>
@@ -69,7 +71,7 @@
       <button class="btn" id="boardDel" title="Delete board">Delete</button>
       <span class="sep"></span>
       <button class="btn solid" id="nodeAdd">+ Node</button>
-      <button class="btn" id="zoomOut" title="Zoom out">−</button><button class="btn" id="zoomIn" title="Zoom in">+</button><button class="btn" id="mapFit">Fit</button>
+      <button class="btn" id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button><button class="btn" id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button><button class="btn" id="mapFit">Fit</button>
       <input id="mapSearch" placeholder="Search map">
     </div>
     <div class="maplegend">
@@ -80,14 +82,14 @@
   </section>
 
   <!-- PREP -->
-  <section class="view" id="v-prep">
+  <section tabindex="-1" class="view" id="v-prep">
     <header class="vh"><div><div class="lbl">Debate prep · study guide</div><h1>Prep</h1></div>
       <div class="seg" id="prepTabs"><button data-v="topic" class="on">Topic</button><button data-v="positions">Positions</button><button data-v="speeches">Speeches</button><button data-v="theory">Theory</button><button data-v="cutting">Cutting</button></div></header>
     <div id="prepBody"></div>
   </section>
 
   <!-- CARD SEARCH -->
-  <section class="view" id="v-cards">
+  <section tabindex="-1" class="view" id="v-cards">
     <header class="vh"><div><div class="lbl">Search cards from the open caselist</div><h1>Card search</h1></div></header>
     <form id="cardForm" class="addbar" autocomplete="off">
       <input id="cardQ" placeholder="Search tags and text — e.g. single payer pharma innovation">
@@ -98,8 +100,11 @@
     <div id="cardResults"></div>
   </section>
 
+  <!-- FLOW (built by flow.js) -->
+  <section tabindex="-1" class="view" id="v-flow"></section>
+
   <!-- TRACKER -->
-  <section class="view" id="v-tracker">
+  <section tabindex="-1" class="view" id="v-tracker">
     <header class="vh"><div><div class="lbl">Work tracker</div><h1>Tracker</h1></div></header>
     <div class="timer">
       <div class="clock" id="clock">00:00:00</div>
@@ -128,9 +133,10 @@
   </section>
 </main>
 
-<aside id="drawer" class="drawer"></aside>
-<div id="toast" class="toast"></div>
+<aside id="drawer" class="drawer" role="dialog" aria-label="Details panel"></aside>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/debate.js"></script>
 <script src="/app.js"></script>
+<script src="/flow.js"></script>
 </body>
 </html>

@@ -68,9 +68,16 @@ After that, updates are automatic.
   Scroll to move around; pinch or ⌘/Ctrl+scroll to zoom. **+ Board** starts from a template (aff case, DA, CP, K, T, theory, opponent prep) or a map of the topic.
 - **4 Tracker:** start/stop timer, daily and weekly totals, a 14-day chart split by category, a weekly debate-hours goal, and manual entries.
 - **5 Debate prep:** a study guide: the 2026–27 topic, how each position works and how to answer it, what each speech does, theory, and how to cut cards.
-- **6 Card search:** searches cards other debaters have read (from the free Logos database). Open a card to see its highlighting, copy it, or add it to your map. Recut cards yourself and check them against the source.
+- **6 Card search:** searches cards other debaters have read (from the free Logos database). Highlighting shows in yellow, or pick another color in Settings. **Read-through only** shows just what gets read aloud. **Copy card** pastes into Word / Verbatim with the highlighting, underlining and emphasis kept. Recut cards yourself and check them against the source.
+- **7 Flow:** flow a round with a column for every speech (policy high school or college times, or LD).
+  Enter goes to the next line, Tab answers in the next speech. Sheets for case and each off-case position.
+  The speech bar times every speech (CX included) and both teams' prep, and beeps at 1:00 and at time.
+  Once the other team's next speech is over, any argument with nothing beside it is marked **DROPPED** and listed on the right.
+  ⌘/Ctrl+D marks a box dropped or answered by hand, ⌘/Ctrl+E marks it extended.
+  **Save to Dropbox** writes the round as an Excel file to `Dropbox/Debate Desk/Flows` (it also saves on its own while you flow). This needs the Dropbox app on your computer; Settings in the save panel lets you pick another folder instead. **Download .xlsx** saves a copy anywhere.
+- **Accessibility:** Settings has text size, high contrast, reduced motion, highlight color and timer beeps. Everything works from the keyboard: Tab, Enter or Space, Esc.
 - **Dark mode:** the moon button at the bottom left. **Settings** (next to it) renames, adds or removes categories.
-- Shortcuts: `1`–`6` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
+- Shortcuts: `1`–`7` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
 
 ## Your data
 Everything is in `data/state.json`. A backup is kept every day in `data/backups/` (the last 30 days).

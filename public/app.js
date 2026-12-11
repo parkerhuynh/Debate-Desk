@@ -65,7 +65,7 @@ async function flush() {
 // another window of the app saved: reload so the two never overwrite each other
 bc && (bc.onmessage = async () => {
   if (pending || saving || drag) return;
-  try { await load(); if (!document.activeElement?.closest('input,textarea,select')) renderView(); } catch { }
+  try { await load(); if (!document.activeElement?.closest('input,textarea,select,[contenteditable]')) renderView(); } catch { }
 });
 window.addEventListener('beforeunload', () => { if (pending) navigator.sendBeacon('/api/state', new Blob([JSON.stringify(S)], { type: 'application/json' })); });
 
@@ -104,6 +104,7 @@ const ICONS = {
   settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   card: '<rect x="4" y="3" width="16" height="18"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  cloud: '<path d="M7 18h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/>',
 };
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.outerHTML = ic(el.dataset.ic); }); }
@@ -150,8 +151,10 @@ function go(v) {
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   renderView();
 }
+const RENDERERS = {};
 function renderView() {
-  ({ tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, prep: renderPrep, cards: renderCards })[ui.view]();
+  Object.assign(RENDERERS, { tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, prep: renderPrep, cards: renderCards }, RENDERERS);
+  RENDERERS[ui.view]();
   renderNav();
 }
 
@@ -165,17 +168,21 @@ function dropEmptyNode() {
   }
   return false;
 }
+let drawerReturn = null;
 function openDrawer(html, kind) {
+  if (!drawer.contains(document.activeElement) && document.activeElement !== document.body) drawerReturn = document.activeElement;
   if (ui.drawer !== kind && dropEmptyNode() && ui.view === 'map') setTimeout(renderMap);
   ui.drawer = kind || null;
   drawer.onclick = null;
-  drawer.innerHTML = `<button class="x" data-close title="Close (Esc)">×</button>` + html;
+  drawer.innerHTML = `<button class="x" data-close title="Close (Esc)" aria-label="Close panel">×</button>` + html;
   drawer.classList.add('on');
   drawer.scrollTop = 0;
 }
 function closeDrawer() {
   const dropped = dropEmptyNode();
   drawer.classList.remove('on'); ui.drawer = null;
+  if ((drawer.contains(document.activeElement) || document.activeElement === document.body) && drawerReturn && drawerReturn.isConnected) drawerReturn.focus();
+  drawerReturn = null;
   if (ui.sel || dropped) { ui.sel = null; if (ui.view === 'map') renderMap(); }
 }
 drawer.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDrawer(); });
@@ -223,10 +230,10 @@ function taskRow(t) {
   if (t.nodeId) { const n = S.nodes.find(x => x.id === t.nodeId); if (n) meta.push('<span>◇ ' + esc(n.title.slice(0, 28)) + '</span>'); }
   if (t.gcalId) meta.push('<span>↻ Google</span>');
   return `<div class="task ${t.done ? 'done' : ''}" data-id="${t.id}">
-    <button class="check" data-act="toggle" title="Done"></button>
-    <div class="t-main" data-act="open"><div class="t-title">${esc(t.title)}</div><div class="t-meta">${meta.join('')}</div></div>
-    <button class="icon" data-act="track" title="Start timer on this">▶</button>
-    <button class="icon" data-act="del" title="Delete">×</button></div>`;
+    <button class="check" data-act="toggle" title="Done" aria-label="${t.done ? 'Mark not done' : 'Mark done'}: ${esc(t.title)}" aria-pressed="${!!t.done}"></button>
+    <div class="t-main" data-act="open" role="button" tabindex="0" aria-label="Open ${esc(t.title)}"><div class="t-title">${esc(t.title)}</div><div class="t-meta">${meta.join('')}</div></div>
+    <button class="icon" data-act="track" title="Start timer on this" aria-label="Start timer on ${esc(t.title)}">▶</button>
+    <button class="icon" data-act="del" title="Delete" aria-label="Delete ${esc(t.title)}">×</button></div>`;
 }
 
 function renderTasks() {
@@ -317,11 +324,11 @@ function renderCalendar() {
     const { tasks, es } = dayItems(day, evs);
     const items = [
       ...es.filter(e => e.allDay).map(e => `<div class="it ad" data-ev="${esc(e.calendarId)}|${esc(e.id)}">${esc(e.title)}</div>`),
-      ...tasks.map(t => `<div class="it tk ${t.done ? 'done' : ''}" data-task="${t.id}">${t.time ? `<b>${fmtTime(t.time)}</b>` : ''}${esc(t.title)}</div>`),
+      ...tasks.map(t => `<div class="it tk ${t.done ? 'done' : ''}" data-task="${t.id}" role="button" tabindex="0">${t.time ? `<b>${fmtTime(t.time)}</b>` : ''}${esc(t.title)}</div>`),
       ...es.filter(e => !e.allDay).map(e => `<div class="it" data-ev="${esc(e.calendarId)}|${esc(e.id)}"><b>${fmtTime(hhmm(new Date(e.start)))}</b>${esc(e.title)}</div>`),
     ];
     const max = 4;
-    html += `<div class="cell ${d.getMonth() !== m.getMonth() ? 'out' : ''} ${day === td ? 'today' : ''}" data-day="${day}">
+    html += `<div class="cell ${d.getMonth() !== m.getMonth() ? 'out' : ''} ${day === td ? 'today' : ''}" data-day="${day}" role="button" tabindex="0" aria-label="${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${items.length} item${items.length === 1 ? '' : 's'}">
       <div class="dn">${d.getDate()}</div><div class="items">${items.slice(0, max).join('')}${items.length > max ? `<div class="more">+${items.length - max} more</div>` : ''}</div></div>`;
   }
   $('#calGrid').innerHTML = html;
@@ -366,7 +373,7 @@ function nodeHtml(n) {
   const sel = ui.sel && ui.sel.kind === 'node' && ui.sel.id === n.id;
   const label = (NODE_TYPES.find(x => x[0] === n.type) || ['', 'Note'])[1];
   const body = n.body ? n.body.slice(0, 120) + (n.body.length > 120 ? '…' : '') : '';
-  return `<div class="node t-${n.type} ${sel ? 'sel' : ''} ${dim ? 'dim' : ''} ${q && !dim ? 'hit' : ''}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px">
+  return `<div class="node t-${n.type} ${sel ? 'sel' : ''} ${dim ? 'dim' : ''} ${q && !dim ? 'hit' : ''}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px" role="button" tabindex="0" aria-label="${esc(label)}: ${esc(n.title || 'Untitled')}">
     <div class="nt">${label}${openTasks ? ` · ${openTasks} task${openTasks > 1 ? 's' : ''}` : ''}</div>
     <div class="nh">${esc(n.title || 'Untitled')}</div>${body ? `<div class="nb">${esc(body)}</div>` : ''}${host ? `<div class="nu">${esc(host)}</div>` : ''}
     <span class="port" title="Drag to connect"></span></div>`;
@@ -405,7 +412,10 @@ function drawEdges(tmp) {
   if (tmp) html += `<line class="tmp" x1="${tmp.x1}" y1="${tmp.y1}" x2="${tmp.x2}" y2="${tmp.y2}"/>`;
   svg.innerHTML = html;
 }
-function toWorld(e) { const r = stage.getBoundingClientRect(), v = curBoard().view; return { x: (e.clientX - r.left - v.x) / v.k, y: (e.clientY - r.top - v.y) / v.k }; }
+// The page can be scaled (Settings → Text size): screen pixels ÷ stageScale() = page pixels.
+const stageScale = () => (stage.getBoundingClientRect().width / stage.clientWidth) || 1;
+const stageSize = () => ({ width: stage.clientWidth, height: stage.clientHeight });
+function toWorld(e) { const r = stage.getBoundingClientRect(), s = stageScale(), v = curBoard().view; return { x: ((e.clientX - r.left) / s - v.x) / v.k, y: ((e.clientY - r.top) / s - v.y) / v.k }; }
 
 function addNode(x, y, type = 'aff') {
   const n = { id: uid(), boardId: curBoard().id, type, title: '', body: '', url: '', x: Math.round(x), y: Math.round(y), fresh: true };
@@ -419,13 +429,13 @@ function deleteNode(id) {
 }
 function deleteEdge(id) { S.edges = S.edges.filter(e => e.id !== id); ui.sel = null; save(); closeDrawer(); renderMap(); }
 function focusNode(n) {
-  const b = curBoard(); const r = stage.getBoundingClientRect();
+  const b = curBoard(); const r = stageSize();
   b.view.x = r.width / 2 - (n.x + 100) * b.view.k; b.view.y = r.height / 2 - (n.y + 30) * b.view.k; ui.sel = { kind: 'node', id: n.id }; renderMap();
 }
 function fitMap() {
   const els = $$('.node', world); if (!els.length) return;
   const bs = els.map(box); const x0 = Math.min(...bs.map(b => b.x)), y0 = Math.min(...bs.map(b => b.y)), x1 = Math.max(...bs.map(b => b.x + b.w)), y1 = Math.max(...bs.map(b => b.y + b.h));
-  const r = stage.getBoundingClientRect(), v = curBoard().view;
+  const r = stageSize(), v = curBoard().view;
   v.k = clamp(Math.min((r.width - 160) / (x1 - x0), (r.height - 200) / (y1 - y0)), 0.3, 1.4);
   v.x = (r.width - (x1 - x0) * v.k) / 2 - x0 * v.k; v.y = (r.height - (y1 - y0) * v.k) / 2 - y0 * v.k + 10;
   applyView(); save();
@@ -477,7 +487,7 @@ stage.addEventListener('pointerdown', e => {
   if (port && nodeEl) drag = { kind: 'link', from: nodeEl.dataset.id };
   else if (nodeEl) { const n = S.nodes.find(x => x.id === nodeEl.dataset.id); drag = { kind: 'node', n, el: nodeEl, dx: p.x - n.x, dy: p.y - n.y, sx: e.clientX, sy: e.clientY, moved: false }; }
   else if (edgeEl) { ui.sel = { kind: 'edge', id: edgeEl.dataset.edge }; drawEdges(); $$('.node.sel', world).forEach(x => x.classList.remove('sel')); openEdge(edgeEl.dataset.edge); return; }
-  else { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, moved: false }; stage.classList.add('panning'); }
+  else { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, s: stageScale(), moved: false }; stage.classList.add('panning'); }
   stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', e => {
@@ -485,7 +495,7 @@ stage.addEventListener('pointermove', e => {
   const v = curBoard().view;
   if (drag.kind === 'pan') {
     if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 3) drag.moved = true;
-    v.x = drag.ox + e.clientX - drag.sx; v.y = drag.oy + e.clientY - drag.sy; applyView();
+    v.x = drag.ox + (e.clientX - drag.sx) / drag.s; v.y = drag.oy + (e.clientY - drag.sy) / drag.s; applyView();
   } else if (drag.kind === 'node') {
     if (!drag.moved && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 4) return;
     drag.moved = true; const p = toWorld(e);
@@ -519,7 +529,7 @@ stage.addEventListener('wheel', e => {
   e.preventDefault();
   const v = curBoard().view, r = stage.getBoundingClientRect();
   const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
-  if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(dy, -40, 40) * 0.01));
+  if (e.ctrlKey || e.metaKey) zoomAt((e.clientX - r.left) / stageScale(), (e.clientY - r.top) / stageScale(), Math.exp(-clamp(dy, -40, 40) * 0.01));
   else { v.x -= e.shiftKey && !dx ? dy : dx; v.y -= e.shiftKey && !dx ? 0 : dy; applyView(); } clearTimeout(stage._t); stage._t = setTimeout(save, 400);
 }, { passive: false });
 
@@ -528,7 +538,7 @@ function zoomAt(mx, my, f) {
   v.x = mx - (mx - v.x) * (k2 / v.k); v.y = my - (my - v.y) * (k2 / v.k); v.k = k2;
   applyView(); clearTimeout(stage._t); stage._t = setTimeout(save, 400);
 }
-const zoomCenter = f => { const r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f); };
+const zoomCenter = f => { const r = stageSize(); zoomAt(r.width / 2, r.height / 2, f); };
 
 /* ================= tracker ================= */
 function startTimer(label, cat, taskId) {
@@ -654,7 +664,7 @@ async function sync() {
     if (e.status === 401) G.connected = false;
   }
   G.syncing = false;
-  if (ui.view === 'map') renderNav(); else renderView();
+  if (ui.view === 'map' || ui.view === 'flow') renderNav(); else renderView();
 }
 
 async function pull(around = ui.calMonth) {
@@ -801,8 +811,9 @@ function renderCards() {
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   const items = r.items.filter(c => !ui.cardSide || c.side === ui.cardSide);
   el.innerHTML = `<div class="lbl rescount">${items.length} result${items.length === 1 ? '' : 's'}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}</div>` +
-    items.map(c => `<div class="cres" data-card="${esc(c.id)}"><div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
+    items.map(c => `<div class="cres" data-card="${esc(c.id)}" role="button" tabindex="0"><div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
       <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
+      ${(c.highlighted_text || '').trim() ? `<div class="cread"><span class="sr">Read-through: </span><mark>${esc(c.highlighted_text.trim().slice(0, 220))}${c.highlighted_text.trim().length > 220 ? '…' : ''}</mark></div>` : ''}
       <div class="cmeta"><span class="tag ${c.side === 'A' ? 'd' : ''}">${c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—'}</span><span>${esc(c.school || '')}</span><span>’${esc(c.year || '')}</span><span>${esc(c.division || '')}</span></div></div>`).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
 }
@@ -819,7 +830,9 @@ async function searchCards(more) {
   renderCards();
 }
 const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
-function cardHtml(c) {
+// Card text as runs: each paragraph is a list of [text, bits] (1 underline, 2 highlight, 4 emphasis).
+// Logos counts paragraphs from 2 (the tag and cite come first), so spans are shifted when they fit that way.
+function cardRuns(c) {
   const body = c.body || [], spans = [...(c.underlines || []), ...(c.highlights || []), ...(c.emphasis || [])];
   const ps = spans.map(x => x[0]); const minP = Math.min(...ps), maxP = Math.max(...ps);
   const off = spans.length && minP >= 2 && maxP - 2 < body.length ? 2 : 0;
@@ -827,32 +840,72 @@ function cardHtml(c) {
     const f = new Uint8Array(para.length);
     const mark = (arr, bit) => (arr || []).forEach(([p, a, b]) => { if (p - off === pi) for (let i = Math.max(0, a); i < Math.min(b, para.length); i++) f[i] |= bit; });
     mark(c.underlines, 1); mark(c.highlights, 2); mark(c.emphasis, 4);
-    let out = '', i = 0;
-    while (i < para.length) { let j = i; while (j < para.length && f[j] === f[i]) j++; const v = f[i]; const cls = [v & 1 ? 'u' : '', v & 2 ? 'hl' : '', v & 4 ? 'em' : '', v ? '' : 'sm'].filter(Boolean).join(' '); out += `<span class="${cls}">${esc(para.slice(i, j))}</span>`; i = j; }
-    return `<p>${out}</p>`;
-  }).join('');
+    const runs = []; let i = 0;
+    while (i < para.length) { let j = i; while (j < para.length && f[j] === f[i]) j++; runs.push([para.slice(i, j), f[i]]); i = j; }
+    return runs;
+  });
 }
+function cardHtml(c) {
+  return cardRuns(c).map(runs => `<p>${runs.map(([t, v]) => `<span class="${[v & 1 ? 'u' : '', v & 2 ? 'hl' : '', v & 4 ? 'em' : '', v ? '' : 'sm'].filter(Boolean).join(' ')}">${esc(t)}</span>`).join('')}</p>`).join('');
+}
+// bold the author and date in the cite, as Logos marks them
+function citeHtml(c) {
+  const cite = c.cite || '', f = new Uint8Array(cite.length);
+  (c.cite_emphasis || []).forEach(([a, b]) => { for (let i = Math.max(0, a); i < Math.min(b, cite.length); i++) f[i] = 1; });
+  let out = '', i = 0; while (i < cite.length) { let j = i; while (j < cite.length && f[j] === f[i]) j++; out += f[i] ? `<b>${esc(cite.slice(i, j))}</b>` : esc(cite.slice(i, j)); i = j; }
+  return out;
+}
+const HL_COLORS = { yellow: ['#ffff00', 'yellow', 'Yellow'], green: ['#00ff00', 'lime', 'Green'], cyan: ['#00ffff', 'aqua', 'Blue'], pink: ['#ff00ff', 'fuchsia', 'Pink'], gray: ['#c0c0c0', 'silver', 'Gray'], mono: ['', '', 'B&W'] };
+const hlName = () => HL_COLORS[S.settings.hl] ? S.settings.hl : 'yellow';
+function applyHl() {
+  const k = hlName(); document.documentElement.dataset.hl = k;
+  if (HL_COLORS[k][0]) document.documentElement.style.setProperty('--hl', HL_COLORS[k][0]);
+}
+// Formatted copy that pastes into Word / Verbatim with highlighting, underlining and emphasis kept.
+function cardRich(c) {
+  const [hex, word] = HL_COLORS[hlName()][0] ? HL_COLORS[hlName()] : HL_COLORS.yellow;
+  const body = cardRuns(c).map(runs => `<p style="margin:0 0 8pt;font-family:Calibri,Arial,sans-serif">${runs.map(([t, v]) => {
+    if (!v) return `<span style="font-size:8pt">${esc(t)}</span>`;
+    const st = ['font-size:11pt'];
+    if (v & 1 || v & 4) st.push('text-decoration:underline');
+    if (v & 4) st.push('font-weight:bold', 'border:solid windowtext 1.0pt', 'mso-border-alt:solid windowtext .5pt', 'padding:0');
+    if (v & 2) st.push(`background:${hex}`, `mso-highlight:${word}`);
+    return `<span style="${st.join(';')}">${esc(t)}</span>`;
+  }).join('')}</p>`).join('');
+  return `<h4 style="font-family:Calibri,Arial,sans-serif;font-size:13pt;font-weight:bold;margin:0 0 4pt">${esc((c.tag || '').trim())}</h4>
+<p style="font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:0 0 6pt">${citeHtml(c)}</p>${body}`;
+}
+const readWords = c => ((c.highlighted_text || '').trim().match(/\S+/g) || []).length;
 const cardCache = {};
 async function openCard(id) {
   openDrawer('<div class="lbl">Card</div><p>Loading…</p>', 'card:' + id);
   let c;
   try { c = cardCache[id] || (cardCache[id] = await api('GET', '/api/cards/card?id=' + encodeURIComponent(id))); }
-  catch (e) { if (ui.drawer === 'card:' + id) openDrawer(`<div class="lbl">Card</div><p>Couldn’t load this card (${esc(e.message)}).</p>`, 'card:' + id); return; }
+  catch (e) { if (ui.drawer === 'card:' + id) openDrawer(`<div class="lbl">Card</div><p role="alert">Couldn’t load this card (${esc(e.message)}).</p>`, 'card:' + id); return; }
   if (ui.drawer !== 'card:' + id) return;
-  const src = urlIn(c.cite), credit = [c.school, c.team].filter(Boolean).join(' ');
+  const src = urlIn(c.cite), credit = [c.school, c.team].filter(Boolean).join(' '), words = readWords(c);
   openDrawer(`<div class="lbl">Card · ${c.side === 'A' ? 'Aff' : 'Neg'} · ${esc(credit)} ’${esc(c.year || '')}</div>
     <h2 class="ctagbig">${esc((c.tag || '').trim())}</h2>
-    <div class="ccite">${esc(c.cite || '')}</div>
-    <div class="cardtext">${cardHtml(c)}</div>
-    <div class="note">Read-through shown inverted, underlining underlined, unread text small. Recut it in your own style, keep the original cutter’s credit, and check it against the source.</div>
-    <div class="actions"><button class="btn solid" data-a="map">${ic('map')} Add to map</button><button class="btn" data-a="copy">Copy text</button>
+    <div class="ccite">${citeHtml(c)}</div>
+    <div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read-through only']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
+    <div class="cardtext ${ui.cardView === 'read' ? 'ro' : ''}" id="cardText">${cardHtml(c)}</div>
+    <div class="cardkey lbl" aria-hidden="true"><span class="hl">highlighted</span> read aloud · <span class="u">underlined</span> · <span class="em">emphasis</span> · <span class="sm">small = not read</span></div>
+    <div class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</div>
+    <div class="actions"><button class="btn solid" data-a="map">${ic('map')} Add to map</button><button class="btn" data-a="copy" title="Pastes into Word with the highlighting kept">Copy card</button>
       ${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>`, 'card:' + id);
+  $('[data-seg=cview]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; ui.cardView = b.dataset.v; $('#cardText').classList.toggle('ro', ui.cardView === 'read'); $$('[data-seg=cview] button', drawer).forEach(x => x.classList.toggle('on', x === b)); });
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     const plain = `${(c.tag || '').trim()}\n${c.cite || ''}\n\n${(c.body || []).join('\n\n')}`;
-    if (a === 'copy') { try { await navigator.clipboard.writeText(plain); toast('Copied'); } catch { toast('Copy failed'); } }
+    if (a === 'copy') {
+      try {
+        if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([cardRich(c)], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
+        else await navigator.clipboard.writeText(plain);
+        toast('Copied — paste into Word to keep the highlighting');
+      } catch { toast('Copy failed'); }
+    }
     if (a === 'map') {
-      const b = curBoard(), r = stage.getBoundingClientRect(), v = b.view;
+      const b = curBoard(), r = stageSize(), v = b.view;
       const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
       S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead-through: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
       save(); toast('Added to “' + b.name + '”');
@@ -878,10 +931,25 @@ async function doUpdate() {
 }
 
 /* ================= app settings ================= */
+/* ================= accessibility ================= */
+function applyA11y() {
+  const h = document.documentElement, st = S.settings;
+  h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
+  h.classList.toggle('hc', !!st.contrast);
+  h.classList.toggle('calm', !!st.calm);
+}
+
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Debate Desk</h2>
     <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+    <div><div class="lbl h">Accessibility</div>
+      <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
+      <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
+      <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
+      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label>
+      <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], S.settings.flowSound === false ? 'off' : 'on')}</label>
+      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–7 switch pages.</p></div>
     <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
@@ -896,6 +964,12 @@ function openAppSettings() {
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Debate Desk</button></div></div>`, 'settings');
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
+  const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
+  segSet('tsize', v => { S.settings.textSize = Number(v); });
+  segSet('hc', v => { S.settings.contrast = v === 'on'; });
+  segSet('calm', v => { S.settings.calm = v === 'on'; });
+  segSet('hl', v => { S.settings.hl = v; });
+  segSet('fsound', v => { S.settings.flowSound = v === 'on'; });
   $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
   drawer.onclick = async e => {
@@ -947,7 +1021,7 @@ function bindStatic() {
     S.tasks.forEach(t => { if (ids.has(t.nodeId)) t.nodeId = ''; });
     S.boards = S.boards.filter(x => x !== b); ui.boardId = null; closeDrawer(); save(); renderMap();
   };
-  $('#nodeAdd').onclick = () => { const r = stage.getBoundingClientRect(), v = curBoard().view; addNode((r.width / 2 - v.x) / v.k - 70, (r.height / 2 - v.y) / v.k - 20); };
+  $('#nodeAdd').onclick = () => { const r = stageSize(), v = curBoard().view; addNode((r.width / 2 - v.x) / v.k - 70, (r.height / 2 - v.y) / v.k - 20); };
   $('#mapFit').onclick = fitMap;
   $('#zoomIn').onclick = () => zoomCenter(1.25);
   $('#zoomOut').onclick = () => zoomCenter(0.8);
@@ -984,10 +1058,17 @@ function bindStatic() {
     if (a === 'setup') openGoogleSetup(); if (a === 'sync') sync(); if (a === 'settings') openGoogleSettings();
   });
 
+  // Enter / Space work on everything that acts like a button
+  document.addEventListener('keydown', e => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.target.tagName === 'BUTTON' || e.target.getAttribute('role') !== 'button') return;
+    e.preventDefault();
+    if (e.target.classList.contains('node')) { ui.sel = { kind: 'node', id: e.target.dataset.id }; openNode(e.target.dataset.id); }
+    else e.target.click();
+  });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (/^[1-6]$/.test(e.key)) go(VIEWS[e.key - 1]);
+    if (/^[1-9]$/.test(e.key) && VIEWS[e.key - 1]) go(VIEWS[e.key - 1]);
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {
       e.preventDefault();
@@ -1007,7 +1088,7 @@ function moveMonth(n) {
 
 (async function init() {
   try { await load(); } catch (e) { toast('Could not load data: ' + e.message); }
-  paintIcons(); applyTheme(); fillCatSegs();
+  paintIcons(); applyTheme(); applyHl(); applyA11y(); fillCatSegs();
   bindStatic();
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'tasks');
