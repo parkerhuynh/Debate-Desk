@@ -86,7 +86,7 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2, pinned to an exact commit
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v2.6.2, pinned to an exact commit
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: Podium ${{ needs.version.outputs.version }}
