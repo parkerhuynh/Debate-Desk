@@ -53,6 +53,8 @@ function save() {
   pending = true; clearTimeout(saveT);
   saveT = setTimeout(flush, 250);
 }
+// Wait until every change is on disk (used before updating or quitting).
+async function settle() { clearTimeout(saveT); for (let i = 0; i < 100 && (saving || pending); i++) { if (!saving && pending) await flush(); else await new Promise(r => setTimeout(r, 50)); } }
 async function flush() {
   if (saving) { saveT = setTimeout(flush, 100); return; }
   saving = true; pending = false;
@@ -675,7 +677,10 @@ async function pull(around = ui.calMonth) {
 
 function renderNav() {
   const up = $('#upd');
-  if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><span>Close the app, then double-click <b>${navigator.platform.startsWith('Win') ? 'update.bat' : 'update.command'}</b></span>`; }
+  if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
+  else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
+  else if (G.update && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Debate Desk like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
+  else up.hidden = true;
   const g = $('#gbox');
   if (!G.configured) { g.innerHTML = `<div class="gs"><span class="dot"></span>Google Calendar</div><div class="glinks"><button class="link" data-g="setup">Set up sync</button></div>`; return; }
   if (!G.connected) {
@@ -855,6 +860,23 @@ async function openCard(id) {
   };
 }
 
+/* ================= updates ================= */
+let lastInput = Date.now();
+async function checkUpdate() { try { G.update = await api('GET', '/api/update-check'); } catch { } renderNav(); }
+async function doUpdate() {
+  if (G.updating) return;
+  G.updating = true; renderNav();
+  await settle();
+  let r; try { r = await api('POST', '/api/update'); } catch (e) { r = { ok: false, error: e.message }; }
+  if (!r.ok) { G.updating = false; renderNav(); toast('Update didn’t install: ' + r.error); return; }
+  const until = Date.now() + 30000;
+  const poll = async () => {
+    try { const u = await api('GET', '/api/update-check'); if (u.current === r.version) { sessionStorage.setItem('dd-updated', r.version); return location.reload(); } } catch { }
+    if (Date.now() < until) setTimeout(poll, 700); else { G.updating = false; renderNav(); toast('Updated — reopen Debate Desk to finish'); }
+  };
+  setTimeout(poll, 800);
+}
+
 /* ================= app settings ================= */
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
@@ -863,11 +885,24 @@ function openAppSettings() {
     <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
-    <div class="note">Version ${esc((G.update && G.update.current) || '')}</div>`, 'settings');
+    <div><div class="lbl h">Updates</div>
+      <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
+      <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
+      <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
+    ${G.update && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
+      <p class="note">${G.update.macApp ? 'Debate Desk is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Debate Desk in your Applications folder so it opens like any other app, with no Terminal window.'}</p>
+      <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div></div>` : ''}
+    <div><div class="lbl h">Running</div><p class="note">Debate Desk keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
+      <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Debate Desk</button></div></div>`, 'settings');
+  $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
-  drawer.onclick = e => {
+  drawer.onclick = async e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
+    if (a === 'macapp') { try { await api('POST', '/api/mac-app'); G.update.macApp = true; toast('Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
+    if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Debate Desk is closed.</b><br>You can close this window. Open Debate Desk again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
     if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;
     S.settings.cats = cats().filter(c => c.id !== id); const to = cats()[0].id;
@@ -978,10 +1013,20 @@ function moveMonth(n) {
   go(VIEWS.includes(h) ? h : 'tasks');
   const qs = new URLSearchParams(location.search);
   if (qs.has('connected')) toast('Google Calendar connected');
+  const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }
   if (qs.has('gerror')) toast('Google sign-in cancelled: ' + qs.get('gerror'));
   if (location.search) history.replaceState(null, '', '/' + location.hash);
   await gStatus();
-  api('GET', '/api/update-check').then(u => { G.update = u; renderNav(); }).catch(() => { });
+  checkUpdate();
+  setInterval(checkUpdate, 3 * 60 * 60 * 1000);
+  ['pointerdown', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true }));
+  setInterval(() => { if (G.update?.update && G.update.auto && !G.updating && !S.timer && Date.now() - lastInput > 5 * 60 * 1000) doUpdate(); }, 60 * 1000);
+  $('#upd').addEventListener('click', async e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'update') doUpdate();
+    if (a === 'macapp-hide') { localStorage.setItem('dd-macapp-hide', '1'); renderNav(); }
+    if (a === 'macapp') { try { await api('POST', '/api/mac-app'); G.update.macApp = true; renderNav(); toast('Added to Applications — drag it to your Dock'); } catch (err) { toast('Couldn’t make the app: ' + err.message); } }
+  });
   if (G.connected) sync();
   setInterval(() => sync(), 5 * 60 * 1000);
   setInterval(tick, 1000);

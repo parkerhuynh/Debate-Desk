@@ -46,10 +46,19 @@ While the app is in "Testing" mode, Google makes you reconnect every 7 days. To 
 - Sync runs on open, every 5 minutes, after each edit, and when you click **Sync now**.
 
 ## Updating
+Debate Desk updates itself from GitHub. Each time you open it, it installs any newer version first,
+and while it's open it shows **Update now** in the sidebar (it also installs on its own after a few idle minutes).
+Your `data` folder and `google-credentials.json` are never touched. Turn this off in Settings → Updates.
 
-When a new version is out, the app shows **Update available** in the bottom left.
-Close the app, then double-click **`update.command`** (Mac) or **`update.bat`** (Windows).
-It downloads the newest version and restarts the app. Your tasks, map, tracked time and Google connection are kept.
+Coming from version 1.2.0 or older? Quit the app and double-click `update.command` (Mac) or `update.bat` (Windows) once.
+After that, updates are automatic.
+
+## Open it without Terminal
+- **Mac:** start Debate Desk once with `start.command`, then click **Add to Applications** in the sidebar (or Settings → Mac app).
+  Debate Desk is now in your Applications folder and Launchpad. Drag it to your Dock. It opens with no Terminal window.
+  If you move the debate-desk folder, run `start.command` from the new place once and the app follows it.
+- **Windows:** double-click `Debate Desk.vbs`. To put it on your desktop: right-click it → Send to → Desktop (create shortcut).
+- Debate Desk keeps running quietly after you close its window. **Settings → Quit Debate Desk** stops it.
 
 ## Using it
 - **1 Tasks:** type and press Enter. Pick a category: Debate, School, Work or Personal. ▶ starts the timer on a task. Click a task to edit it.

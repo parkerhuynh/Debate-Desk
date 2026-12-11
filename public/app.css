@@ -291,3 +291,5 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 .upd{margin:0 16px 12px;padding:10px 12px;background:var(--fg);color:var(--bg);font:11px/1.5 var(--mono)}
 .upd span{opacity:.75}
 @media (max-width:1300px){.maphint{display:none}}
+.upd .link{margin-top:4px;color:inherit;text-decoration:underline;text-underline-offset:2px}
+.closed{position:fixed;inset:0;z-index:999;background:var(--bg);display:grid;place-items:center;text-align:center;font:13px/1.7 var(--mono);text-transform:uppercase;letter-spacing:.08em}
