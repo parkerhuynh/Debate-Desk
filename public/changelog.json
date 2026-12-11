@@ -1,4 +1,7 @@
 [
+  { "v": "1.18.2", "date": "2026-12-11", "items": [
+    "Flow: the speech timer row is centered, and its buttons are wider and easier to click (they shrink only on small screens)."
+  ] },
   { "v": "1.18.1", "date": "2026-12-11", "items": [
     "Flow: the speech timer is now a single row: speech buttons, clock, start/reset/next, prep timers and pop out all in one line, more compact so it fits on smaller screens."
   ] },
