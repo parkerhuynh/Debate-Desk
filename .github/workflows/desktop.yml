@@ -63,6 +63,7 @@ jobs:
       # npm ci installs exactly what package-lock.json pins and fails if anything doesn't match
       - run: npm ci --no-audit --no-fund
       - run: npm pkg set version="$V"
+        shell: bash
         env:
           V: ${{ needs.version.outputs.version }}
       - run: npx electron-builder --publish never
