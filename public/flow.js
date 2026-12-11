@@ -35,7 +35,7 @@ const FLOW_FORMATS = {
   },
 };
 const sideNames = f => fmt(f).sides || ['Aff', 'Neg'];
-const SHEET_KINDS = [['Case', 'A'], ['Advantage', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
+const SHEET_KINDS = [['Case', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
 const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
 
 VIEWS.push('flow');
@@ -188,6 +188,8 @@ function renderFlow() {
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
+      <span class="tsep"></span>
+      <button class="tb" data-ft="delsec" title="Delete the advantage (or block) you're in: its header box and every line under it, across all speeches">${ic('rowdel')}<span>Delete advantage</span></button>
     </div>
     <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
@@ -381,6 +383,7 @@ function tool(name) {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
   if (ui.fedit) commitEdit();
   if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
+  if (name === 'delsec') return deleteSection(f, sh);
   const keys = rangeKeys(true), { r0, r1 } = fRange();
   if (['star', 'ext', 'drop', 'ok', 'clearmarks'].includes(name) && !keys.length) return toast('Select a box with writing in it first');
   pushUndo(sh);
@@ -811,7 +814,7 @@ function bindGridPointer(v) {
     const st = e.target.closest('[data-sheet]'); if (st) { ui.sheetId = st.dataset.sheet; renderFlow(); return; }
     const as = e.target.closest('[data-addsheet]');
     if (as) {
-      const f = curFlow(), base = as.dataset.addsheet; let name = base === 'Advantage' ? 'Advantage 1' : base, k = 2;
+      const f = curFlow(), base = as.dataset.addsheet; let name = base, k = 2;
       while (f.sheets.some(s => s.name === name)) name = base + ' ' + k++;
       const sh = newSheet(name, as.dataset.start); f.sheets.push(sh); ui.sheetId = sh.id; save(); renderFlow();
       gridEl().focus(); return;
@@ -1024,7 +1027,7 @@ function openDocFlow(file) {
     <p class="note">Pick a Word file (.docx, Verbatim works) or a .txt. Each tag becomes one box with its author and year, analytics are kept as they are, and card text is skipped. Block headings can each get their own sheet.</p>
     <label><span class="lbl">File</span><input type="file" id="docFile" accept=".docx,.txt,.md"></label>
     <label><span class="lbl">Put it in this speech</span><select id="docCol">${F.cols.map((c, i) => `<option value="${i}" ${i === ci ? 'selected' : ''}>${esc(c[0])}</option>`).join('')}</select></label>
-    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each block heading (matches sheets with the same name)</label>
+    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each off-case block heading (matches sheets with the same name). The 1AC stays on the Case sheet with each advantage as a header.</label>
     <label class="chk"><input type="checkbox" id="docCite" checked> Add the author and year after each tag</label>
     <div id="docPrev" class="note"></div>
     <div class="actions"><button class="btn solid" id="docGo" disabled>Flow it</button></div>`, 'docflow');
@@ -1046,6 +1049,7 @@ function openDocFlow(file) {
   });
 }
 function flowDoc(f, items, col, split, withCite) {
+  if (col === 0) split = false; // the 1AC / AC: advantages stay on the Case sheet as header boxes
   const deepest = split ? Math.max(0, ...items.filter(x => x.head).map(x => x.head)) : 0;
   const start = col === 0 ? 'A' : 'N', touched = new Set(), next = {};
   let sh = curSheet(f), n = 0;
@@ -1054,13 +1058,13 @@ function flowDoc(f, items, col, split, withCite) {
     if (!s) { s = newSheet(name.slice(0, 40), start); f.sheets.push(s); }
     return normSheet(s);
   };
-  const put = (s, text) => {
+  const put = (s, text, head) => {
     if (!touched.has(s.id)) { pushUndo(s); touched.add(s.id); if (col === 0) s.start = 'A'; }
     if (next[s.id] == null) { let last = -1; for (const k of Object.keys(s.cells)) { const [r, c] = k.split(':').map(Number); if (c === col && s.cells[k].trim() && r > last) last = r; } next[s.id] = last + 1; }
-    const r = next[s.id]++; s.cells[cellKey(r, col)] = text; s.rows = Math.max(sheetRows(s), r + 6); n++;
+    const r = next[s.id]++; s.cells[cellKey(r, col)] = text; if (head) s.head[cellKey(r, col)] = 1; s.rows = Math.max(sheetRows(s), r + 6); n++;
   };
   for (const x of items) {
-    if (x.head) { if (split && x.head === deepest) sh = target(x.text); continue; }
+    if (x.head) { if (split && x.head === deepest) sh = target(x.text); else if (!split) put(sh, x.text, true); continue; }
     put(sh, x.text + (withCite && x.cite ? ' — ' + x.cite : ''));
   }
   if (touched.size) { if (!touched.has(curSheet(f).id)) ui.sheetId = [...touched][0]; flowEdited(); }
@@ -1130,4 +1134,19 @@ async function pasteFromDoc() {
   sh.rows = Math.max(sheetRows(sh), r0 + n + 5);
   flowEdited(); rerenderGrid(); select(r0 + n, s.ac); gridEl() && gridEl().focus({ preventScroll: true });
   announce(`Flowed ${n} boxes`); toast(`Flowed ${n} ${n === 1 ? 'box' : 'boxes'} from your doc`);
+}
+
+/* ---------- deleting one advantage ---------- */
+// An advantage is a header box and the lines under it, down to the next header in the same column.
+function deleteSection(f, sh) {
+  const vis = visCols(f, sh), s = fsel(), headAt = (r, c) => !!sh.head[cellKey(r, c)];
+  let col = null, top = -1;
+  for (let r = s.ar; r >= 0 && top < 0; r--) for (const c of [vis[s.ac], ...vis]) if (headAt(r, c)) { top = r; col = c; break; }
+  if (top < 0) return toast('Click inside an advantage first (its header box or a line under it)');
+  const rows = sheetRows(sh); let end = top;
+  for (let r = top + 1; r < rows; r++) { if (headAt(r, col)) break; if (vis.some(c => cellText(sh, r, c).trim())) end = r; }
+  const name = cellText(sh, top, col).split('\n')[0];
+  if (!confirm(`Delete “${name}” and the ${end - top} ${end - top === 1 ? 'line' : 'lines'} under it, in every speech?`)) return;
+  pushUndo(sh); deleteRows(sh, top, end); flowEdited(); rerenderGrid(); select(Math.max(0, top - 1), s.ac);
+  toast(`Deleted ${name} · ${MOD}Z to undo`);
 }
