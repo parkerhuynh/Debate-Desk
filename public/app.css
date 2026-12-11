@@ -593,3 +593,22 @@ html[data-theme=dark][data-bgc=paper]{--bg:#1c1915}html[data-theme=dark][data-bg
 .egmain h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-size:clamp(22px,2.4vw,32px)}
 .egmain .vh>div{min-width:0}
 .egmain{padding-bottom:46px}
+.egsetup{max-height:62vh;overflow:auto}
+.egsh{display:flex;justify-content:space-between;align-items:baseline}
+.egsteps{list-style:none;padding:0;margin:12px 0;display:flex;flex-direction:column;gap:12px;counter-reset:egs}
+.egsteps li{counter-increment:egs}
+.egst{display:flex;align-items:center;gap:8px}
+.egchk{width:20px;height:20px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--fg) 40%,transparent);display:inline-grid;place-items:center;font-size:12px;flex:none}
+.egchk:empty::before{content:counter(egs);font-size:11px;opacity:.7}
+.egsteps li.ok .egchk{background:#188038;border-color:#188038;color:#fff}
+.egsteps li.ok>.egst b{opacity:.6}
+.egsb{margin:6px 0 0 28px;font-size:13px;line-height:1.6}
+.egsb pre{background:color-mix(in srgb,var(--fg) 7%,transparent);padding:8px 10px;border-radius:6px;overflow:auto;margin:6px 0;user-select:all}
+.whatsnew .terms-card{max-width:540px;max-height:86vh;overflow:hidden;grid-template-rows:auto auto 1fr auto}
+.wnlist{overflow:auto;padding-right:6px}
+.wnlist h3{font-size:15px;margin:10px 0 4px}
+.wnlist ul{margin:0;padding-left:1.2em;line-height:1.55}
+.wnlist li{margin:3px 0}
+#verLbl{cursor:pointer}#verLbl:hover{text-decoration:underline}
+.wnlist h3 .note{margin-left:8px;font-weight:400}
+.whatsnew .actions{display:flex;gap:16px;align-items:center}

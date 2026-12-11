@@ -727,7 +727,17 @@ function engineStatus(st) {
   const s = (st && st.settings) || {};
   const claude = findClaude(), eng = findEngine(s.enginePath || '');
   let dir = null; try { dir = engineDir(s.engineDir || ''); } catch { }
-  return { claude: !!claude, claudePath: claude, engine: eng, dir };
+  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: hasPython(), platform: process.platform };
+}
+// The engine builds Word files with Python. On a Mac that comes with Apple's Command Line Tools.
+let pythonOk = null;
+function hasPython() {
+  if (pythonOk) return true;
+  try {
+    if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 });
+    else execFileSync(process.platform === 'win32' ? 'where' : 'which', [process.platform === 'win32' ? 'python' : 'python3'], { stdio: 'ignore', timeout: 5000 });
+    return (pythonOk = true);
+  } catch { return false; }
 }
 async function engineSend(req, res) {
   const b = await readBody(req);

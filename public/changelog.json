@@ -1,0 +1,45 @@
+[
+  { "v": "1.13.0", "date": "2026-12-11", "items": [
+    "What's new: after each update, this window shows what changed. Click the version at the bottom of the sidebar to see it again.",
+    "Engine: a step-by-step setup checklist that ticks off each step as it's done, and a Setup guide in the Engine sidebar.",
+    "Terms and privacy: updated to cover partner sharing, the Engine and CardMirror."
+  ] },
+  { "v": "1.12.1", "date": "2026-12-11", "items": [
+    "Engine: fixed \"no such file\" when Podium starts from the Dock or at login."
+  ] },
+  { "v": "1.12.0", "date": "2026-12-11", "items": [
+    "New Engine tab (key 8): chat with Claude and the debate-engine skill. Cut cards, build blocks and files, write theory, prep for a team, or ask anything.",
+    "Attach articles, PDFs and Word files. Files it makes show up under the reply with Open buttons.",
+    "Chats are saved, and a follow-up continues the conversation. Stop cancels a reply."
+  ] },
+  { "v": "1.11.0", "date": "2026-12-11", "items": [
+    "Share a round with your partner: press Share on the Flow page for a code.",
+    "Your partner can flow the same round with you live, or flow their own round that you both see.",
+    "Everything is encrypted with the code before it leaves your computer."
+  ] },
+  { "v": "1.10.0", "date": "2026-12-11", "items": [
+    "~ on the flow sends the selected boxes to your CardMirror speech doc: the sheet name as a heading, the boxes as analytics.",
+    "Flowing what you copied in Verbatim or CardMirror moved to Cmd/Ctrl+Shift+V.",
+    "Policy: the 2NC and 1NR share one Block column. Older rounds were converted.",
+    "Extend now writes the argument again in the same team's next speech.",
+    "Flow settings have their own gear on the Flow page. Settings has a gear icon, plus font, accent color and background choices."
+  ] },
+  { "v": "1.9.0", "date": "2026-12-10", "items": [
+    "Advantage sheets, each with its own × to delete.",
+    "~ reads CardMirror's copied cards as well as Verbatim's.",
+    "Opening Podium again brings its window to the front instead of opening a new one. Install as app gives it its own Dock icon."
+  ] },
+  { "v": "1.8.0", "date": "2026-12-10", "items": [
+    "~ flows the tags and analytics you copied, under a header box.",
+    "Delete individual sheets."
+  ] },
+  { "v": "1.7.1", "date": "2026-12-10", "items": [
+    "Opening animation, smoother page changes, and the version at the bottom of the sidebar.",
+    "On Flow and Card search the sidebar hides until you move to the left edge."
+  ] },
+  { "v": "1.7.0", "date": "2026-12-10", "items": [
+    "Full view, and a flow that fits every speech on screen. Column width and text size are in settings.",
+    "Speeches change with the event: policy, LD, PF, parli and middle school.",
+    "Pop-out timer, and flowing a speech doc (.docx) straight onto the flow."
+  ] }
+]

@@ -705,7 +705,7 @@ async function installPwa() {
 const AUTOHIDE = ['flow', 'cards'];
 function renderNav() {
   document.body.classList.toggle('autohide', AUTOHIDE.includes(ui.view));
-  const vl = $('#verLbl'); if (vl) vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : '';
+  const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
   const up = $('#upd');
   if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
   else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
@@ -936,7 +936,7 @@ async function openCard(id) {
 
 /* ================= updates ================= */
 let lastInput = Date.now();
-async function checkUpdate() { try { G.update = await api('GET', '/api/update-check'); } catch { } renderNav(); }
+async function checkUpdate() { try { G.update = await api('GET', '/api/update-check'); } catch { } renderNav(); if (!checkUpdate.shown) { checkUpdate.shown = true; showChangelog(); } }
 async function doUpdate() {
   if (G.updating) return;
   G.updating = true; renderNav();
@@ -1134,7 +1134,7 @@ function moveMonth(n) {
 }
 
 /* ================= terms and privacy (first run) ================= */
-const TERMS_VERSION = '2026-12-11';
+const TERMS_VERSION = '2026-12-11b';
 function askTerms() {
   if (S.settings.termsAccepted === TERMS_VERSION) return;
   const again = !!S.settings.termsAccepted;
@@ -1144,7 +1144,7 @@ function askTerms() {
     <img src="/icon.svg" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub.</p>
+    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub. If you use them: partner sharing sends your shared rounds, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"> I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
@@ -1157,12 +1157,46 @@ function askTerms() {
   setTimeout(() => ok.focus(), 50);
 }
 
+/* ================= what's new (after each update) ================= */
+const vGt = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const HAD_TERMS = () => !!(S.settings && S.settings.termsAccepted);
+let wasUser = null;
+async function showChangelog(all) {
+  const cur = G.update && G.update.current; if (!cur) return;
+  const seen = S.settings.seenVersion;
+  if (!all) {
+    if (seen && !vGt(cur, seen)) return;
+    if (!seen && !wasUser) { S.settings.seenVersion = cur; save(); return; } // brand-new: nothing to catch up on
+    if ($('.terms-gate')) return setTimeout(() => showChangelog(), 800); // after the terms
+  }
+  let log = []; try { log = await (await fetch('/changelog.json', { cache: 'no-store' })).json(); } catch { }
+  const list = all ? log : log.filter(e => !vGt(e.v, cur) && (seen ? vGt(e.v, seen) : e.v === log[0].v));
+  S.settings.seenVersion = cur; save();
+  if (!list.length) return;
+  const box = document.createElement('div');
+  box.className = 'terms-gate whatsnew'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'wnH');
+  box.innerHTML = `<div class="terms-card">
+    <div class="lbl">${all ? 'Changelog' : 'Updated to v' + esc(cur)}</div>
+    <h2 id="wnH">What’s new</h2>
+    <div class="wnlist">${list.map(e => `<section><h3>v${esc(e.v)} <span class="note">${esc(new Date(e.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</span></h3><ul>${e.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>
+    <div class="actions"><button class="btn solid" id="wnGo">Got it</button>${all ? '' : '<button class="link" id="wnAll">All changes</button>'}</div>
+  </div>`;
+  document.body.appendChild(box);
+  const close = () => box.remove();
+  $('#wnGo', box).onclick = close;
+  const allB = $('#wnAll', box); if (allB) allB.onclick = () => { close(); showChangelog(true); };
+  box.addEventListener('click', e => { if (e.target === box) close(); });
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
+  setTimeout(() => $('#wnGo', box).focus(), 50);
+}
+
 (async function init() {
   try { await load(); } catch (e) { toast('Could not load data: ' + e.message); }
   paintIcons(); applyTheme(); applyHl(); applyA11y(); fillCatSegs();
   bindStatic();
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'tasks');
+  wasUser = HAD_TERMS();
   askTerms();
   const qs = new URLSearchParams(location.search);
   if (qs.has('connected')) toast('Google Calendar connected');
