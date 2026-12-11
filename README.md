@@ -85,4 +85,4 @@ Everything is in `data/state.json`. A backup is kept every day in `data/backups/
 `data/google-token.json` holds your Google sign-in. Don't share it, or `google-credentials.json`.
 
 ## Terms and privacy
-The first time you open Podium (and when the terms change) it asks you to agree to the Terms of Service and Privacy Policy. Read them any time at http://127.0.0.1:4317/legal.html or from Settings. Questions: parkerhuynh16@gmail.com
+The first time you open Podium (and when the terms change) it asks you to agree to the Terms of Service and Privacy Policy. Read them any time at http://127.0.0.1:4317/legal.html or from Settings. Questions: https://github.com/parkerhuynh/Podium/issues
