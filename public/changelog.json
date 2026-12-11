@@ -1,4 +1,8 @@
 [
+  { "v": "1.18.0", "date": "2026-12-11", "items": [
+    "New Files tab (key 9): add the folders you keep files in, such as Dropbox, a team folder or backfiles, and search every Word file, PDF and text file in them by name, tag, cite or card text. Filter by position (Aff, DA, CP, K, T, Theory, Case neg, Impact turns), open a card to read it with its highlighting, and copy it into your speech doc. Everything stays on your computer.",
+    "Tasks: a file checklist under your to-do list. Pick the kind of file you're making from the dropdown (1AC, DA, CP, K, T, theory, case neg and more) to get a checklist of its parts, then check each part off as you hand it in, with a note or link to where it is."
+  ] },
   { "v": "1.17.2", "date": "2026-12-11", "items": [
     "Security: other websites can no longer change anything in Podium, even when the browser leaves out where a request came from, and can't show Podium inside a frame to trick clicks.",
     "Security: your data folder (saved state, Google sign-in token, logs) is now readable by your account only, not by other people who use the same computer."

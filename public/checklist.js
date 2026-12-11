@@ -1,0 +1,91 @@
+/* ---------------- File checklist (under the Tasks list) ---------------- */
+// Pick what kind of file you're making; Podium lists the parts that file needs. Check each part off as you
+// hand it in, add a note or link to where it is, and add parts of your own.
+const FILE_TYPES = [
+  ['1ac', '1AC', ['Plan text', 'Inherency', 'Advantage 1: uniqueness', 'Advantage 1: internal link', 'Advantage 1: impact', 'Advantage 2', 'Solvency', 'Framing']],
+  ['da', 'Disad (DA)', ['1NC shell: uniqueness', '1NC shell: link', '1NC shell: internal link', '1NC shell: impact', '2NC overview / impact calculus', 'Uniqueness extensions', 'Link extensions', 'Impact extensions', 'AT: Non-unique', 'AT: No link', 'AT: Link turn', 'AT: Impact defense', '1NR / 2NR extension']],
+  ['cp', 'Counterplan (CP)', ['CP text', 'Solvency advocate', 'Net benefit', '2NC overview', 'AT: Perm do both', 'AT: Perm do the CP', 'AT: Solvency deficit', 'AT: Theory (condo, PICs, process)', '2NR extension']],
+  ['k', 'Kritik (K)', ['1NC shell: link', '1NC shell: impact', '1NC shell: alternative', 'Framework', 'Link extensions', 'Root cause', 'AT: Perm', 'AT: Case outweighs', 'AT: Alt fails', 'AT: Framework', '2NR extension']],
+  ['t', 'Topicality (T)', ['Interpretation', 'Violation', 'Standards: limits', 'Standards: ground', 'Voters', 'AT: We meet', 'AT: Counter-interpretation', 'AT: Reasonability', 'Caselist of topical affs']],
+  ['theory', 'Theory', ['Interpretation', 'Violation', 'Standards', 'Voters', 'Short 2AC version', '1AR / 2AR extension', 'AT: their counter-interpretation']],
+  ['case', 'Case neg', ['Inherency', 'Solvency takeouts', 'Circumvention', 'Advantage 1 defense', 'Advantage 2 defense', 'Impact defense', 'Case turns']],
+  ['aff', 'Aff answers (2AC)', ['2AC vs. DAs', '2AC vs. CPs', '2AC vs. Ks', '2AC vs. T', 'Add-ons', '1AR extensions', '2AR overview']],
+  ['impact', 'Impact turn', ['Turn evidence', 'Uniqueness', 'Internal link', 'Impact', 'AT: their defense', 'Impact calculus']],
+  ['custom', 'Something else', []],
+];
+const ftype = k => FILE_TYPES.find(t => t[0] === k) || FILE_TYPES[FILE_TYPES.length - 1];
+
+function renderFileCheck() {
+  const el = $('#fileCheck'); if (!el) return;
+  S.fileLists = S.fileLists || [];
+  const sel = ui.fcType || 'da';
+  el.innerHTML = `<div class="group fcwrap"><div class="lbl"><span>File checklist</span><span>${S.fileLists.length || ''}</span></div>
+    <div class="fcnew">
+      <label class="sr" for="fcType">Kind of file</label>
+      <select id="fcType">${FILE_TYPES.map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <input id="fcName" placeholder="Name it, e.g. States CP (optional)" autocomplete="off">
+      <button class="btn solid" data-fc="new">Start file</button>
+    </div>
+    ${S.fileLists.map(fcList).join('')}
+    ${S.fileLists.length ? '' : '<div class="empty fcempty">Pick what kind of file you’re making. You’ll get a checklist of its parts to check off as you hand each one in.</div>'}
+  </div>`;
+}
+function fcList(l) {
+  const done = l.parts.filter(p => p.done).length, all = l.parts.length;
+  return `<div class="fclist ${l.shut ? 'shut' : ''}" data-fl="${l.id}">
+    <div class="fchead">
+      <button class="fctoggle" data-fc="shut" aria-expanded="${!l.shut}" title="${l.shut ? 'Show' : 'Hide'} parts">${l.shut ? '▸' : '▾'}</button>
+      <span class="fcname">${esc(l.name)}</span><span class="tag">${esc(ftype(l.type)[1])}</span>
+      <span class="fcbar" aria-hidden="true"><i style="width:${all ? Math.round(done / all * 100) : 0}%"></i></span>
+      <span class="fccount">${done}/${all}${all && done === all ? ' · done' : ''}</span>
+      <button class="iconbtn sm" data-fc="del" aria-label="Delete the ${esc(l.name)} checklist" title="Delete this checklist">×</button>
+    </div>
+    ${l.shut ? '' : `<div class="fcparts">${l.parts.map(p => `<div class="fcpart ${p.done ? 'done' : ''}" data-fp="${p.id}">
+        <label><input type="checkbox" data-fc="tick" ${p.done ? 'checked' : ''}><span>${esc(p.text)}</span></label>
+        <input class="fcnote" data-fc="note" value="${esc(p.note || '')}" placeholder="${p.done ? 'Where is it? Link or note' : 'Note'}" aria-label="Note for ${esc(p.text)}">
+        <button class="link fcx" data-fc="rmpart" aria-label="Remove ${esc(p.text)}" title="Remove this part">×</button>
+      </div>`).join('')}
+      <div class="fcadd"><input data-fc="addin" placeholder="Add a part" aria-label="Add a part to ${esc(l.name)}"><button class="btn" data-fc="add">Add</button></div></div>`}
+  </div>`;
+}
+function fcNew() {
+  const type = $('#fcType').value, t = ftype(type), name = $('#fcName').value.trim() || (type === 'custom' ? 'Untitled file' : t[1]);
+  S.fileLists = S.fileLists || [];
+  S.fileLists.unshift({ id: uid(), type, name, at: Date.now(), parts: t[2].map(text => ({ id: uid(), text, done: false })) });
+  save(); renderFileCheck();
+  if (type === 'custom') { const i = $(`[data-fl="${S.fileLists[0].id}"] [data-fc="addin"]`); if (i) i.focus(); }
+}
+function fcAdd(l, input) {
+  const text = input.value.trim(); if (!text) return;
+  l.parts.push({ id: uid(), text, done: false }); save(); renderFileCheck();
+  const i = $(`[data-fl="${l.id}"] [data-fc="addin"]`); if (i) i.focus();
+}
+document.addEventListener('change', e => {
+  if (e.target.id === 'fcType') { ui.fcType = e.target.value; return; }
+  const t = e.target.closest('[data-fc]'); if (!t || !t.closest('#fileCheck')) return;
+  const l = (S.fileLists || []).find(x => x.id === t.closest('[data-fl]')?.dataset.fl); if (!l) return;
+  const p = l.parts.find(x => x.id === t.closest('[data-fp]')?.dataset.fp);
+  if (t.dataset.fc === 'tick' && p) { p.done = t.checked; p.doneAt = t.checked ? Date.now() : null; save(); renderFileCheck(); if (l.parts.every(x => x.done)) toast(l.name + ': every part is in.'); }
+  if (t.dataset.fc === 'note' && p) { p.note = t.value.trim(); save(); }
+});
+document.addEventListener('keydown', e => {
+  if (!e.target.closest || !e.target.closest('#fileCheck') || e.key !== 'Enter') return;
+  if (e.target.id === 'fcName') { e.preventDefault(); return fcNew(); }
+  const l = (S.fileLists || []).find(x => x.id === e.target.closest('[data-fl]')?.dataset.fl); if (!l) return;
+  if (e.target.dataset.fc === 'addin') { e.preventDefault(); fcAdd(l, e.target); }
+  if (e.target.dataset.fc === 'note') { e.preventDefault(); e.target.blur(); }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-fc]'); if (!t || !t.closest('#fileCheck')) return;
+  const a = t.dataset.fc;
+  if (a === 'new') return fcNew();
+  const l = (S.fileLists || []).find(x => x.id === t.closest('[data-fl]')?.dataset.fl); if (!l) return;
+  if (a === 'shut') { l.shut = !l.shut; save(); renderFileCheck(); }
+  if (a === 'add') fcAdd(l, $('[data-fc="addin"]', t.closest('.fcadd')));
+  if (a === 'rmpart') { l.parts = l.parts.filter(p => p.id !== t.closest('[data-fp]').dataset.fp); save(); renderFileCheck(); }
+  if (a === 'del') {
+    if (l.parts.some(p => p.done || p.note) && !confirm(`Delete the ${l.name} checklist and what you've checked off?`)) return;
+    const i = S.fileLists.indexOf(l); S.fileLists.splice(i, 1); save(); renderFileCheck();
+    toast(`Deleted ${l.name}.`, 5000);
+  }
+});

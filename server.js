@@ -443,6 +443,24 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true, path: f, rel: path.join('uploads', safe) });
   }
   if (p === '/api/map/autofill' && m === 'POST') return mapAutofill(req, res);
+  if (p === '/api/search/status' && m === 'GET') return send(res, 200, searchStats());
+  if (p === '/api/search/scan' && m === 'POST') { runSearchScan(); return send(res, 200, { ok: true }); }
+  if (p === '/api/search' && m === 'GET') return send(res, 200, runSearch(u.searchParams.get('q'), u.searchParams.get('pos') || '', u.searchParams.get('kind') || 'all', u.searchParams.get('folder') || ''));
+  if (p === '/api/search/card' && m === 'GET') { const c = searchCard(u.searchParams.get('file') || '', +u.searchParams.get('ci')); return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the index any more. Rescan.' }); }
+  if (p === '/api/search/open' && m === 'POST') {
+    const { file, reveal } = await readBody(req), f = String(file || '');
+    // Only documents the search found (never a program), and no shell in between, so odd file names can't run anything.
+    if (!inSearchFolders(f) || !loadSearchIdx().files[f] || !fs.existsSync(f)) return send(res, 400, { error: 'That file isn’t in your search folders' });
+    if (process.platform === 'darwin') execFile('open', reveal ? ['-R', f] : [f]);
+    else if (process.platform === 'win32') execFile('explorer', reveal ? ['/select,', f] : [f]);
+    else execFile('xdg-open', [reveal ? path.dirname(f) : f]);
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/search/pick' && m === 'POST') return send(res, 200, { path: await pickFolder() });
+  if (p === '/api/search/suggest' && m === 'GET') {
+    const sug = [...dropboxDirs(), homeP('Documents'), homeP('Desktop'), homeP('Downloads')].filter(d => { try { return fs.statSync(d).isDirectory(); } catch { return false; } });
+    return send(res, 200, { folders: sug });
+  }
   if (p === '/api/engine/open' && m === 'POST') {
     const { file, reveal } = await readBody(req);
     const st = readJSON(STATE_FILE, {}), dir = engineDir(((st.settings || {}).engineDir) || '');
@@ -790,6 +808,203 @@ function hasGit() {
     if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 }); // without the Command Line Tools, git only opens Apple's installer
     execFileSync('git', ['--version'], { stdio: 'ignore', timeout: 8000, windowsHide: true }); return true;
   } catch { return false; }
+}
+
+/* ---------------- Files: search your own folders for files and cards ---------------- */
+// You add folders (Dropbox, a backfile folder, Documents...). Podium reads them into data/search-index.json:
+// every file's name, and the text of Word, text and Markdown files (and PDFs when pdftotext is installed).
+// Word files are split into cards: tag, cite, the card text with its highlighting, and the pocket, hat and
+// block headings above it. Nothing leaves your computer.
+const SEARCH_INDEX = path.join(DATA, 'search-index.json');
+const SEARCH_EXT = new Set(['.docx', '.doc', '.pdf', '.txt', '.md', '.rtf', '.xlsx', '.pptx', '.odt', '.html', '.htm', '.csv']);
+const SEARCH_SKIP_DIR = /^(\.|node_modules$|__pycache__$|Library$|AppData$|\$RECYCLE\.BIN$|System Volume Information$)/;
+let searchIdx = null, searchScan = { running: false, done: 0, total: 0, error: null, started: 0 };
+function searchFolders() { const s = readJSONSync(STATE_FILE).settings || {}; return (Array.isArray(s.searchFolders) ? s.searchFolders : []).map(tilde).filter(Boolean); }
+function loadSearchIdx() { if (!searchIdx) searchIdx = readJSONSync(SEARCH_INDEX); if (!searchIdx || !searchIdx.files) searchIdx = { files: {}, at: 0 }; return searchIdx; }
+
+// a small reader for .docx files (they're zip files)
+function readZipEntries(buf, want) {
+  const zlib = require('zlib'), out = {};
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) return out;
+  const n = buf.readUInt16LE(e + 10); let p = buf.readUInt32LE(e + 16);
+  for (let i = 0; i < n && p + 46 <= buf.length; i++) {
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), at = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nl);
+    if (want.includes(name)) {
+      const start = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28), data = buf.subarray(start, start + csize);
+      try { out[name] = (method === 0 ? data : zlib.inflateRawSync(data)).toString('utf8'); } catch { }
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
+// Paragraphs of a Word file: heading level (1 pocket, 2 hat, 3 block, 4 tag), text, the bold lead (the cite's
+// author and year), and the text again with highlighted parts between \u0001 and \u0002.
+function docxParas(buf) {
+  const z = readZipEntries(buf, ['word/document.xml', 'word/styles.xml']), xml = z['word/document.xml'];
+  if (!xml) return null;
+  const names = {};
+  for (const m of (z['word/styles.xml'] || '').matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g)) {
+    const nm = m[2].match(/<w:name w:val="([^"]+)"/); names[m[1]] = (nm ? nm[1] : m[1]).toLowerCase();
+  }
+  const out = [];
+  for (const pm of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
+    const px = pm[1], ps = px.match(/<w:pStyle w:val="([^"]+)"/), sn = ps ? (names[ps[1]] || ps[1]).toLowerCase() : '';
+    const hm = sn.match(/heading\s*(\d)/);
+    const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    let text = '', marked = '', lead = '', leading = true;
+    for (const rm of px.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)) {
+      const rx = rm[1];
+      let t = '';
+      for (const tm of rx.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(tab|br)\b[^>]*\/>/g)) t += tm[2] ? ' ' : xmlText(tm[1]);
+      if (!t) continue;
+      const rpr = (rx.match(/<w:rPr>([\s\S]*?)<\/w:rPr>/) || ['', ''])[1];
+      const rs = rpr.match(/<w:rStyle w:val="([^"]+)"/), rsn = rs ? (names[rs[1]] || rs[1]).toLowerCase() : '';
+      const bold = /<w:b(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr) || /cite|strong/.test(rsn);
+      const hl = /<w:highlight w:val="(?!none)[^"]+"/.test(rpr) || /<w:shd [^>]*w:fill="(?!auto|FFFFFF)[0-9A-F]{6}"/i.test(rpr);
+      if (!bold && t.trim()) leading = false;
+      if (bold && leading) lead += t;
+      text += t; marked += hl ? '\u0001' + t + '\u0002' : t;
+    }
+    out.push({ level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim() });
+  }
+  return out;
+}
+// The kind of argument from the words around it (file name and headings).
+const POSITIONS = [
+  ['theory', /\btheory\b|\bcondo\b|conditionality|\bpics? (good|bad)\b|\bspec\b|\bvagueness\b|disclosure|\bfiat\b/i],
+  ['t', /(^|[\s_\-—–(])T(?=$|[\s_\-—–:)])|topicality|\bt[- ]?(subsets|substantial|its|should|resolved)\b|\bvoters?\b.*\bt\b/i],
+  ['k', /(^|[\s_\-—–(])K(?=$|[\s_\-—–:)])|kritik|\bcap(italism)?\b|\bsecur(ity|itization)\b|\bbiopower\b|\bneolib|\bafropess|\bsettler|\bfem(inism)?\b|\bqueer|\bpsycho|\bbaudrillard|\bheidegger|\bfoucault|\bthe alt(ernative)?\b|\bframework\b/i],
+  ['cp', /(^|[\s_\-—–(])CP(?=$|[\s_\-—–:)s])|counter-?plans?\b|\bpic\b|\bconsult\b|\badvantage cp\b|\bstates cp\b/i],
+  ['da', /(^|[\s_\-—–(])DA(?=$|[\s_\-—–:)s])|disad(vantage)?s?\b|\bpolitics\b|\belections?\b|\bmidterms?\b|\bptx\b|\bspending\b|\btradeoff\b|\bfed da\b/i],
+  ['impact', /impact turns?|\bde-?dev\b|\bspark\b|\bwarming good\b|\bheg(emony)? bad\b|\bgrowth bad\b/i],
+  ['case', /case negs?\b|\bcase (turns|defense|answers)\b|\bsolvency (takeouts|deficits)\b|\b(at|a2)[: ]+(the )?aff\b/i],
+  ['aff', /(^|[\s_\-—–(])(aff|1ac|2ac|1ar|2ar)(?=$|[\s_\-—–:)s])|\badvantage\b|\bplan text\b|\binherency\b|\bsolvency\b/i],
+];
+function positionOf(...texts) {
+  const t = texts.filter(Boolean).join('  ');
+  for (const [k, re] of POSITIONS) if (re.test(t)) return k;
+  return 'other';
+}
+function indexDocx(file, buf, stat) {
+  const paras = docxParas(buf); if (!paras) return null;
+  const name = path.basename(file), cards = [], heads = { 1: '', 2: '', 3: '' };
+  let card = null, text = '';
+  const push = () => { if (card) { card.text = card.text.slice(0, 6000); cards.push(card); } card = null; };
+  paras.forEach((p, i) => {
+    if (!p.text) return;
+    text += p.text + '\n';
+    if (p.level >= 1 && p.level <= 3) { push(); heads[p.level] = p.text; for (let l = p.level + 1; l <= 3; l++) heads[l] = ''; return; }
+    if (p.level === 4) { push(); card = { tag: p.text.slice(0, 600), cite: '', author: '', text: '', pocket: heads[1], hat: heads[2], block: heads[3], i }; return; }
+    if (!card) return;
+    if (!card.cite && !card.text) { card.cite = p.text.slice(0, 600); card.author = p.lead.slice(0, 120).replace(/[\s,.;:–—-]+$/, ''); return; }
+    card.text += (card.text ? '\n' : '') + p.marked;
+  });
+  push();
+  for (const c of cards) c.pos = positionOf(c.block, c.hat, c.pocket, name);
+  return { name, ext: '.docx', size: stat.size, mtime: stat.mtimeMs, pos: positionOf(name, ...paras.filter(p => p.level && p.level < 4).slice(0, 6).map(p => p.text)), text: text.slice(0, 200000), cards };
+}
+function plainText(file, ext) {
+  try {
+    if (['.txt', '.md', '.csv'].includes(ext)) return fs.readFileSync(file, 'utf8').slice(0, 200000);
+    if (ext === '.html' || ext === '.htm') return fs.readFileSync(file, 'utf8').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200000);
+    if (ext === '.pdf') return execFileSync('pdftotext', ['-q', '-l', '60', file, '-'], { encoding: 'utf8', timeout: 20000, maxBuffer: 20e6, stdio: ['ignore', 'pipe', 'ignore'] }).slice(0, 200000);
+    if ((ext === '.doc' || ext === '.rtf' || ext === '.odt') && process.platform === 'darwin') return execFileSync('textutil', ['-convert', 'txt', '-stdout', file], { encoding: 'utf8', timeout: 20000, maxBuffer: 20e6, stdio: ['ignore', 'pipe', 'ignore'] }).slice(0, 200000);
+  } catch { }
+  return '';
+}
+// Walks the folders and reads new or changed files. Files that haven't changed keep their entry.
+async function runSearchScan() {
+  if (searchScan.running) return;
+  const idx = loadSearchIdx(), roots = searchFolders(), seen = new Set(), todo = [];
+  searchScan = { running: true, done: 0, total: 0, error: null, started: Date.now() };
+  try {
+    const walk = (dir, depth) => {
+      if (depth > 12 || todo.length + seen.size > 40000) return;
+      let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        const f = path.join(dir, e.name);
+        if (e.isDirectory()) { if (!SEARCH_SKIP_DIR.test(e.name)) walk(f, depth + 1); continue; }
+        const ext = path.extname(e.name).toLowerCase();
+        if (!e.isFile() || !SEARCH_EXT.has(ext) || e.name.startsWith('~$') || e.name.startsWith('.')) continue;
+        if (seen.has(f)) continue; seen.add(f);
+        let st; try { st = fs.statSync(f); } catch { continue; }
+        const old = idx.files[f];
+        if (!old || old.mtime !== st.mtimeMs || old.size !== st.size) todo.push([f, ext, st]);
+      }
+    };
+    for (const r of roots) walk(r, 0);
+    for (const f of Object.keys(idx.files)) if (!seen.has(f)) delete idx.files[f];
+    searchScan.total = todo.length;
+    for (const [f, ext, st] of todo) {
+      let entry = null;
+      try {
+        if (ext === '.docx' && st.size < 60e6) entry = indexDocx(f, fs.readFileSync(f), st);
+        if (!entry) entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: st.size < 60e6 ? plainText(f, ext) : '', cards: [] };
+      } catch { entry = { name: path.basename(f), ext, size: st.size, mtime: st.mtimeMs, pos: positionOf(path.basename(f)), text: '', cards: [] }; }
+      idx.files[f] = entry;
+      if (++searchScan.done % 25 === 0) await new Promise(r => setImmediate(r)); // stay responsive while reading
+    }
+    idx.at = Date.now();
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(SEARCH_INDEX, JSON.stringify(idx));
+  } catch (e) { searchScan.error = e.message; }
+  searchScan.running = false;
+}
+function searchStats() {
+  const idx = loadSearchIdx(), files = Object.values(idx.files);
+  return { folders: searchFolders(), files: files.length, cards: files.reduce((n, f) => n + (f.cards ? f.cards.length : 0), 0), at: idx.at, scan: searchScan, pdftotext: (() => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', ['pdftotext'], { stdio: 'ignore', timeout: 4000 }); return true; } catch { return false; } })() };
+}
+// Every word of the search has to appear. Tags count most, then cites and headings, then the text.
+function runSearch(q, pos, kind, folder) {
+  const idx = loadSearchIdx(), words = String(q || '').toLowerCase().match(/"[^"]+"|\S+/g) || [];
+  const terms = words.map(w => w.replace(/^"|"$/g, '')).filter(Boolean).slice(0, 12);
+  const has = (s, t) => s && s.toLowerCase().includes(t);
+  const out = [];
+  const snippet = (text, t0) => {
+    const plain = String(text || ''), at = t0 ? plain.toLowerCase().indexOf(t0) : -1;
+    const s = Math.max(0, at - 90); return (s ? '…' : '') + plain.slice(s, s + 260).replace(/\n/g, ' ') + (plain.length > s + 260 ? '…' : '');
+  };
+  for (const [file, f] of Object.entries(idx.files)) {
+    if (folder && !file.startsWith(folder)) continue;
+    if (kind !== 'files' && f.cards && f.cards.length) {
+      f.cards.forEach((c, ci) => {
+        if (pos && c.pos !== pos) return;
+        let score = 0;
+        for (const t of terms) {
+          const s = (has(c.tag, t) ? 10 : 0) + (has(c.author, t) || has(c.cite, t) ? 6 : 0) + (has(c.block, t) || has(c.hat, t) ? 3 : 0) + (has(f.name, t) ? 2 : 0) + (has(c.text, t) ? 1 : 0);
+          if (!s) { score = -1; break; } score += s;
+        }
+        if (score < 0 || (!terms.length && !pos)) return;
+        out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
+      });
+    }
+    if (kind !== 'cards') {
+      if (pos && f.pos !== pos) continue;
+      let score = 0;
+      for (const t of terms) { const s = (has(f.name, t) ? 8 : 0) + (has(file, t) ? 2 : 0) + (has(f.text, t) ? 1 : 0); if (!s) { score = -1; break; } score += s; }
+      if (score < 0 || (!terms.length && !pos)) continue;
+      out.push({ type: 'file', score: score + 0.5 + (f.mtime / 1e13), file, name: f.name, ext: f.ext, size: f.size, mtime: f.mtime, pos: f.pos, cards: f.cards ? f.cards.length : 0, snippet: terms.length ? snippet(f.text, terms.find(t => has(f.text, t))) : '' });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  return { results: out.slice(0, 150), total: out.length };
+}
+function searchCard(file, ci) {
+  const f = loadSearchIdx().files[file]; if (!f || !f.cards) return null;
+  return f.cards[ci] || null;
+}
+const inSearchFolders = f => searchFolders().some(r => insideDir(r, f));
+// A folder picker from the system, so you don't have to type a path.
+function pickFolder() {
+  return new Promise(ok => {
+    const done = (err, out) => ok(err ? null : String(out).trim().replace(/[\/\\]$/, '') || null);
+    if (process.platform === 'darwin') execFile('osascript', ['-e', 'POSIX path of (choose folder with prompt "Choose a folder for Podium to search")'], { timeout: 300000 }, done);
+    else if (process.platform === 'win32') execFile('powershell', ['-NoProfile', '-STA', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "Choose a folder for Podium to search"; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }'], { timeout: 300000, windowsHide: true }, done);
+    else execFile('zenity', ['--file-selection', '--directory', '--title=Choose a folder for Podium to search'], { timeout: 300000 }, done);
+  });
 }
 
 /* ---------------- research map from a file, filled in by Claude ---------------- */

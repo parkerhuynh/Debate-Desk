@@ -727,3 +727,61 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .speechbar .fclock{font-size:24px;min-width:0}
 .speechbar .flbl{min-width:0;margin-right:4px}
 .speechbar .btn{padding:4px 9px}
+/* Files: search your folders */
+.fsbar{display:flex;gap:10px;align-items:stretch;margin-bottom:12px}
+.fsq{flex:1;border:1px solid var(--fg);padding:10px 12px;font:15px var(--sans,inherit);background:var(--bg);color:var(--fg)}
+.fspos{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
+.fspos .chip{border:1px solid var(--fg);padding:3px 9px;font:11px var(--mono);letter-spacing:.04em;background:var(--bg)}
+.fspos .chip.on{background:var(--fg);color:var(--bg)}
+.fsstat{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--fg)}
+.fsstat .grow{flex:1}
+.fsin{text-transform:none;letter-spacing:0}
+.fsr{display:flex;gap:12px;padding:12px 0;border-bottom:1px dotted var(--fg)}
+.fsr.card{flex-direction:column;gap:0}
+.fshead{display:flex;gap:12px;cursor:pointer}
+.fshead:hover .ctag{text-decoration:underline;text-underline-offset:3px}
+.fsr .tag.pos{flex:none;align-self:flex-start;border:1px solid var(--fg);padding:1px 6px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;min-width:64px;text-align:center}
+.fsmain{flex:1;min-width:0}
+.fsr .ctag{font-weight:600}
+.fsr .ctag .ic{width:14px;height:14px;margin-right:6px;vertical-align:-2px}
+.fsr .ccite{font-size:13px;margin-top:2px}
+.fscrumb{font:11px var(--mono);opacity:.65;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fssnip{font-size:13px;opacity:.85;margin-top:4px}
+.fsr b.hit{background:color-mix(in srgb,var(--fg) 14%,transparent);font-weight:inherit}
+.fsr .actions{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.fsbody{margin:10px 0 0 76px}
+.fstext{font-size:13px;line-height:1.55;max-height:420px;overflow:auto;border-left:2px solid var(--fg);padding-left:12px}
+.fstext mark{background:#ffef7a;color:#000;font-weight:600}
+.fsempty{padding:28px 0}.fsempty p{max-width:560px;margin:0 0 14px;line-height:1.55}.fsempty .actions{display:flex;gap:8px}
+.fsfold{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.fsf{display:flex;align-items:center;gap:8px;border:1px solid var(--fg);padding:4px 4px 4px 10px;font:12px var(--mono)}
+.fsf span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.fsadd{display:flex;gap:6px;margin:6px 0 14px}
+.fsadd input{flex:1;border:1px solid var(--fg);padding:6px 8px;font:12px var(--mono);background:var(--bg);color:var(--fg)}
+.fsug{display:block;margin:6px 0;font:12px var(--mono);text-align:left}
+/* File checklist under Tasks */
+.fcwrap{margin-top:36px}
+.fcnew{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.fcnew select,.fcnew input{border:1px solid var(--fg);padding:6px 8px;font:13px inherit;background:var(--bg);color:var(--fg)}
+.fcnew input{flex:1;min-width:200px}
+.fclist{border:1px solid var(--fg);margin-bottom:10px}
+.fchead{display:flex;align-items:center;gap:10px;padding:8px 10px}
+.fclist:not(.shut) .fchead{border-bottom:1px dotted var(--fg)}
+.fctoggle{width:18px;font-size:12px}
+.fcname{font-weight:600}
+.fchead .tag{border:1px solid var(--fg);padding:0 5px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.fcbar{flex:1;height:5px;border:1px solid var(--fg);min-width:60px}
+.fcbar i{display:block;height:100%;background:var(--fg)}
+.fccount{font:11px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.iconbtn.sm{width:24px;height:24px}
+.fcparts{padding:6px 10px 10px}
+.fcpart{display:grid;grid-template-columns:minmax(220px,340px) 1fr auto;align-items:center;gap:10px;padding:3px 0}
+.fcpart label{display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer}
+.fcpart.done label span{text-decoration:line-through;opacity:.55}
+.fcnote{flex:1;border:0;border-bottom:1px dotted transparent;padding:2px 4px;font:12px var(--mono);background:transparent;color:var(--fg);opacity:.75}
+.fcnote:hover,.fcnote:focus{border-bottom-color:var(--fg);opacity:1;outline:none}
+.fcx{opacity:0;font-size:14px;padding:0 4px}
+.fcpart:hover .fcx,.fcx:focus{opacity:.7}
+.fcadd{display:flex;gap:6px;margin-top:8px}
+.fcadd input{flex:1;border:1px solid var(--fg);padding:5px 8px;font:13px inherit;background:var(--bg);color:var(--fg)}
+.fcempty{margin-top:4px}

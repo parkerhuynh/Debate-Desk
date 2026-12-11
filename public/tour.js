@@ -3,7 +3,7 @@
    Starts after the terms on first open; Settings → "Take the tour" runs it again. */
 const TOUR = [
   { title: 'Welcome to Podium', body: 'Your debate workspace: plan your week, research, prep, flow rounds, and get help from the debate engine. This quick tour shows you every part. It takes about a minute.' },
-  { view: 'tasks', el: '.nav [data-view=tasks]', title: 'Tasks', body: 'Your to-do list. Type a task and press Enter, and pick a category: Debate, School, Work or Personal. ▶ times how long a task takes. Tasks with a date can show up on your Google Calendar.' },
+  { view: 'tasks', el: '.nav [data-view=tasks]', title: 'Tasks', body: 'Your to-do list. Type a task and press Enter, and pick a category: Debate, School, Work or Personal. ▶ times how long a task takes. Tasks with a date can show up on your Google Calendar. Under the list, the file checklist tracks the parts of a file you’re making.' },
   { view: 'calendar', el: '.nav [data-view=calendar]', title: 'Calendar', body: 'Your tasks by month, with your Google Calendar events once you connect it (bottom left). Click a day to see it or add a task to it.' },
   { view: 'map', el: '.nav [data-view=map]', title: 'Research map', body: 'A whiteboard for arguments. Double-click to add a box, drag the ○ on a box to connect it to another, and keep sources and research tasks on each box. + Board starts from templates for affs, DAs, CPs, Ks, T and theory, or maps a file for you (From a file).' },
   { view: 'tracker', el: '.nav [data-view=tracker]', title: 'Tracker', body: 'Times your work: daily and weekly totals, a 14-day chart by category, and a weekly debate-hours goal.' },
@@ -12,6 +12,7 @@ const TOUR = [
   { view: 'flow', el: '.nav [data-view=flow]', title: 'Flow', body: 'Flow rounds in any event, with a speech timer and prep time. Sheets for each position, marks for dropped and extended arguments, Flow a doc to drop a speech doc straight in, and ~ to send boxes to your CardMirror speech doc. The gear has Flow settings.' },
   { view: 'flow', el: '[data-fa=share]', title: 'Share with your partner', body: 'Press Share for a code. Your partner enters it to flow the same round with you live, or to flow their own round that you both see.' },
   { view: 'engine', el: '.nav [data-view=engine]', title: 'Engine', body: 'Chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Edit any message, retry a reply, and watch your Claude plan usage. It walks you through setup the first time.' },
+  { view: 'files', el: '.nav [data-view=files]', title: 'Files', body: 'Search your own folders. Add your Dropbox or backfile folders, then find any file or card by name, tag, cite or text, and filter by position: Aff, DA, CP, K, T and more. Copy a card straight into your speech doc.' },
   { el: '#appSettings', title: 'Settings', body: 'Font, colors and background, text size, full view, updates, Google Calendar, and the Mac app. The moon next to it switches light and dark mode.' },
   { el: '#verLbl', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; click the version here to see every change.' },
   { title: 'You’re set', body: 'Keys 1 to 8 jump between pages, and F hides the sidebar. Run this tour again any time from Settings.' },

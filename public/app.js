@@ -93,6 +93,8 @@ function seedBoard() {
 
 /* ================= icons ================= */
 const ICONS = {
+  files: '<path d="M3 6h7l2 2h9v12H3z"/><circle cx="12" cy="14" r="2.6"/><path d="M14 16l2.5 2.5"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   tasks: '<rect x="3" y="3" width="18" height="18"/><path d="M7.5 12.5l3 3 6-7"/>',
   calendar: '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   map: '<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.3 7.2l3.4 8.6M16.7 7.2l-3.4 8.6M7.5 6h9"/>',
@@ -256,6 +258,7 @@ function renderTasks() {
   if (!open.length) html = `<div class="empty">Nothing open. Add a task above.</div>`;
   if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button data-act="showdone">${ui.showDone ? 'hide' : 'show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
   $('#taskList').innerHTML = html;
+  if (typeof renderFileCheck === 'function') renderFileCheck();
 }
 
 function onTaskListClick(e) {

@@ -26,6 +26,7 @@
   <button class="v" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>6</kbd></button>
   <button class="v" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
   <button class="v" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>8</kbd></button>
+  <button class="v" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
@@ -51,6 +52,7 @@
       <div class="seg" data-seg="cat" data-catseg></div>
     </form>
     <div id="taskList"></div>
+    <div id="fileCheck"></div>
   </section>
 
   <!-- CALENDAR -->
@@ -112,6 +114,8 @@
 
   <!-- ENGINE (built by engine.js) -->
   <section tabindex="-1" class="view" id="v-engine"></section>
+  <!-- FILES (built by files.js) -->
+  <section tabindex="-1" class="view" id="v-files"></section>
 
   <!-- TRACKER -->
   <section tabindex="-1" class="view" id="v-tracker">
@@ -150,6 +154,8 @@
 <script src="/flow.js"></script>
 <script src="/share.js"></script>
 <script src="/engine.js"></script>
+<script src="/checklist.js"></script>
+<script src="/files.js"></script>
 <script src="/tour.js"></script>
 </body>
 </html>
