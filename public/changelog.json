@@ -1,4 +1,7 @@
 [
+  { "v": "1.17.1", "date": "2026-12-11", "items": [
+    "Flow: the speech timer bar is now one thin line: speech buttons, clock, start/reset/next, prep timers and pop out all sit side by side (it wraps on narrow windows)."
+  ] },
   { "v": "1.17.0", "date": "2026-12-11", "items": [
     "Flow: Number arguments. Click Number in the flow toolbar (or turn it on in Flow settings) to number each argument in a column 1, 2, 3. Several responses to one argument share its number and are lettered 1a, 1b, 1c."
   ] },
