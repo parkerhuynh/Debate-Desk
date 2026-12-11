@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Debate Desk</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="brand"><span class="mark"></span>Debate Desk</div>
+  <button class="v" data-view="tasks"><span>Tasks</span><kbd>1</kbd></button>
+  <button class="v" data-view="calendar"><span>Calendar</span><kbd>2</kbd></button>
+  <button class="v" data-view="map"><span>Research map</span><kbd>3</kbd></button>
+  <button class="v" data-view="tracker"><span>Tracker</span><kbd>4</kbd></button>
+  <div class="grow"></div>
+  <button id="navTimer" class="navtimer" hidden></button>
+  <div id="upd" class="upd" hidden></div>
+  <div id="gbox" class="gbox"></div>
+</nav>
+
+<main>
+  <!-- TASKS -->
+  <section class="view" id="v-tasks">
+    <header class="vh">
+      <div><div class="lbl" id="todayLbl"></div><h1>Tasks</h1></div>
+      <div class="seg" id="taskFilter">
+        <button data-v="all" class="on">All</button><button data-v="debate">Debate</button><button data-v="other">Other</button>
+      </div>
+    </header>
+    <form id="addTask" class="addbar" autocomplete="off">
+      <input name="title" id="addTitle" placeholder="Add a task — press Enter">
+      <input type="date" name="date" title="Date (optional)">
+      <input type="time" name="time" title="Time (optional)">
+      <div class="seg" data-seg="cat"><button type="button" data-v="debate" class="on">Debate</button><button type="button" data-v="other">Other</button></div>
+    </form>
+    <div id="taskList"></div>
+  </section>
+
+  <!-- CALENDAR -->
+  <section class="view" id="v-calendar">
+    <header class="vh">
+      <div><div class="lbl" id="calSub">Calendar</div><h1 id="calTitle"></h1></div>
+      <div class="tools">
+        <button class="btn" id="calPrev" title="Previous month">‹</button>
+        <button class="btn" id="calToday">Today</button>
+        <button class="btn" id="calNext" title="Next month">›</button>
+      </div>
+    </header>
+    <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+    <div class="calgrid" id="calGrid"></div>
+    <div class="legend"><span><i class="sq"></i>task</span><span><i class="sq f"></i>done</span><span><i class="bar"></i>all-day event</span><span><b>9a</b> timed event</span></div>
+  </section>
+
+  <!-- MAP -->
+  <section class="view map" id="v-map">
+    <div class="stage" id="stage"><div class="world" id="world"></div></div>
+    <div class="maptools">
+      <select id="boardSel" title="Board"></select>
+      <button class="btn" id="boardNew" title="New board">+ Board</button>
+      <button class="btn" id="boardRen" title="Rename board">Rename</button>
+      <button class="btn" id="boardDel" title="Delete board">Delete</button>
+      <span class="sep"></span>
+      <button class="btn solid" id="nodeAdd">+ Node</button>
+      <button class="btn" id="zoomOut" title="Zoom out">−</button><button class="btn" id="zoomIn" title="Zoom in">+</button><button class="btn" id="mapFit">Fit</button>
+      <input id="mapSearch" placeholder="Search map">
+    </div>
+    <div class="maplegend">
+      <span><i class="lg topic"></i>Topic</span><span><i class="lg aff"></i>Aff</span><span><i class="lg neg"></i>Neg</span>
+      <span><i class="lg card"></i>Card</span><span><i class="lg question"></i>Question</span><span><i class="lg note"></i>Note</span>
+    </div>
+    <div class="maphint">Double-click to add · drag ○ to connect · drag or scroll to move · pinch or ⌘/Ctrl+scroll to zoom</div>
+  </section>
+
+  <!-- TRACKER -->
+  <section class="view" id="v-tracker">
+    <header class="vh"><div><div class="lbl">Work tracker</div><h1>Tracker</h1></div></header>
+    <div class="timer">
+      <div class="clock" id="clock">00:00:00</div>
+      <div class="trow">
+        <input id="tLabel" placeholder="What are you working on?">
+        <div class="seg" id="tCat"><button type="button" data-v="debate" class="on">Debate</button><button type="button" data-v="other">Other</button></div>
+        <button class="btn solid" id="tBtn">Start</button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="chart" id="chart"></div>
+    <div class="cols">
+      <div><div class="lbl h">Log</div><div id="log"></div></div>
+      <div>
+        <div class="lbl h">Add time manually</div>
+        <form id="manual" class="stack" autocomplete="off">
+          <input name="label" placeholder="What did you work on?" required>
+          <div class="row2"><input type="date" name="date" required><input type="number" name="min" min="1" placeholder="Minutes" required></div>
+          <div class="seg" data-seg="cat"><button type="button" data-v="debate" class="on">Debate</button><button type="button" data-v="other">Other</button></div>
+          <button class="btn">Add entry</button>
+        </form>
+        <div class="lbl h" style="margin-top:32px">Weekly debate goal</div>
+        <div class="row2 goal"><input type="number" id="goal" min="0" step="0.5"><span class="lbl">hours / week</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<aside id="drawer" class="drawer"></aside>
+<div id="toast" class="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

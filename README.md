@@ -1,1 +1,65 @@
-# Debate-Desk
+# Debate Desk
+
+A to-do list, calendar, debate research map and work tracker in one minimal black-and-white app.
+It runs on your own computer. Your data stays in the `data/` folder.
+
+## Download
+
+On this GitHub page, click the green **Code** button, then **Download ZIP**. Unzip it.
+
+## 1. Start it
+
+You need **Node.js** (free): https://nodejs.org (choose the LTS version). Nothing else to install.
+
+- **Mac:** double-click `start.command`. If macOS blocks it the first time, right-click it, choose **Open**, then **Open** again.
+- **Windows:** double-click `start.bat`.
+- **Any system:** open a terminal in this folder and run `npm start`.
+
+**Mac:** keep the folder in your home folder (Finder → Go → Home), not in Downloads, Documents or Desktop. macOS blocks Terminal from those folders.
+
+The app opens in its own window at http://127.0.0.1:4317. Keep the small terminal window open while you use it.
+
+**To make it a real app with a dock/taskbar icon:** in Chrome or Edge, open http://127.0.0.1:4317, then click
+**⋮ → Cast, save and share → Install page as app** (Edge: **⋯ → Apps → Install this site as an app**).
+You still need to run the start file first (or set it to run at login).
+
+## 2. Connect Google Calendar (one-time, about 5 minutes)
+
+Google requires every app to have its own "OAuth client". Make yours:
+
+1. Go to https://console.cloud.google.com and create a project (any name).
+2. **APIs & Services → Library** → search **Google Calendar API** → **Enable**.
+3. **Google Auth Platform → Branding** (the OAuth consent screen): pick **External**, enter an app name and your email.
+   Under **Audience**, add your Google account as a **Test user**.
+4. **Clients → Create client** → type **Desktop app** → **Create** → **Download JSON**.
+5. Rename the downloaded file to `google-credentials.json` and put it in this folder, next to `server.js`.
+6. Restart Debate Desk and click **Connect** in the bottom left.
+
+Google will say the app is "unverified". It's your own app, so click **Continue**.
+While the app is in "Testing" mode, Google makes you reconnect every 7 days. To stop that, go to **Audience** and click **Publish app**.
+
+### How sync works
+- Every calendar on your Google account appears on the Calendar page. You can hide some in **Settings**.
+- Tasks with a date are added to your Google Calendar (main calendar by default; change it in Settings).
+  Tasks with no time become all-day events. Done tasks get a ✓.
+- If you move or rename one of those events in Google, the task changes here too.
+- Sync runs on open, every 5 minutes, after each edit, and when you click **Sync now**.
+
+## Updating
+
+When a new version is out, the app shows **Update available** in the bottom left.
+Close the app, then double-click **`update.command`** (Mac) or **`update.bat`** (Windows).
+It downloads the newest version and restarts the app. Your tasks, map, tracked time and Google connection are kept.
+
+## Using it
+- **1 Tasks:** type and press Enter. Choose Debate or Other. ▶ starts the timer on a task. Click a task to edit it.
+- **2 Calendar:** month view of tasks plus Google events. Click a day to see it or add a task to it.
+- **3 Research map:** a whiteboard for arguments. Double-click to add a box. Drag the ○ on a box onto another box to connect them,
+  or onto empty space to make a new connected card. Click a box to edit its card text, source link and research tasks.
+  Scroll to zoom and drag to move around. Make separate boards for each position (e.g. "Neg — Politics DA").
+- **4 Tracker:** start/stop timer, daily and weekly totals, a 14-day chart, a weekly debate-hours goal, and manual entries.
+- Shortcuts: `1`–`4` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
+
+## Your data
+Everything is in `data/state.json`. A backup is kept every day in `data/backups/` (the last 30 days).
+`data/google-token.json` holds your Google sign-in. Don't share it, or `google-credentials.json`.
