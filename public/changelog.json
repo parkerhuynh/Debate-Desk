@@ -1,4 +1,7 @@
 [
+  { "v": "1.17.0", "date": "2026-12-11", "items": [
+    "Flow: Number arguments. Click Number in the flow toolbar (or turn it on in Flow settings) to number each argument in a column 1, 2, 3. Several responses to one argument share its number and are lettered 1a, 1b, 1c."
+  ] },
   { "v": "1.16.2", "date": "2026-12-11", "items": [
     "Flow: several responses to one argument now join into one block, with a light tint, no lines between them and a bar down the left side, instead of numbers."
   ] },

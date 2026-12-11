@@ -711,3 +711,11 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fgrid td.g-top::before{top:5px;border-radius:3px 3px 0 0}
 .fgrid td.g-end::before{bottom:5px;border-radius:0 0 3px 3px}
 .fgrid td.grp .ct,.fgrid td.grp .bd{padding-left:14px}
+
+/* ---------- flow: numbered arguments ---------- */
+.fgrid td.num::after{content:attr(data-num);position:absolute;left:6px;top:5px;font:600 10.5px/1.4 var(--mono);color:color-mix(in srgb,var(--fg) 60%,transparent);pointer-events:none}
+.fgrid td.num.grp::after{left:10px;color:var(--accent)}
+.fgrid td.num .ct,.fgrid td.num .bd{padding-left:30px}
+.fgrid td.num.grp .ct,.fgrid td.num.grp .bd{padding-left:34px}
+.ftools .tb.on,.ftools .tb.on:hover{background:var(--fg);color:var(--bg);opacity:1}
+.tbnum{font:600 11px var(--mono);letter-spacing:0}

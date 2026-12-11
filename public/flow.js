@@ -208,6 +208,7 @@ function renderFlow() {
       <button class="tb ok" data-ft="ok" title="Mark answered — not dropped">${ic('okk')}<span>Answered</span></button>
       <button class="tb ext" data-ft="ext" title="Mark extended (${MOD}E)">${ic('ext')}<span>Extend</span></button>
       <button class="tb" data-ft="clearmarks" title="Clear star, dropped and extended marks">${ic('eraser')}<span>Clear marks</span></button>
+      <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span><span>Number</span></button>
       <span class="tsep"></span>
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
@@ -243,11 +244,28 @@ function cellGroups(f, sh) {
   return out;
 }
 function groupAttrs(g) { return g ? ` data-gn="${g.n}"` : ''; }
+// Number arguments (Flow settings or the 1a button): in each column, every argument gets 1, 2, 3 in order.
+// Several responses to one argument share its number, lettered 1a, 1b, 1c. Bold header boxes aren't counted.
+function cellNumbers(f, sh, groups) {
+  if (!S.settings.flowNumber) return {};
+  const vis = visCols(f, sh), rows = sheetRows(sh), out = {};
+  for (const c of vis) {
+    let n = 0;
+    for (let r = 0; r < rows; r++) {
+      const k = cellKey(r, c);
+      if (!cellText(sh, r, c).trim() || sh.head[k]) continue;
+      const g = groups[k];
+      if (!g || g.pos === 'top') n++;
+      out[k] = g ? n + String.fromCharCode(96 + Math.min(g.n, 26)) + '.' : n + '.';
+    }
+  }
+  return out;
+}
 function cellBadges(sh, k, drops) {
   return (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
 }
 function gridHtml(f, sh) {
-  const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh), groups = cellGroups(f, sh);
+  const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh), groups = cellGroups(f, sh), nums = cellNumbers(f, sh, groups);
   const curName = (F.speeches[f.cur || 0] || [])[0];
   const fit = S.settings.flowColMode !== 'fixed', defW = S.settings.flowColW || 210, SN = sideNames(f);
   let h = `<table class="fgrid ${fit ? 'fit' : ''}" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="${sh.widths[c] ? `width:${sh.widths[c]}px` : fit ? '' : `width:${defW}px`}">`).join('')}</colgroup>
@@ -255,8 +273,8 @@ function gridHtml(f, sh) {
   for (let r = 0; r < rows; r++) {
     h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
       const k = cellKey(r, c), t = cellText(sh, r, c);
-      const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : '', sh.head[k] ? 'hd' : '', groups[k] ? 'grp g-' + groups[k].pos : ''].join(' ');
-      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"${groupAttrs(groups[k])}><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
+      const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : '', sh.head[k] ? 'hd' : '', groups[k] ? 'grp g-' + groups[k].pos : '', nums[k] ? 'num' : ''].join(' ');
+      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"${groupAttrs(groups[k])}${nums[k] ? ` data-num="${nums[k]}"` : ''}><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
     }).join('') + '</tr>';
   }
   return h + `</tbody></table><div id="fsel" class="fsel" aria-hidden="true"><i class="fe t"></i><i class="fe r"></i><i class="fe b"></i><i class="fe l"></i></div><div id="fghost" class="fghost" hidden></div>`;
@@ -291,12 +309,13 @@ function refreshDrops(now) {
   clearTimeout(dropT);
   const run = () => {
     const f = curFlow(), sh = curSheet(f); if (!f || !sh || ui.view !== 'flow') return;
-    const d = sheetDrops(f, sh), vis = visCols(f, sh), groups = cellGroups(f, sh);
+    const d = sheetDrops(f, sh), vis = visCols(f, sh), groups = cellGroups(f, sh), nums = cellNumbers(f, sh, groups);
     $$('#v-flow td.fcell').forEach(td => {
       const c = vis[+td.dataset.vc], k = cellKey(td.dataset.r, c);
       td.classList.toggle('drop', !!d[k]); td.classList.toggle('star', !!sh.star[k]); td.classList.toggle('ext', !!sh.ext[k]);
       const g = groups[k]; td.classList.toggle('grp', !!g); for (const pos of ['top', 'mid', 'end']) td.classList.toggle('g-' + pos, !!g && g.pos === pos);
       if (g) td.setAttribute('data-gn', g.n); else td.removeAttribute('data-gn');
+      td.classList.toggle('num', !!nums[k]); if (nums[k]) td.setAttribute('data-num', nums[k]); else td.removeAttribute('data-num');
       const bd = td.firstElementChild, html = cellBadges(sh, k, d); if (bd.innerHTML !== html) bd.innerHTML = html;
     });
     const p = $('#dropPanel'); if (p) p.innerHTML = dropPanelHtml(f);
@@ -441,6 +460,11 @@ function tool(name) {
   const f = curFlow(), sh = curSheet(f); if (!sh) return;
   if (ui.fedit) commitEdit();
   if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
+  if (name === 'number') {
+    S.settings.flowNumber = !S.settings.flowNumber; save();
+    const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', S.settings.flowNumber); b.setAttribute('aria-pressed', S.settings.flowNumber); }
+    rerenderGrid(); return announce(S.settings.flowNumber ? 'Numbering arguments' : 'Numbering off');
+  }
   const keys = rangeKeys(true), { r0, r1 } = fRange();
   if (['star', 'ext', 'drop', 'ok', 'clearmarks'].includes(name) && !keys.length) return toast('Select a box with writing in it first');
   pushUndo(sh);
@@ -1245,6 +1269,7 @@ async function openFlowSettings() {
     <label><span class="lbl">Columns</span>${seg('fcols', [['fit', 'Fit every speech on screen'], ['fixed', 'Fixed width']], st.flowColMode === 'fixed' ? 'fixed' : 'fit')}</label>
     <label><span class="lbl">Column width (fixed): <b id="fcwV">${st.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${st.flowColW || 210}"></label>
     <label><span class="lbl">Flow text size: <b id="ffsV">${st.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${st.flowFs || 13}"></label>
+    <label><span class="lbl">Number arguments (1, 2, 3; responses to one argument 1a, 1b)</span>${seg('fnum', [['off', 'Off'], ['on', 'On']], st.flowNumber ? 'on' : 'off')}</label>
     <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
@@ -1258,6 +1283,7 @@ async function openFlowSettings() {
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); reflow(); });
   segSet('fcols', v => { st.flowColMode = v; });
   segSet('fpanel', v => { st.flowPanel = v === 'on'; });
+  segSet('fnum', v => { st.flowNumber = v === 'on'; if (ui.view === 'flow' && $('#gridScroll')) { rerenderGrid(); const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', st.flowNumber); b.setAttribute('aria-pressed', st.flowNumber); } } });
   segSet('fextc', v => { st.extendCopy = v === 'on'; });
   segSet('fsound', v => { st.flowSound = v === 'on'; });
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
