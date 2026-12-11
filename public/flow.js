@@ -224,11 +224,30 @@ function renderFlow() {
   if (hadFocus) $('#gridScroll').focus({ preventScroll: true });
 }
 
+// Several responses to one argument: a run of filled boxes in one column whose later lines have nothing to
+// their left. They get a bracket down their left edge and numbers 1, 2, 3, so they read as one set of answers.
+// The first visible column holds the arguments themselves, so it's never grouped.
+function cellGroups(f, sh) {
+  const vis = visCols(f, sh), rows = sheetRows(sh), out = {};
+  for (let vc = 1; vc < vis.length; vc++) {
+    const c = vis[vc], left = vis.slice(0, vc);
+    let run = [];
+    const close = () => { if (run.length > 1) run.forEach((r, i) => { out[cellKey(r, c)] = { n: i + 1, pos: i === 0 ? 'top' : i === run.length - 1 ? 'end' : 'mid' }; }); run = []; };
+    for (let r = 0; r <= rows; r++) {
+      const filled = r < rows && !!cellText(sh, r, c).trim();
+      if (!filled) { close(); continue; }
+      if (run.length && left.some(x => cellText(sh, r, x).trim())) close(); // the next argument starts here
+      run.push(r);
+    }
+  }
+  return out;
+}
+function groupAttrs(g) { return g ? ` data-gn="${g.n}"` : ''; }
 function cellBadges(sh, k, drops) {
   return (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
 }
 function gridHtml(f, sh) {
-  const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh);
+  const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh), groups = cellGroups(f, sh);
   const curName = (F.speeches[f.cur || 0] || [])[0];
   const fit = S.settings.flowColMode !== 'fixed', defW = S.settings.flowColW || 210, SN = sideNames(f);
   let h = `<table class="fgrid ${fit ? 'fit' : ''}" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="${sh.widths[c] ? `width:${sh.widths[c]}px` : fit ? '' : `width:${defW}px`}">`).join('')}</colgroup>
@@ -236,8 +255,8 @@ function gridHtml(f, sh) {
   for (let r = 0; r < rows; r++) {
     h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
       const k = cellKey(r, c), t = cellText(sh, r, c);
-      const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : '', sh.head[k] ? 'hd' : ''].join(' ');
-      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
+      const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : '', sh.head[k] ? 'hd' : '', groups[k] ? 'grp g-' + groups[k].pos : ''].join(' ');
+      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"${groupAttrs(groups[k])}><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
     }).join('') + '</tr>';
   }
   return h + `</tbody></table><div id="fsel" class="fsel" aria-hidden="true"><i class="fe t"></i><i class="fe r"></i><i class="fe b"></i><i class="fe l"></i></div><div id="fghost" class="fghost" hidden></div>`;
@@ -272,10 +291,12 @@ function refreshDrops(now) {
   clearTimeout(dropT);
   const run = () => {
     const f = curFlow(), sh = curSheet(f); if (!f || !sh || ui.view !== 'flow') return;
-    const d = sheetDrops(f, sh), vis = visCols(f, sh);
+    const d = sheetDrops(f, sh), vis = visCols(f, sh), groups = cellGroups(f, sh);
     $$('#v-flow td.fcell').forEach(td => {
       const c = vis[+td.dataset.vc], k = cellKey(td.dataset.r, c);
       td.classList.toggle('drop', !!d[k]); td.classList.toggle('star', !!sh.star[k]); td.classList.toggle('ext', !!sh.ext[k]);
+      const g = groups[k]; td.classList.toggle('grp', !!g); for (const pos of ['top', 'mid', 'end']) td.classList.toggle('g-' + pos, !!g && g.pos === pos);
+      if (g) td.setAttribute('data-gn', g.n); else td.removeAttribute('data-gn');
       const bd = td.firstElementChild, html = cellBadges(sh, k, d); if (bd.innerHTML !== html) bd.innerHTML = html;
     });
     const p = $('#dropPanel'); if (p) p.innerHTML = dropPanelHtml(f);
