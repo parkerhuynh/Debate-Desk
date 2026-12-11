@@ -382,7 +382,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/update-check') {
-    const out = { current: PKG.version, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && fs.existsSync(MAC_APP) };
+    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && fs.existsSync(MAC_APP) };
     try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
     return send(res, 200, out);
   }
@@ -485,7 +485,16 @@ function serveStatic(req, res, u) {
   const f = path.normalize(path.join(PUB, rel));
   if (!f.startsWith(PUB + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
   fs.readFile(f, (err, buf) => {
-    if (err) return send(res, 404, 'Not found', 'text/plain');
+    if (err) {
+      // The app's own folder is gone (moved, replaced or deleted while running): step aside so the next launch works.
+      if (!fs.existsSync(path.join(PUB, 'index.html'))) {
+        send(res, 410, '<!doctype html><meta charset="utf-8"><title>Debate Desk</title><body style="font:15px/1.6 system-ui;padding:60px;max-width:560px">'
+          + '<h2>Debate Desk was moved or replaced while it was open.</h2><p>This old copy has now closed. Open Debate Desk again (Applications, or <b>start.command</b> in its folder) and the new version will start.</p>', 'text/html; charset=utf-8');
+        setTimeout(() => process.exit(0), 300);
+        return;
+      }
+      return send(res, 404, 'Not found', 'text/plain');
+    }
     send(res, 200, buf, TYPES[path.extname(f)] || 'application/octet-stream');
   });
 }
@@ -518,10 +527,28 @@ function openApp() {
   }
 }
 
-let listenTries = 0;
+let listenTries = 0, takeoverTried = false, takingOver = false;
 server.on('error', e => {
+  if (takingOver && e.code === 'EADDRINUSE') return; // handled by the retry below
   if (e.code === 'EADDRINUSE' && process.argv.includes('--restarted') && listenTries++ < 40) {
     return setTimeout(() => server.listen(PORT, HOST), 250); // the old copy is still shutting down
+  }
+  if (e.code === 'EADDRINUSE' && !takeoverTried) {
+    // Another copy is running. If it's a different version or folder (say, an older install still open in the background), ask it to quit and take over.
+    takeoverTried = true;
+    return (async () => {
+      let other = null;
+      try { other = await (await fetch(ORIGIN + '/api/update-check', { signal: AbortSignal.timeout(4000) })).json(); } catch { }
+      if (other && (other.current !== PKG.version || (other.root && other.root !== ROOT))) {
+        console.log(`  An older Debate Desk (${other.current || '?'}) is running. Replacing it…`);
+        try { await fetch(ORIGIN + '/api/quit', { method: 'POST', headers: { Origin: ORIGIN }, signal: AbortSignal.timeout(4000) }); } catch { }
+        takingOver = true;
+        let n = 0; const again = () => { server.once('error', err => { if (err.code === 'EADDRINUSE' && n++ < 30) setTimeout(again, 250); else { takingOver = false; server.emit('error', err); } }); server.listen(PORT, HOST); };
+        server.once('listening', () => { takingOver = false; });
+        return setTimeout(again, 300);
+      }
+      server.emit('error', e);
+    })();
   }
   if (e.code === 'EADDRINUSE') {
     console.log(`Debate Desk is already running at ${ORIGIN}`);
