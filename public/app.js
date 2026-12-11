@@ -125,10 +125,11 @@ function fillCatSegs() {
 }
 // black-and-white fills so each category reads differently in charts
 const CAT_PATTERNS = ['solid', 'hatch', 'dots', 'cross', 'outline'];
-const catFill = i => { const p = CAT_PATTERNS[Math.min(i, CAT_PATTERNS.length - 1)]; return p === 'solid' ? 'fill="currentColor"' : p === 'outline' ? 'style="fill:var(--bg)" stroke="currentColor"' : `fill="url(#p-${p})" stroke="currentColor"`; };
-const PATTERN_DEFS = `<pattern id="p-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" style="fill:var(--bg)"/><line x1="0" y1="0" x2="0" y2="5" stroke="currentColor" stroke-width="1.4"/></pattern>
-  <pattern id="p-dots" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--bg)"/><circle cx="2" cy="2" r="1" fill="currentColor"/></pattern>
-  <pattern id="p-cross" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" style="fill:var(--bg)"/><path d="M0 0L6 6M6 0L0 6" stroke="currentColor" stroke-width="1"/></pattern>`;
+const catColor = i => `var(--c${Math.min(i, 4)})`;
+const catFill = i => { const p = CAT_PATTERNS[Math.min(i, CAT_PATTERNS.length - 1)]; return p === 'solid' ? `style="fill:${catColor(i)}"` : p === 'outline' ? `style="fill:var(--bg);stroke:${catColor(i)}"` : `fill="url(#p-${p})" style="stroke:${catColor(i)}"`; };
+const PATTERN_DEFS = `<pattern id="p-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" style="fill:var(--bg)"/><line x1="0" y1="0" x2="0" y2="5" style="stroke:var(--c1)" stroke-width="1.4"/></pattern>
+  <pattern id="p-dots" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--bg)"/><circle cx="2" cy="2" r="1" style="fill:var(--c2)"/></pattern>
+  <pattern id="p-cross" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" style="fill:var(--bg)"/><path d="M0 0L6 6M6 0L0 6" style="stroke:var(--c3)" stroke-width="1"/></pattern>`;
 const swatch = i => `<svg width="12" height="12" class="sw"><defs>${PATTERN_DEFS}</defs><rect x=".5" y=".5" width="11" height="11" ${catFill(i)}/></svg>`;
 
 /* ================= theme ================= */
@@ -226,7 +227,7 @@ const taskSort = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') ||
 function taskRow(t) {
   const meta = [];
   if (t.date) meta.push(`<span>${t.date === today() ? 'Today' : fmtDate(t.date)}${t.time ? ' · ' + fmtTime(t.time) : ''}</span>`);
-  meta.push(`<span class="tag ${catIdx(t.cat) === 0 ? 'd' : ''}">${esc(catName(t.cat))}</span>`);
+  meta.push(`<span class="tag ${catIdx(t.cat) === 0 ? 'd' : ''}" style="--tc:${catColor(catIdx(t.cat))}">${esc(catName(t.cat))}</span>`);
   if (t.nodeId) { const n = S.nodes.find(x => x.id === t.nodeId); if (n) meta.push('<span>◇ ' + esc(n.title.slice(0, 28)) + '</span>'); }
   if (t.gcalId) meta.push('<span>↻ Google</span>');
   return `<div class="task ${t.done ? 'done' : ''}" data-id="${t.id}">
@@ -814,7 +815,7 @@ function renderCards() {
     items.map(c => `<div class="cres" data-card="${esc(c.id)}" role="button" tabindex="0"><div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
       <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
       ${(c.highlighted_text || '').trim() ? `<div class="cread"><span class="sr">Read-through: </span><mark>${esc(c.highlighted_text.trim().slice(0, 220))}${c.highlighted_text.trim().length > 220 ? '…' : ''}</mark></div>` : ''}
-      <div class="cmeta"><span class="tag ${c.side === 'A' ? 'd' : ''}">${c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—'}</span><span>${esc(c.school || '')}</span><span>’${esc(c.year || '')}</span><span>${esc(c.division || '')}</span></div></div>`).join('') +
+      <div class="cmeta"><span class="tag ${c.side === 'A' ? 'aff' : c.side === 'N' ? 'neg' : ''}">${c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—'}</span><span>${esc(c.school || '')}</span><span>’${esc(c.year || '')}</span><span>${esc(c.division || '')}</span></div></div>`).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
 }
 async function searchCards(more) {

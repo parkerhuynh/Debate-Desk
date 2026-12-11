@@ -1,5 +1,5 @@
-/* Debate Desk — flow: a keyboard-first flowing sheet with every speech, a speech
-   and prep timer, automatic dropped-argument marking, and Excel/Dropbox saving.
+/* Debate Desk — flow: a spreadsheet-style flow with every speech, a speech and prep
+   timer, dropped / starred / extended arguments, and Excel/Dropbox saving.
    Loaded after app.js and uses its helpers ($, $$, esc, uid, save, toast, api, S, ui …). */
 
 const FLOW_FORMATS = {
@@ -20,20 +20,40 @@ const FLOW_FORMATS = {
   },
 };
 const SHEET_KINDS = [['Case', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
+const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
 
 VIEWS.push('flow');
 RENDERERS.flow = renderFlow;
-ICONS.flow = '<rect x="3" y="4" width="18" height="16"/><path d="M9 4v16M15 4v16M5 8h2M11 11h2M17 14h2"/>';
+Object.assign(ICONS, {
+  flow: '<rect x="3" y="4" width="18" height="16"/><path d="M9 4v16M15 4v16M5 8h2M11 11h2M17 14h2"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
+  drop: '<path d="M5 5l14 14M19 5L5 19"/>',
+  okk: '<path d="M4.5 12.5l5 5 10-11"/>',
+  ext: '<path d="M4 12h15M14 7l5 5-5 5"/>',
+  eraser: '<path d="M8 20h12M5.5 15.5l9-9 4 4-9 9H7z"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+  rowup: '<path d="M4 15h16M4 20h16M12 3v8M8 7l4-4 4 4"/>',
+  rowdown: '<path d="M4 4h16M4 9h16M12 13v8M8 17l4 4 4-4"/>',
+  rowdel: '<path d="M4 12h16M9 7l6 10M15 7L9 17"/>',
+});
 
 const fmt = f => FLOW_FORMATS[f.format] || FLOW_FORMATS.hs;
 const flows = () => (S.flows = S.flows || []);
 const curFlow = () => flows().find(f => f.id === ui.flowId) || flows()[0] || null;
-const curSheet = f => f && (f.sheets.find(s => s.id === ui.sheetId) || f.sheets[0]);
+const curSheet = f => { const sh = f && (f.sheets.find(s => s.id === ui.sheetId) || f.sheets[0]); return sh && normSheet(sh); };
 const visCols = (f, sh) => fmt(f).cols.map((c, i) => i).filter(i => !(sh.start === 'N' && i === 0));
 const cellKey = (r, c) => r + ':' + c;
 const cellText = (sh, r, c) => (sh.cells[cellKey(r, c)] || '');
+const MAPS = ['cells', 'marks', 'star', 'ext'];
 
-function newSheet(name, start) { return { id: uid(), name, start, rows: 30, cells: {}, marks: {} }; }
+function newSheet(name, start) { return { id: uid(), name, start, rows: 30, cells: {}, marks: {}, star: {}, ext: {}, widths: {} }; }
+function normSheet(sh) {
+  for (const m of MAPS) sh[m] = sh[m] || {};
+  sh.widths = sh.widths || {};
+  for (const [k, v] of Object.entries(sh.marks)) if (v === 'ext') { sh.ext[k] = 1; delete sh.marks[k]; } // older saves kept "extended" here
+  return sh;
+}
 function flowTitle(f) {
   const bits = [f.tournament, f.round && (/^\d+$/.test(f.round) ? 'R' + f.round : f.round), f.opp && 'vs ' + f.opp].filter(Boolean);
   return (bits.join(' ') || 'Untitled round') + (f.side ? ` (${f.side === 'A' ? 'Aff' : 'Neg'})` : '');
@@ -62,6 +82,7 @@ function answerCols(f, c) {
   return out;
 }
 function sheetDrops(f, sh, given = givenCols(f)) {
+  normSheet(sh);
   const vis = visCols(f, sh), res = {}, maxR = sheetRows(sh);
   for (const c of vis) {
     const ans = answerCols(f, c).filter(x => vis.includes(x));
@@ -86,17 +107,24 @@ function sheetRows(sh) {
 }
 
 /* ---------- render ---------- */
+// Selection lives in "visual" coordinates: row r, and vc = index into visCols().
+// (ar, ac) is the active cell, (br, bc) the other corner of the selected block.
+const fsel = () => (ui.fsel = ui.fsel || { ar: 0, ac: 0, br: 0, bc: 0 });
+const fRange = () => { const s = fsel(); return { r0: Math.min(s.ar, s.br), r1: Math.max(s.ar, s.br), c0: Math.min(s.ac, s.bc), c1: Math.max(s.ac, s.bc) }; };
+
 function renderFlow() {
   const el = $('#v-flow'), f = curFlow();
+  if (ui.fedit) commitEdit(true);
   if (f) ui.flowId = f.id;
-  const keep = document.activeElement && document.activeElement.classList.contains('fc') ? { r: +document.activeElement.dataset.r, c: +document.activeElement.dataset.c, off: caretOffset(document.activeElement) } : null;
+  const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
   if (!f) {
     el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
       <div class="empty">No rounds yet. Start one to flow every speech, time speeches and prep, and catch dropped arguments.</div>
       <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button></div>`;
     return;
   }
-  const F = fmt(f), sh = curSheet(f); ui.sheetId = sh && sh.id;
+  const F = fmt(f), sh = curSheet(f);
+  if (ui.fselSheet !== sh.id) { ui.fsel = { ar: 0, ac: 0, br: 0, bc: 0 }; ui.fselSheet = sh.id; }
   el.innerHTML = `
     <div class="ftop">
       <label class="sr" for="flowSel">Round</label>
@@ -122,140 +150,293 @@ function renderFlow() {
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
     </div>
     <div class="sheettabs" role="tablist" aria-label="Sheets">
-      ${f.sheets.map(s => `<button role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="Double-click to rename">${esc(s.name)}<span class="sside">${s.start === 'A' ? 'aff' : 'neg'}</span></button>`).join('')}
+      ${f.sheets.map(s => `<button role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="Double-click for sheet options">${esc(s.name)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span></button>`).join('')}
       <span class="addsheet">${SHEET_KINDS.map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
       <span class="grow"></span>
       <button class="link" data-fa="sheetmenu">Sheet options</button>
     </div>
-    <div class="flowwrap">
-      <div class="gridscroll" id="gridScroll">${sh ? gridHtml(f, sh) : ''}</div>
-      <aside class="droppanel" id="dropPanel" aria-label="Dropped arguments">${dropPanelHtml(f)}</aside>
+    <div class="ftools" role="toolbar" aria-label="Flow tools">
+      <button class="tb" data-ft="undo" title="Undo (${MOD}Z)" aria-label="Undo">${ic('undo')}</button>
+      <button class="tb" data-ft="redo" title="Redo (${MOD}⇧Z)" aria-label="Redo">${ic('redo')}</button>
+      <span class="tsep"></span>
+      <button class="tb star" data-ft="star" title="Star — your key arguments (${MOD}⇧8)">${ic('star')}<span>Star</span></button>
+      <button class="tb drop" data-ft="drop" title="Mark dropped (${MOD}D)">${ic('drop')}<span>Dropped</span></button>
+      <button class="tb ok" data-ft="ok" title="Mark answered — not dropped">${ic('okk')}<span>Answered</span></button>
+      <button class="tb ext" data-ft="ext" title="Mark extended (${MOD}E)">${ic('ext')}<span>Extend</span></button>
+      <button class="tb" data-ft="clearmarks" title="Clear star, dropped and extended marks">${ic('eraser')}<span>Clear marks</span></button>
+      <span class="tsep"></span>
+      <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
+      <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
+      <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
     </div>
-    <div class="fhint lbl">Enter next line · Tab answer in next speech · ⇧Tab back · ⇧Enter new line in a box · ${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}+D mark dropped / not · ${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}+E extended · ${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}+⇧+Delete remove row</div>`;
-  if (keep) focusCell(keep.r, keep.c, keep.off);
+    <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
+    <div class="flowwrap">
+      <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
+      <aside class="droppanel" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
+    </div>
+    <div class="fhint lbl">Type to write · Enter next line · Tab next speech · ⇧Enter new line in a box · drag to select · drag a selection’s edge to move it · ${MOD}C / ${MOD}V copy and paste with Sheets</div>`;
+  paintSel(false);
+  if (hadFocus) $('#gridScroll').focus({ preventScroll: true });
 }
 
+function cellBadges(sh, k, drops) {
+  return (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
+}
 function gridHtml(f, sh) {
   const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh);
   const curName = (F.speeches[f.cur || 0] || [])[0];
-  let h = `<table class="fgrid" role="grid" aria-label="${esc(sh.name)} flow"><thead><tr>${vis.map(c => `<th scope="col" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${F.cols[c][0] === curName ? 'cur' : ''}">${esc(F.cols[c][0])}<small>${F.cols[c][1] === 'A' ? 'aff' : 'neg'}</small></th>`).join('')}</tr></thead><tbody>`;
+  let h = `<table class="fgrid" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="width:${sh.widths[c] || 210}px">`).join('')}</colgroup>
+    <thead><tr><th class="corner" data-all title="Select all"></th>${vis.map((c, vc) => `<th scope="col" data-vc="${vc}" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${F.cols[c][0] === curName ? 'cur' : ''}"><span class="hn">${esc(F.cols[c][0])}</span><small>${F.cols[c][1] === 'A' ? 'aff' : 'neg'}</small><span class="rsz" data-rsz="${c}" title="Drag to resize"></span></th>`).join('')}</tr></thead><tbody>`;
   for (let r = 0; r < rows; r++) {
-    h += '<tr>' + vis.map(c => {
-      const k = cellKey(r, c), t = cellText(sh, r, c), m = sh.marks[k];
-      const cls = [F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', m === 'ext' ? 'ext' : '', m === 'ok' ? 'okm' : ''].join(' ');
-      const desc = drops[k] ? 'dropped' : m === 'ext' ? 'extended' : '';
-      return `<td class="${cls}"><div class="fc" contenteditable="plaintext-only" spellcheck="false" role="gridcell" data-r="${r}" data-c="${c}" aria-label="${esc(F.cols[c][0])}, line ${r + 1}${desc ? ', ' + desc : ''}">${esc(t)}</div></td>`;
+    h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
+      const k = cellKey(r, c), t = cellText(sh, r, c);
+      const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : ''].join(' ');
+      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
     }).join('') + '</tr>';
   }
-  return h + '</tbody></table>';
+  return h + `</tbody></table><div id="fsel" class="fsel" aria-hidden="true"><i class="fe t"></i><i class="fe r"></i><i class="fe b"></i><i class="fe l"></i></div><div id="fghost" class="fghost" hidden></div>`;
 }
 
 function dropPanelHtml(f) {
-  const F = fmt(f), given = givenCols(f), byA = [], byN = [];
+  const F = fmt(f), given = givenCols(f), byA = [], byN = [], stars = [];
   for (const sh of f.sheets) {
-    const d = sheetDrops(f, sh, given);
-    Object.keys(d).sort((a, b) => (+a.split(':')[1] - +b.split(':')[1]) || (+a.split(':')[0] - +b.split(':')[0])).forEach(k => {
+    normSheet(sh);
+    const d = sheetDrops(f, sh, given), vis = visCols(f, sh);
+    const order = (a, b) => (+a.split(':')[1] - +b.split(':')[1]) || (+a.split(':')[0] - +b.split(':')[0]);
+    Object.keys(d).sort(order).forEach(k => {
       const [r, c] = k.split(':').map(Number);
-      const item = { sh, r, c, t: cellText(sh, r, c) };
-      (F.cols[c][1] === 'A' ? byN : byA).push(item); // aff argument dropped by the neg, and vice versa
+      (F.cols[c][1] === 'A' ? byN : byA).push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); // an aff argument dropped by the neg, and vice versa
     });
+    Object.keys(sh.star).filter(k => (sh.cells[k] || '').trim()).sort(order).forEach(k => { const [r, c] = k.split(':').map(Number); stars.push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); });
   }
-  const list = items => items.length ? `<ul>${items.map(x => `<li><button class="dropitem" data-go="${x.sh.id}:${x.r}:${x.c}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>';
-  return `<div class="lbl h">Dropped by the neg <span class="cnt">${byN.length}</span></div>${list(byN)}
-    <div class="lbl h" style="margin-top:18px">Dropped by the aff <span class="cnt">${byA.length}</span></div>${list(byA)}
-    <p class="note" style="margin-top:14px">An argument counts as dropped when the other team’s next speech has happened and nothing sits beside it in that column. ${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}+D overrides a box.</p>`;
+  const list = (items, cls) => items.length ? `<ul>${items.map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>';
+  return `<div class="lbl h">★ Starred <span class="cnt">${stars.length}</span></div>${list(stars, 'st')}
+    <div class="lbl h" style="margin-top:18px">Dropped by the neg <span class="cnt">${byN.length}</span></div>${list(byN, 'dr')}
+    <div class="lbl h" style="margin-top:18px">Dropped by the aff <span class="cnt">${byA.length}</span></div>${list(byA, 'dr')}
+    <p class="note" style="margin-top:14px">An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. Use Dropped or Answered to override.</p>`;
 }
 
-// refresh dropped marks without rebuilding the grid (keeps the caret where it is)
+// refresh marks without rebuilding the grid (keeps an open edit where it is)
 let dropT;
-function refreshDrops() {
+function refreshDrops(now) {
   clearTimeout(dropT);
-  dropT = setTimeout(() => {
+  const run = () => {
     const f = curFlow(), sh = curSheet(f); if (!f || !sh || ui.view !== 'flow') return;
-    const d = sheetDrops(f, sh);
-    $$('#v-flow .fc').forEach(el => {
-      const k = cellKey(el.dataset.r, el.dataset.c), td = el.parentElement, m = sh.marks[k];
-      td.classList.toggle('drop', !!d[k]); td.classList.toggle('ext', m === 'ext'); td.classList.toggle('okm', m === 'ok');
-      const F = fmt(f); el.setAttribute('aria-label', `${F.cols[el.dataset.c][0]}, line ${+el.dataset.r + 1}${d[k] ? ', dropped' : m === 'ext' ? ', extended' : ''}`);
+    const d = sheetDrops(f, sh), vis = visCols(f, sh);
+    $$('#v-flow td.fcell').forEach(td => {
+      const c = vis[+td.dataset.vc], k = cellKey(td.dataset.r, c);
+      td.classList.toggle('drop', !!d[k]); td.classList.toggle('star', !!sh.star[k]); td.classList.toggle('ext', !!sh.ext[k]);
+      const bd = td.firstElementChild, html = cellBadges(sh, k, d); if (bd.innerHTML !== html) bd.innerHTML = html;
     });
     const p = $('#dropPanel'); if (p) p.innerHTML = dropPanelHtml(f);
-  }, 250);
+  };
+  if (now) run(); else dropT = setTimeout(run, 200);
 }
 
-/* ---------- caret helpers ---------- */
-function caretOffset(el) {
-  const s = getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) return (el.textContent || '').length;
-  const r = s.getRangeAt(0).cloneRange(); r.selectNodeContents(el); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length;
+/* ---------- selection ---------- */
+const tdAt = (r, vc) => $(`#v-flow td.fcell[data-r="${r}"][data-vc="${vc}"]`);
+function paintSel(scroll = true) {
+  const g = $('#gridScroll'); if (!g) return;
+  const { r0, r1, c0, c1 } = fRange(), s = fsel();
+  $$('#v-flow td.insel, #v-flow td.act, #v-flow th.hsel').forEach(x => x.classList.remove('insel', 'act', 'hsel'));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = tdAt(r, c); if (td) td.classList.add('insel'); }
+  const a = tdAt(s.ar, s.ac); if (a) a.classList.add('act');
+  $$('#v-flow thead th[data-vc]').forEach(th => { if (+th.dataset.vc >= c0 && +th.dataset.vc <= c1) th.classList.add('hsel'); });
+  $$('#v-flow th.rn').forEach(th => { if (+th.dataset.vr >= r0 && +th.dataset.vr <= r1) th.classList.add('hsel'); });
+  placeBox($('#fsel'), r0, r1, c0, c1);
+  syncBar();
+  if (scroll && a) scrollCell(a);
 }
-function setCaret(el, off) {
-  el.focus();
-  const len = (el.textContent || '').length; off = off == null ? len : Math.min(off, len);
-  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, left = off;
-  while ((n = w.nextNode())) { if (left <= n.length) { const r = document.createRange(); r.setStart(n, left); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; } left -= n.length; }
+function boxRect(r0, r1, c0, c1) {
+  const A = tdAt(r0, c0), B = tdAt(r1, c1); if (!A || !B) return null;
+  const t = A.closest('table');
+  return { left: t.offsetLeft + A.offsetLeft, top: t.offsetTop + A.offsetTop, width: B.offsetLeft + B.offsetWidth - A.offsetLeft, height: B.offsetTop + B.offsetHeight - A.offsetTop };
 }
-function focusCell(r, c, off) {
-  const el = $(`#v-flow .fc[data-r="${r}"][data-c="${c}"]`);
-  if (el) { setCaret(el, off); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+function placeBox(el, r0, r1, c0, c1) {
+  const b = el && boxRect(r0, r1, c0, c1); if (!b) return;
+  Object.assign(el.style, { left: b.left - 1 + 'px', top: b.top - 1 + 'px', width: b.width + 1 + 'px', height: b.height + 1 + 'px' });
 }
-const readCell = el => (el.innerText || '').replace(/\n$/, '');
+function scrollCell(td) {
+  const g = $('#gridScroll'), t = td.closest('table'), hdr = t.tHead.offsetHeight, rn = t.querySelector('th.rn').offsetWidth;
+  const x = t.offsetLeft + td.offsetLeft, y = t.offsetTop + td.offsetTop;
+  if (y - hdr < g.scrollTop) g.scrollTop = y - hdr; else if (y + td.offsetHeight > g.scrollTop + g.clientHeight) g.scrollTop = y + td.offsetHeight - g.clientHeight;
+  if (x - rn < g.scrollLeft) g.scrollLeft = x - rn; else if (x + td.offsetWidth > g.scrollLeft + g.clientWidth) g.scrollLeft = x + td.offsetWidth - g.clientWidth;
+}
+function select(r, vc, extend) {
+  const f = curFlow(), sh = curSheet(f), s = fsel();
+  r = Math.max(0, Math.min(r, sheetRows(sh) - 1)); vc = Math.max(0, Math.min(vc, visCols(f, sh).length - 1));
+  if (extend) { s.br = r; s.bc = vc; } else { s.ar = s.br = r; s.ac = s.bc = vc; }
+  paintSel();
+}
+function syncBar() {
+  const f = curFlow(), sh = curSheet(f), s = fsel(), inp = $('#fInput'); if (!inp) return;
+  const c = visCols(f, sh)[s.ac], { r0, r1, c0, c1 } = fRange();
+  $('#fRef').textContent = `${fmt(f).cols[c][0]} · ${s.ar + 1}` + (r1 > r0 || c1 > c0 ? `  (${(r1 - r0 + 1) * (c1 - c0 + 1)} boxes)` : '');
+  if (document.activeElement !== inp) inp.value = cellText(sh, s.ar, c);
+  growBar();
+}
+function growBar() { const inp = $('#fInput'); if (!inp) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 90) + 'px'; }
+
+/* ---------- undo ---------- */
+const undoStacks = {}, redoStacks = {};
+function snap(sh) { return JSON.stringify({ cells: sh.cells, marks: sh.marks, star: sh.star, ext: sh.ext, rows: sh.rows }); }
+function pushUndo(sh) {
+  const u = (undoStacks[sh.id] = undoStacks[sh.id] || []);
+  const s = snap(sh); if (u[u.length - 1] !== s) u.push(s);
+  if (u.length > 200) u.shift();
+  redoStacks[sh.id] = [];
+}
+function dropNoopUndo(sh) { const u = undoStacks[sh.id]; if (u && u[u.length - 1] === snap(sh)) u.pop(); }
+function undoRedo(redo) {
+  const f = curFlow(), sh = curSheet(f); if (ui.fedit) commitEdit();
+  const from = (redo ? redoStacks : undoStacks)[sh.id] || [], to = ((redo ? undoStacks : redoStacks)[sh.id] = (redo ? undoStacks : redoStacks)[sh.id] || []);
+  if (!from.length) return toast(redo ? 'Nothing to redo' : 'Nothing to undo');
+  to.push(snap(sh)); Object.assign(sh, JSON.parse(from.pop()));
+  flowEdited(); rerenderGrid();
+}
 
 /* ---------- editing ---------- */
-function insertRow(sh, at) {
-  const cells = {}, marks = {};
-  for (const [k, v] of Object.entries(sh.cells)) { const [r, c] = k.split(':').map(Number); cells[cellKey(r >= at ? r + 1 : r, c)] = v; }
-  for (const [k, v] of Object.entries(sh.marks)) { const [r, c] = k.split(':').map(Number); marks[cellKey(r >= at ? r + 1 : r, c)] = v; }
-  sh.cells = cells; sh.marks = marks; sh.rows = sheetRows(sh) + 1;
-}
-function deleteRow(sh, at) {
-  const cells = {}, marks = {};
-  for (const [k, v] of Object.entries(sh.cells)) { const [r, c] = k.split(':').map(Number); if (r !== at) cells[cellKey(r > at ? r - 1 : r, c)] = v; }
-  for (const [k, v] of Object.entries(sh.marks)) { const [r, c] = k.split(':').map(Number); if (r !== at) marks[cellKey(r > at ? r - 1 : r, c)] = v; }
-  sh.cells = cells; sh.marks = marks; sh.rows = Math.max(30, (sh.rows || 30) - 1);
-}
-function rerenderGrid(r, c, off) {
-  const f = curFlow(), sh = curSheet(f);
-  $('#gridScroll').innerHTML = gridHtml(f, sh);
+function rerenderGrid() {
+  const f = curFlow(), sh = curSheet(f), g = $('#gridScroll'), sx = g.scrollLeft, sy = g.scrollTop;
+  g.innerHTML = gridHtml(f, sh); g.scrollLeft = sx; g.scrollTop = sy;
   $('#dropPanel').innerHTML = dropPanelHtml(f);
-  focusCell(r, c, off);
+  paintSel(); if (!ui.fedit) g.focus({ preventScroll: true });
 }
 function flowEdited() { save(); refreshDrops(); queueFlowDropbox(); }
+const readCell = el => (el.innerText || '').replace(/\n$/, '');
+function setCaretEnd(el) { el.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+function caretAt(el, end) {
+  const s = getSelection(); if (!s.rangeCount) return false;
+  const r = s.getRangeAt(0).cloneRange(), all = document.createRange(); all.selectNodeContents(el);
+  if (!s.isCollapsed) return false;
+  if (end) { all.setStart(r.endContainer, r.endOffset); return all.toString().replace(/\n$/, '') === ''; }
+  all.setEnd(r.startContainer, r.startOffset); return all.toString() === '';
+}
+function startEdit(initial) {
+  const f = curFlow(), sh = curSheet(f), s = fsel(), td = tdAt(s.ar, s.ac); if (!td) return;
+  if (ui.fedit) commitEdit();
+  const c = visCols(f, sh)[s.ac], k = cellKey(s.ar, c), ct = td.querySelector('.ct');
+  pushUndo(sh);
+  ui.fedit = { r: s.ar, vc: s.ac, k, quick: initial != null, orig: sh.cells[k] || '' };
+  s.br = s.ar; s.bc = s.ac; paintSel(false);
+  td.classList.add('editing');
+  ct.contentEditable = 'plaintext-only';
+  if (initial != null) { ct.textContent = initial; storeCell(sh, k, initial); flowEdited(); }
+  setCaretEnd(ct);
+}
+function storeCell(sh, k, t) {
+  if (t) sh.cells[k] = t; else { delete sh.cells[k]; delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; }
+}
+function commitEdit(silent) {
+  const e = ui.fedit; if (!e) return;
+  ui.fedit = null;
+  const td = tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
+  if (ct) { const sh = curSheet(curFlow()), t = readCell(ct); storeCell(sh, e.k, t); if (t === e.orig) dropNoopUndo(sh); ct.contentEditable = 'false'; ct.removeAttribute('contenteditable'); td.classList.remove('editing'); flowEdited(); }
+  if (!silent) { refreshDrops(true); const g = $('#gridScroll'); g && g.focus({ preventScroll: true }); syncBar(); }
+}
+function cancelEdit() {
+  const e = ui.fedit; if (!e) return;
+  const sh = curSheet(curFlow()), td = tdAt(e.r, e.vc);
+  storeCell(sh, e.k, e.orig); if (td) td.querySelector('.ct').textContent = e.orig;
+  commitEdit();
+}
+// Enter after writing: next line. If that line already has something in this column, open a new line under this one.
+function enterDown(sh, s, wrote) {
+  const c = visCols(curFlow(), sh)[s.ac];
+  if (wrote && cellText(sh, s.ar + 1, c).trim()) { insertRows(sh, s.ar + 1, 1); flowEdited(); rerenderGrid(); select(s.ar + 1, s.ac); return; }
+  if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
+  select(s.ar + 1, s.ac);
+}
+function shiftMaps(sh, fn) { for (const m of MAPS) { const out = {}; for (const [k, v] of Object.entries(sh[m])) { const [r, c] = k.split(':').map(Number), r2 = fn(r); if (r2 != null) out[cellKey(r2, c)] = v; } sh[m] = out; } }
+function insertRows(sh, at, n) { shiftMaps(sh, r => r >= at ? r + n : r); sh.rows = sheetRows(sh) + n; }
+function deleteRows(sh, r0, r1) { const n = r1 - r0 + 1; shiftMaps(sh, r => r < r0 ? r : r > r1 ? r - n : null); sh.rows = Math.max(30, (sh.rows || 30) - n); }
 
-function onCellKey(e) {
-  const el = e.target; if (!el.classList || !el.classList.contains('fc')) return;
-  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), r = +el.dataset.r, c = +el.dataset.c, vi = vis.indexOf(c);
-  const mod = e.metaKey || e.ctrlKey, text = readCell(el), off = caretOffset(el);
-  if (e.key === 'Enter' && !e.shiftKey && !mod) {
-    e.preventDefault();
-    if (cellText(sh, r + 1, c).trim()) { insertRow(sh, r + 1); save(); rerenderGrid(r + 1, c, 0); }
-    else if (r + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(r + 1, c, 0); }
-    else focusCell(r + 1, c, 0);
-  } else if (e.key === 'Enter' && mod && e.shiftKey) {
-    e.preventDefault(); insertRow(sh, r); save(); rerenderGrid(r, c, 0);
-  } else if (e.key === 'Tab') {
-    e.preventDefault();
-    const to = vis[vi + (e.shiftKey ? -1 : 1)];
-    if (to != null) focusCell(r, to);
-  } else if (e.key === 'ArrowUp' && (mod || !text.slice(0, off).includes('\n'))) {
-    if (r > 0) { e.preventDefault(); focusCell(r - 1, c); }
-  } else if (e.key === 'ArrowDown' && (mod || !text.slice(off).includes('\n'))) {
-    if (r + 1 < sheetRows(sh)) { e.preventDefault(); focusCell(r + 1, c); }
-  } else if (e.key === 'ArrowLeft' && (e.altKey || off === 0) && vi > 0 && !getSelection().toString()) {
-    e.preventDefault(); focusCell(r, vis[vi - 1]);
-  } else if (e.key === 'ArrowRight' && (e.altKey || off >= text.length) && vi < vis.length - 1 && !getSelection().toString()) {
-    e.preventDefault(); focusCell(r, vis[vi + 1], 0);
-  } else if (mod && (e.key === 'd' || e.key === 'D')) {
-    e.preventDefault();
-    if (!text.trim()) return;
-    const k = cellKey(r, c), shown = !!sheetDrops(f, sh)[k];
-    if (sh.marks[k] === 'drop' || sh.marks[k] === 'ok') delete sh.marks[k]; else sh.marks[k] = shown ? 'ok' : 'drop';
-    flowEdited(); announce(sheetDrops(f, sh)[k] ? 'Marked dropped' : 'Marked answered');
-  } else if (mod && (e.key === 'e' || e.key === 'E')) {
-    e.preventDefault();
-    const k = cellKey(r, c); if (sh.marks[k] === 'ext') delete sh.marks[k]; else sh.marks[k] = 'ext';
-    flowEdited(); announce(sh.marks[k] === 'ext' ? 'Marked extended' : 'Unmarked');
-  } else if (mod && e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete')) {
-    e.preventDefault(); deleteRow(sh, r); save(); rerenderGrid(Math.max(0, r - (r >= sheetRows(sh) ? 1 : 0)), c, 0);
+function rangeKeys(filled) {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange(), out = [];
+  for (let r = r0; r <= r1; r++) for (let vc = c0; vc <= c1; vc++) { const k = cellKey(r, vis[vc]); if (!filled || (sh.cells[k] || '').trim()) out.push(k); }
+  return out;
+}
+function tool(name) {
+  const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  if (ui.fedit) commitEdit();
+  if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
+  const keys = rangeKeys(true), { r0, r1 } = fRange();
+  if (['star', 'ext', 'drop', 'ok', 'clearmarks'].includes(name) && !keys.length) return toast('Select a box with writing in it first');
+  pushUndo(sh);
+  if (name === 'star' || name === 'ext') {
+    const on = !keys.every(k => sh[name][k]);
+    keys.forEach(k => { if (on) sh[name][k] = 1; else delete sh[name][k]; });
+    announce((on ? (name === 'star' ? 'Starred' : 'Marked extended') : (name === 'star' ? 'Unstarred' : 'Unmarked extended')));
+  } else if (name === 'drop' || name === 'ok') {
+    const on = !keys.every(k => sh.marks[k] === name);
+    keys.forEach(k => { if (on) sh.marks[k] = name; else delete sh.marks[k]; });
+    announce(on ? (name === 'drop' ? 'Marked dropped' : 'Marked answered') : 'Back to automatic');
+  } else if (name === 'clearmarks') {
+    keys.forEach(k => { delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; });
+  } else if (name === 'rowabove' || name === 'rowbelow') {
+    insertRows(sh, name === 'rowabove' ? r0 : r1 + 1, 1); flowEdited(); rerenderGrid();
+    if (name === 'rowbelow') select(r1 + 1, fsel().ac); else select(r0, fsel().ac);
+    return;
+  } else if (name === 'rowdel') {
+    deleteRows(sh, r0, r1); flowEdited(); rerenderGrid(); select(Math.min(r0, sheetRows(sh) - 1), fsel().ac); return;
   }
+  flowEdited(); refreshDrops(true);
+}
+// ⌘D on one box: flip what it shows now (dropped ⇄ answered), or back to automatic if it was set by hand
+function toggleDropQuick() {
+  const f = curFlow(), sh = curSheet(f), keys = rangeKeys(true); if (!keys.length) return;
+  pushUndo(sh); const d = sheetDrops(f, sh);
+  keys.forEach(k => { if (sh.marks[k]) delete sh.marks[k]; else sh.marks[k] = d[k] ? 'ok' : 'drop'; });
+  flowEdited(); refreshDrops(true); announce(sheetDrops(f, sh)[keys[0]] ? 'Marked dropped' : 'Marked answered');
+}
+function clearRange() {
+  const sh = curSheet(curFlow()), keys = rangeKeys(true); if (!keys.length) return;
+  pushUndo(sh); keys.forEach(k => storeCell(sh, k, '')); flowEdited(); rerenderGrid();
+}
+function moveRange(dr, dc) {
+  if (!dr && !dc) return;
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange();
+  dc = Math.max(-c0, Math.min(dc, vis.length - 1 - c1)); dr = Math.max(-r0, dr);
+  pushUndo(sh);
+  const moved = [];
+  for (let r = r0; r <= r1; r++) for (let vc = c0; vc <= c1; vc++) {
+    const k = cellKey(r, vis[vc]), item = { r: r + dr, vc: vc + dc }; let any = false;
+    for (const m of MAPS) if (k in sh[m]) { item[m] = sh[m][k]; delete sh[m][k]; any = true; }
+    if (any) moved.push(item);
+  }
+  for (const it of moved) { const k = cellKey(it.r, vis[it.vc]); for (const m of MAPS) { if (m in it) sh[m][k] = it[m]; else delete sh[m][k]; } }
+  if (r1 + dr >= sheetRows(sh)) sh.rows = r1 + dr + 10;
+  const s = fsel(); s.ar += dr; s.br += dr; s.ac += dc; s.bc += dc;
+  flowEdited(); rerenderGrid();
+}
+
+/* ---------- copy and paste (tab-separated, like Google Sheets) ---------- */
+function toTSV() {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange(), rows = [];
+  for (let r = r0; r <= r1; r++) { const row = []; for (let vc = c0; vc <= c1; vc++) { const t = cellText(sh, r, vis[vc]); row.push(/[\t\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t); } rows.push(row.join('\t')); }
+  return rows.join('\n');
+}
+function parseTSV(text) {
+  const rows = [[]]; let cur = '', q = false;
+  text = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"' && cur === '') q = true;
+    else if (ch === '\t') { rows[rows.length - 1].push(cur); cur = ''; }
+    else if (ch === '\n') { rows[rows.length - 1].push(cur); cur = ''; rows.push([]); }
+    else cur += ch;
+  }
+  rows[rows.length - 1].push(cur);
+  return rows;
+}
+function pasteTSV(text) {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), s = fsel(), rows = parseTSV(text);
+  pushUndo(sh);
+  rows.forEach((row, i) => row.forEach((t, j) => { const vc = s.ac + j; if (vc < vis.length) storeCell(sh, cellKey(s.ar + i, vis[vc]), t); }));
+  if (s.ar + rows.length >= sheetRows(sh)) sh.rows = s.ar + rows.length + 10;
+  s.br = s.ar + rows.length - 1; s.bc = Math.min(vis.length - 1, s.ac + Math.max(...rows.map(r => r.length)) - 1);
+  flowEdited(); rerenderGrid();
 }
 function announce(msg) { const a = $('#fAnnounce'); if (a) { a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); } }
 
@@ -322,7 +503,7 @@ function setSpeech(i) {
   if (ui.ft && ui.ft.kind === 'speech') ui.ft = null;
   save(); renderFlow();
   const name = (fmt(f).speeches[f.cur] || [''])[0], sh = curSheet(f), c = fmt(f).cols.findIndex(x => x[0] === name);
-  if (c > -1 && sh && visCols(f, sh).includes(c)) { const th = $$('#v-flow th')[visCols(f, sh).indexOf(c)]; th && th.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  if (c > -1 && sh && visCols(f, sh).includes(c)) { const th = $(`#v-flow thead th[data-vc="${visCols(f, sh).indexOf(c)}"]`); th && th.scrollIntoView({ inline: 'center', block: 'nearest' }); }
 }
 
 /* ---------- saving ---------- */
@@ -333,7 +514,7 @@ function flowExport(f) {
     sheets: f.sheets.map(sh => {
       const vis = visCols(f, sh), d = sheetDrops(f, sh), rows = [];
       let last = -1; for (let r = 0; r < sheetRows(sh); r++) if (vis.some(c => cellText(sh, r, c).trim())) last = r;
-      for (let r = 0; r <= last; r++) rows.push(vis.map(c => { const k = cellKey(r, c), t = cellText(sh, r, c); return t.trim() ? { t, drop: !!d[k], ext: sh.marks[k] === 'ext' } : null; }));
+      for (let r = 0; r <= last; r++) rows.push(vis.map(c => { const k = cellKey(r, c), t = cellText(sh, r, c); return t.trim() ? { t, drop: !!d[k], ext: !!sh.ext[k], star: !!sh.star[k] } : null; }));
       return { name: sh.name, cols: vis.map(c => F.cols[c][0]), rows };
     }),
   };
@@ -399,7 +580,7 @@ function openRoundForm(f) {
       flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
     } else Object.assign(f, vals);
     save(); closeDrawer(); renderFlow();
-    if (isNew) setTimeout(() => focusCell(0, 0), 0);
+    if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);
   });
   drawer.onclick = e => {
     if (e.target.closest('[data-a=delround]') && confirm('Delete this round’s flow? Files already saved to Dropbox stay there.')) {
@@ -428,6 +609,159 @@ function openSheetMenu() {
 }
 
 /* ---------- wiring ---------- */
+const gridEl = () => $('#gridScroll');
+const curRows = () => sheetRows(curSheet(curFlow()));
+const curCols = () => { const f = curFlow(); return visCols(f, curSheet(f)).length; };
+const cellFromPoint = (x, y) => { for (const el of document.elementsFromPoint(x, y)) { const td = el.closest && el.closest('#v-flow td.fcell'); if (td) return td; } return null; };
+// copy/paste through a hidden text box, so the browser's own Cut/Copy/Paste works in every browser
+function clipBox() {
+  let t = $('#fclip');
+  if (!t) { t = document.createElement('textarea'); t.id = 'fclip'; t.className = 'fclip'; t.tabIndex = -1; t.setAttribute('aria-hidden', 'true'); document.body.append(t); }
+  return t;
+}
+// ⌘ + arrow: jump to the edge of the writing, like Sheets
+function jump(dr, dc) {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), s = fsel();
+  let r = s.br, c = s.bc; const rows = curRows(), cols = vis.length;
+  const filled = (r, c) => !!cellText(sh, r, vis[c]).trim(), ok = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols;
+  const startFilled = filled(r, c), nextFilled = ok(r + dr, c + dc) && filled(r + dr, c + dc);
+  if (startFilled && nextFilled) { while (ok(r + dr, c + dc) && filled(r + dr, c + dc)) { r += dr; c += dc; } }
+  else { r += dr; c += dc; while (ok(r, c) && !filled(r, c)) { r += dr; c += dc; } if (!ok(r, c)) { r -= dr; c -= dc; } }
+  return [Math.max(0, r), Math.max(0, c)];
+}
+
+function onGridKey(e) {
+  if (e.target.id !== 'gridScroll' || e.isComposing) return;
+  const s = fsel(), mod = e.metaKey || e.ctrlKey, k = e.key;
+  const handled = () => { e.preventDefault(); e.stopPropagation(); };
+  const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (arrows[k]) {
+    handled(); const [dr, dc] = arrows[k];
+    if (mod) { const [r, c] = jump(dr, dc); return select(r, c, e.shiftKey); }
+    return e.shiftKey ? select(s.br + dr, s.bc + dc, true) : select(s.ar + dr, s.ac + dc);
+  }
+  if (mod && !e.altKey) {
+    const kl = k.toLowerCase();
+    if (kl === 'z') { handled(); return undoRedo(e.shiftKey); }
+    if (kl === 'y') { handled(); return undoRedo(true); }
+    if (kl === 'a') { handled(); Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); return paintSel(false); }
+    if (kl === 'd') { handled(); return toggleDropQuick(); }
+    if (kl === 'e') { handled(); return tool('ext'); }
+    if (k === '*' || (e.shiftKey && k === '8')) { handled(); return tool('star'); }
+    if (k === 'Enter' && e.shiftKey) { handled(); return tool('rowabove'); }
+    if ((k === 'Backspace' || k === 'Delete') && e.shiftKey) { handled(); return tool('rowdel'); }
+    if (kl === 'c' || kl === 'x') {
+      e.stopPropagation(); // let the browser copy from the hidden box
+      const t = clipBox(); t.value = toTSV(); t.focus(); t.select();
+      setTimeout(() => { if (kl === 'x') clearRange(); gridEl() && gridEl().focus({ preventScroll: true }); }, 0);
+      return;
+    }
+    if (kl === 'v') { e.stopPropagation(); const t = clipBox(); t.value = ''; t.focus(); return; } // the paste lands in the hidden box
+    return;
+  }
+  if (k === 'Enter' || k === 'F2') { handled(); return e.shiftKey && k === 'Enter' ? select(s.ar - 1, s.ac) : startEdit(); }
+  if (k === 'Tab') { handled(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
+  if (k === 'Delete' || k === 'Backspace') { handled(); return clearRange(); }
+  if (k === 'Escape') { if (s.ar !== s.br || s.ac !== s.bc) { handled(); select(s.ar, s.ac); } return; }
+  if (k === 'Home') { handled(); return select(s.ar, 0, e.shiftKey); }
+  if (k === 'End') { handled(); return select(s.ar, curCols() - 1, e.shiftKey); }
+  if (k === 'PageDown' || k === 'PageUp') { handled(); return select(s.ar + (k === 'PageDown' ? 15 : -15), s.ac, e.shiftKey); }
+  if (k.length === 1 && !e.altKey) { handled(); return startEdit(k); }
+  if (k === 'Process' || k === 'Unidentified' || k === 'Dead') { e.stopPropagation(); startEdit(); } // accents and other keyboards: let the browser type into the box
+}
+
+function onEditKey(e) {
+  const ed = ui.fedit; if (!ed || !e.target.classList.contains('ct') || e.isComposing) return;
+  const k = e.key, mod = e.metaKey || e.ctrlKey, sh = curSheet(curFlow()), s = fsel();
+  e.stopPropagation();
+  if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
+  if (k === 'Enter' && mod && e.shiftKey) { e.preventDefault(); commitEdit(); return tool('rowabove'); }
+  if (k === 'Enter') { e.preventDefault(); const wrote = !!readCell(e.target).trim(); commitEdit(); return enterDown(sh, s, wrote); }
+  if (k === 'Tab') { e.preventDefault(); commitEdit(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
+  if (k === 'Escape') { e.preventDefault(); return cancelEdit(); }
+  if (mod && !e.altKey) {
+    const kl = k.toLowerCase();
+    if (kl === 'd') { e.preventDefault(); commitEdit(); return toggleDropQuick(); }
+    if (kl === 'e') { e.preventDefault(); commitEdit(); return tool('ext'); }
+    if (k === '*' || (e.shiftKey && k === '8')) { e.preventDefault(); commitEdit(); return tool('star'); }
+    return;
+  }
+  const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (arrows[k] && !e.shiftKey) {
+    // typed straight into a box: arrows leave it, like Sheets. Opened with Enter: arrows move the caret until it hits the edge.
+    const [dr, dc] = arrows[k], edge = ed.quick || ((dr < 0 || dc < 0) ? caretAt(e.target, false) : caretAt(e.target, true));
+    if (!edge || (!ed.quick && dc)) return;
+    e.preventDefault(); commitEdit(); return select(s.ar + dr, s.ac + dc);
+  }
+}
+
+function bindGridPointer(v) {
+  let drag = null;
+  v.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const g = gridEl(); if (!g || !g.contains(e.target)) return;
+    const f = curFlow(), sh = curSheet(f), s = fsel();
+    // resize a column
+    const rz = e.target.closest('.rsz');
+    if (rz) {
+      e.preventDefault(); const th = rz.closest('th'), col = th.closest('table').querySelectorAll('col')[+th.dataset.vc + 1];
+      const zoom = th.getBoundingClientRect().width / th.offsetWidth || 1;
+      drag = { kind: 'rsz', c: +rz.dataset.rsz, col, x: e.clientX, w: th.offsetWidth, zoom }; rz.setPointerCapture(e.pointerId); return;
+    }
+    // drag a selection's edge to move it
+    if (e.target.classList.contains('fe')) {
+      e.preventDefault(); const td = cellFromPoint(e.clientX, e.clientY);
+      const { r0, r1, c0, c1 } = fRange(), r = td ? +td.dataset.r : r0, c = td ? +td.dataset.vc : c0;
+      drag = { kind: 'move', r: Math.min(Math.max(r, r0), r1), c: Math.min(Math.max(c, c0), c1), dr: 0, dc: 0 };
+      e.target.setPointerCapture(e.pointerId); g.classList.add('moving'); return;
+    }
+    if (ui.fedit) { const td = e.target.closest('td.fcell'); if (td && +td.dataset.r === ui.fedit.r && +td.dataset.vc === ui.fedit.vc) return; commitEdit(true); }
+    const corner = e.target.closest('th.corner'), colh = e.target.closest('thead th[data-vc]'), rowh = e.target.closest('th.rn'), td = e.target.closest('td.fcell');
+    if (!corner && !colh && !rowh && !td) return;
+    e.preventDefault(); g.focus({ preventScroll: true });
+    if (corner) { Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); paintSel(false); return; }
+    if (colh) { const vc = +colh.dataset.vc; if (e.shiftKey) Object.assign(s, { ar: 0, br: curRows() - 1, bc: vc }); else Object.assign(s, { ar: 0, br: curRows() - 1, ac: vc, bc: vc }); paintSel(false); drag = { kind: 'cols' }; return; }
+    if (rowh) { const r = +rowh.dataset.vr; if (e.shiftKey) Object.assign(s, { ac: 0, bc: curCols() - 1, br: r }); else Object.assign(s, { ar: r, br: r, ac: 0, bc: curCols() - 1 }); paintSel(false); drag = { kind: 'rows' }; return; }
+    select(+td.dataset.r, +td.dataset.vc, e.shiftKey); drag = { kind: 'sel' };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const g = gridEl(); if (!g) { drag = null; return; }
+    if (drag.kind === 'rsz') { const w = Math.max(90, Math.min(700, Math.round(drag.w + (e.clientX - drag.x) / drag.zoom))); drag.col.style.width = w + 'px'; drag.wNow = w; paintSel(false); return; }
+    // scroll when dragging past the edge
+    const b = g.getBoundingClientRect();
+    if (e.clientY > b.bottom - 24) g.scrollTop += 18; else if (e.clientY < b.top + 40) g.scrollTop -= 18;
+    if (e.clientX > b.right - 24) g.scrollLeft += 18; else if (e.clientX < b.left + 50) g.scrollLeft -= 18;
+    const td = cellFromPoint(Math.min(Math.max(e.clientX, b.left + 50), b.right - 4), Math.min(Math.max(e.clientY, b.top + 40), b.bottom - 4));
+    if (!td) return;
+    const r = +td.dataset.r, vc = +td.dataset.vc, s = fsel();
+    if (drag.kind === 'sel') { if (s.br !== r || s.bc !== vc) select(r, vc, true); }
+    else if (drag.kind === 'cols') { if (s.bc !== vc) { s.bc = vc; paintSel(false); } }
+    else if (drag.kind === 'rows') { if (s.br !== r) { s.br = r; paintSel(false); } }
+    else if (drag.kind === 'move') {
+      const { r0, r1, c0, c1 } = fRange();
+      drag.dr = Math.max(-r0, r - drag.r); drag.dc = Math.max(-c0, Math.min(vc - drag.c, curCols() - 1 - c1));
+      const gh = $('#fghost');
+      if (drag.dr || drag.dc) { gh.hidden = false; placeBox(gh, r0 + drag.dr, Math.min(r1 + drag.dr, curRows() - 1), c0 + drag.dc, c1 + drag.dc); } else gh.hidden = true;
+    }
+  });
+  const end = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    const g = gridEl(); g && g.classList.remove('moving');
+    if (d.kind === 'rsz' && d.wNow) { const sh = curSheet(curFlow()); sh.widths[d.c] = d.wNow; save(); }
+    if (d.kind === 'move') { const gh = $('#fghost'); if (gh) gh.hidden = true; if (d.dr || d.dc) moveRange(d.dr, d.dc); }
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  v.addEventListener('dblclick', e => {
+    if (e.target.closest('[data-sheet]')) return openSheetMenu();
+    if (e.target.closest('.rsz')) { const th = e.target.closest('th'), sh = curSheet(curFlow()); delete sh.widths[e.target.dataset.rsz]; save(); rerenderGrid(); return; }
+    const td = e.target.closest('td.fcell'); if (!td || ui.fedit) return;
+    select(+td.dataset.r, +td.dataset.vc); startEdit();
+  });
+}
+
 (function bindFlow() {
   const v = $('#v-flow');
   v.addEventListener('click', e => {
@@ -441,6 +775,7 @@ function openSheetMenu() {
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
     if (fa === 'next') return setSpeech((curFlow().cur || 0) + 1);
     if (fa === 'prepA' || fa === 'prepN') { const k = fa.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
+    const ft = e.target.closest('[data-ft]'); if (ft) { tool(ft.dataset.ft); const g = gridEl(); g && g.focus({ preventScroll: true }); return; }
     const sp = e.target.closest('[data-sp]'); if (sp) return setSpeech(+sp.dataset.sp);
     const st = e.target.closest('[data-sheet]'); if (st) { ui.sheetId = st.dataset.sheet; renderFlow(); return; }
     const as = e.target.closest('[data-addsheet]');
@@ -448,22 +783,60 @@ function openSheetMenu() {
       const f = curFlow(), base = as.dataset.addsheet; let name = base, k = 2;
       while (f.sheets.some(s => s.name === name)) name = base + ' ' + k++;
       const sh = newSheet(name, as.dataset.start); f.sheets.push(sh); ui.sheetId = sh.id; save(); renderFlow();
-      setTimeout(() => focusCell(0, visCols(f, sh)[0]), 0); return;
+      gridEl().focus(); return;
     }
     const go = e.target.closest('[data-go]');
-    if (go) { const [sid, r, c] = go.dataset.go.split(':'); ui.sheetId = sid; renderFlow(); focusCell(+r, +c); }
+    if (go) { const [sid, r, c] = go.dataset.go.split(':'); ui.sheetId = sid; renderFlow(); select(+r, +c); gridEl().focus({ preventScroll: true }); }
   });
-  v.addEventListener('dblclick', e => { if (e.target.closest('[data-sheet]')) openSheetMenu(); });
   v.addEventListener('change', e => { if (e.target.id === 'flowSel') { ui.flowId = e.target.value; ui.sheetId = null; if (ui.ft && !ui.ft.running) ui.ft = null; renderFlow(); } });
-  v.addEventListener('keydown', onCellKey);
+  v.addEventListener('keydown', e => {
+    if (e.target.id === 'gridScroll') return onGridKey(e);
+    if (e.target.classList.contains('ct')) return onEditKey(e);
+    if (e.target.id === 'fInput') return onBarKey(e);
+  });
   v.addEventListener('input', e => {
-    const el = e.target; if (!el.classList.contains('fc')) return;
-    const sh = curSheet(curFlow()), k = cellKey(el.dataset.r, el.dataset.c), t = readCell(el);
-    if (t) sh.cells[k] = t; else { delete sh.cells[k]; delete sh.marks[k]; }
-    flowEdited();
+    const el = e.target;
+    if (el.classList.contains('ct') && ui.fedit) {
+      const sh = curSheet(curFlow()), t = readCell(el);
+      if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k];
+      const inp = $('#fInput'); if (inp) { inp.value = t; growBar(); }
+      flowEdited();
+    }
+    if (el.id === 'fInput') {
+      const f = curFlow(), sh = curSheet(f), s = fsel(), k = cellKey(s.ar, visCols(f, sh)[s.ac]);
+      if (el.value) sh.cells[k] = el.value; else delete sh.cells[k];
+      const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = el.value;
+      growBar(); flowEdited();
+    }
+  });
+  v.addEventListener('focusin', e => {
+    if (e.target.id === 'fInput') { if (ui.fedit) commitEdit(true); pushUndo(curSheet(curFlow())); const s = fsel(); s.br = s.ar; s.bc = s.ac; paintSel(false); ui.barOrig = e.target.value; }
+  });
+  v.addEventListener('focusout', e => {
+    // clicking away from a box you're writing in saves it, like Sheets
+    if (e.target.classList.contains('ct') && ui.fedit && !v.contains(e.relatedTarget)) setTimeout(() => { if (ui.fedit && !document.activeElement.closest('#v-flow')) commitEdit(true); }, 0);
+    if (e.target.id === 'fInput') { const sh = curSheet(curFlow()), s = fsel(), k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); if (!sh.cells[k]) storeCell(sh, k, ''); if (e.target.value === (ui.barOrig || '')) dropNoopUndo(sh); refreshDrops(true); }
   });
   v.addEventListener('paste', e => {
-    const el = e.target; if (!el.classList || !el.classList.contains('fc')) return;
-    e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n'));
+    if (e.target.classList && e.target.classList.contains('ct')) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n')); }
   });
+  document.addEventListener('paste', e => {
+    if (e.target.id !== 'fclip') return;
+    e.preventDefault(); const text = e.clipboardData.getData('text/plain');
+    gridEl() && gridEl().focus({ preventScroll: true });
+    if (text) pasteTSV(text);
+  });
+  bindGridPointer(v);
 })();
+
+function onBarKey(e) {
+  e.stopPropagation();
+  const s = fsel(), sh = curSheet(curFlow());
+  if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); const wrote = !!e.target.value.trim(); gridEl().focus(); refreshDrops(true); return enterDown(sh, s, wrote); }
+  if (e.key === 'Tab') { e.preventDefault(); gridEl().focus(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
+  if (e.key === 'Escape') {
+    e.preventDefault(); const k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); storeCell(sh, k, ui.barOrig || '');
+    const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = ui.barOrig || '';
+    flowEdited(); gridEl().focus(); syncBar();
+  }
+}
