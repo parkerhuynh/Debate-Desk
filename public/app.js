@@ -706,9 +706,10 @@ const AUTOHIDE = ['flow', 'cards'];
 function renderNav() {
   document.body.classList.toggle('autohide', AUTOHIDE.includes(ui.view));
   const vl = $('#verLbl'); if (vl) { vl.textContent = G.update && G.update.current ? 'Podium v' + G.update.current : ''; vl.title = 'What’s new'; vl.onclick = () => showChangelog(true); }
+  updBanner();
   const up = $('#upd');
   if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
-  else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
+  else if (G.update && G.update.update && sessionStorage.getItem('dd-upd-later') === G.update.latest) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
   else if (G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' && pwaPrompt && !G.update.pwa && !localStorage.getItem('dd-pwa-hide')) { up.hidden = false; up.innerHTML = `Give Podium its own Dock icon that shows when it’s open.<br><button class="link" data-a="pwa">Install as app</button> · <button class="link" data-a="pwa-hide">Not now</button>`; }
   else if (G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Podium like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
   else up.hidden = true;
@@ -767,8 +768,106 @@ function openTemplates() {
   openDrawer(`<div class="lbl">New board</div><h2>Start from a template</h2>
     <p>Each template lays out the parts of the position, with the usual answers in dashed boxes. Rename and fill in the boxes.</p>
     <div class="tpls">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl" data-tpl="${k}"><b>${esc(t.name)}</b><span>${t.nodes.length ? t.nodes.length + ' boxes' : 'empty'}</span></button>`).join('')}
-    <button class="tpl" data-topicmap><b>Topic map · ${TOPIC.season}</b><span>affs + neg positions</span></button></div>`, 'templates');
-  drawer.onclick = e => { const t = e.target.closest('[data-tpl]'); if (t) newBoardFromTemplate(t.dataset.tpl); if (e.target.closest('[data-topicmap]')) newTopicBoard(); };
+    <button class="tpl" data-topicmap><b>Topic map · ${TOPIC.season}</b><span>affs + neg positions</span></button>
+    <button class="tpl" data-fromfile><b>From a file</b><span>Word, PDF or text: boxes filled in</span></button></div>`, 'templates');
+  drawer.onclick = e => { const t = e.target.closest('[data-tpl]'); if (t) newBoardFromTemplate(t.dataset.tpl); if (e.target.closest('[data-topicmap]')) newTopicBoard(); if (e.target.closest('[data-fromfile]')) openMapFromFile(); };
+}
+/* ================= a research map from a file ================= */
+// Word and text files can be read right here: pockets, hats and blocks become boxes, and each tag becomes a card box
+// with its cite. "Autofill with the Engine" has Claude read any file (PDFs and articles too) and fill in the arguments.
+function openMapFromFile(file) {
+  const st = ui.mff = ui.mff || { side: '', how: 'auto' };
+  if (file !== undefined) st.file = file;
+  const f = st.file, canLocal = f && /\.(docx|txt|md)$/i.test(f.name), claude = EG.status && EG.status.claude;
+  openDrawer(`<div class="lbl">New board</div><h2>Map a file</h2>
+    <p class="note">Pick a speech doc, a backfile, an article or notes. Podium lays out its arguments as boxes on a new board.</p>
+    <label class="mffpick"><input type="file" id="mffIn" accept=".docx,.pdf,.txt,.md,.html,.htm"><span class="btn">${f ? 'Choose a different file' : 'Choose a file'}</span><span class="mffname">${f ? esc(f.name) : 'Word (.docx), PDF, text or Markdown'}</span></label>
+    <div class="mffdrop" id="mffDrop">or drop a file here</div>
+    <label><span class="lbl">This file is</span>${seg('mffside', [['', 'Either side'], ['aff', 'Aff'], ['neg', 'Neg']], st.side)}</label>
+    <label><span class="lbl">How to fill it in</span>${seg('mffhow', [['auto', 'Autofill (Engine)'], ['local', 'Headings and tags']], st.how)}</label>
+    <p class="note">${st.how === 'auto' ? `Claude reads the whole file and writes each argument’s claim and warrant, and the key line of each card. Works with PDFs and articles. Uses your Claude plan and takes about a minute.${claude === false ? ' <b>The Engine isn’t set up on this computer yet</b>: see the Engine tab.' : ''}` : 'Instant, and nothing leaves your computer. For Word and text files: pockets, hats and blocks become boxes, and each tag becomes a card box with its cite.'}</p>
+    <div class="actions"><button class="btn solid" id="mffGo" ${f ? '' : 'disabled'}>Make the board</button></div>
+    <p class="note" id="mffMsg" role="status"></p>`, 'mapfile');
+  if (!EG.status && !st.checking) { st.checking = true; egCheck().then(() => { if (ui.drawer === 'mapfile') openMapFromFile(); }); }
+  const pick = x => { if (x) openMapFromFile(x); };
+  $('#mffIn').onchange = e => pick(e.target.files[0]);
+  const dz = $('#mffDrop');
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('on'); }; dz.ondragleave = () => dz.classList.remove('on');
+  dz.ondrop = e => { e.preventDefault(); pick(e.dataTransfer.files[0]); };
+  $('[data-seg=mffside]', drawer).onclick = e => { const b = e.target.closest('button'); if (b) { st.side = b.dataset.v; openMapFromFile(); } };
+  $('[data-seg=mffhow]', drawer).onclick = e => { const b = e.target.closest('button'); if (b) { st.how = b.dataset.v; openMapFromFile(); } };
+  $('#mffGo').onclick = async () => {
+    const msg = $('#mffMsg'), btn = $('#mffGo');
+    if (st.how === 'local' && !canLocal) { msg.textContent = 'Only Word and text files can be read without the Engine. Choose Autofill with the Engine for this file.'; return; }
+    btn.disabled = true;
+    try {
+      let map;
+      if (st.how === 'local') map = mapFromParas(f.name, await docParagraphs(f), st.side);
+      else {
+        if (f.size > 18e6) throw new Error('That file is too big (18 MB at most)');
+        msg.innerHTML = '<span class="egspin"></span> Uploading…';
+        const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => no(new Error('Couldn’t read the file')); fr.readAsDataURL(f); });
+        const up = await api('POST', '/api/engine/upload', { name: f.name, data });
+        msg.innerHTML = '<span class="egspin"></span> Claude is reading the file and mapping its arguments. This takes about a minute…';
+        const r = await api('POST', '/api/map/autofill', { rel: up.rel, side: st.side });
+        if (r.error) throw new Error(r.error);
+        map = { title: r.title || f.name.replace(/\.[^.]+$/, ''), nodes: r.nodes };
+      }
+      if (!map.nodes.length) throw new Error('Podium didn’t find any headings or tags in that file. Try Autofill with the Engine.');
+      const n = buildMapBoard(map); ui.mff = null;
+      closeDrawer(); go('map'); setTimeout(fitMap, 30); toast(`Board made with ${n} boxes`);
+    } catch (e) { msg.textContent = e.message; btn.disabled = false; }
+  };
+}
+// Headings and tags of a Word or text file, as a tree.
+function mapFromParas(name, paras, side) {
+  const items = docArgs(paras), title = name.replace(/\.[^.]+$/, ''), nodes = [{ id: 'root', parent: null, type: 'topic', title }];
+  const stack = []; // open headings by level
+  const headType = side === 'aff' ? 'aff' : side === 'neg' ? 'neg' : 'topic';
+  let i = 0;
+  for (const it of items) {
+    const id = 'n' + (++i);
+    if (it.head) {
+      while (stack.length && stack[stack.length - 1].level >= it.head) stack.pop();
+      nodes.push({ id, parent: stack.length ? stack[stack.length - 1].id : 'root', type: headType, title: it.text.slice(0, 120) });
+      stack.push({ id, level: it.head });
+    } else nodes.push({ id, parent: stack.length ? stack[stack.length - 1].id : 'root', type: it.analytic ? 'note' : 'card', title: it.text.slice(0, 160), body: it.cite || '' });
+    if (nodes.length >= 200) break;
+  }
+  // a file with one top heading: that heading is the root
+  const top = nodes.filter(n => n.parent === 'root');
+  if (top.length === 1 && top[0].type !== 'card' && top[0].type !== 'note') { nodes.shift(); top[0].parent = null; top[0].type = 'topic'; }
+  return { title, nodes };
+}
+// Puts the tree on a new board: left to right by depth, children stacked under each other, each parent beside the middle of its children.
+function buildMapBoard(map) {
+  const types = new Set(NODE_TYPES.map(t => t[0]));
+  const list = map.nodes.filter(n => n && n.id != null).map(n => ({ ...n, id: String(n.id), parent: n.parent == null ? null : String(n.parent) }));
+  const byId = new Map(list.map(n => [n.id, n])), kids = new Map();
+  for (const n of list) { if (n.parent && !byId.has(n.parent)) n.parent = null; if (n.parent === n.id) n.parent = null; }
+  // a cycle would never be placed: break it
+  for (const n of list) { let p = n.parent, hops = 0; while (p && hops++ < 200) p = byId.get(p).parent; if (hops >= 200) n.parent = null; }
+  for (const n of list) if (n.parent) (kids.get(n.parent) || kids.set(n.parent, []).get(n.parent)).push(n);
+  const roots = list.filter(n => !n.parent);
+  const b = addBoard(map.title || 'Mapped file'), DX = 320;
+  // about how tall a box is: boxes are at most 240px wide, so long titles and bodies wrap
+  const tall = n => 46 + Math.ceil(String(n.title || '').length / 28) * 17 + (n.body ? Math.ceil(Math.min(String(n.body).length, 400) / 34) * 15 + 6 : 0);
+  let cursor = 0;
+  const place = (n, depth) => {
+    const ch = kids.get(n.id) || [];
+    if (!ch.length) { n.y = cursor; cursor += tall(n) + 26; } else { ch.forEach(c => place(c, depth + 1)); n.y = Math.max((ch[0].y + ch[ch.length - 1].y) / 2, ch[0].y); }
+    n.x = depth * DX;
+  };
+  roots.forEach(r => { place(r, 0); cursor += 60; });
+  for (const n of list) {
+    n.nid = uid();
+    S.nodes.push({ id: n.nid, boardId: b.id, type: types.has(n.type) ? n.type : 'note', title: String(n.title || '').slice(0, 200), body: String(n.body || '').slice(0, 2000), url: /^https?:\/\//.test(n.url || '') ? n.url : '', x: Math.round(n.x), y: Math.round(n.y) });
+  }
+  for (const n of list) if (n.parent) {
+    const p = byId.get(n.parent), answer = (n.type === 'aff' && p.type === 'neg') || (n.type === 'neg' && p.type === 'aff');
+    S.edges.push({ id: uid(), boardId: b.id, from: n.nid, to: p.nid, kind: answer ? 'answer' : 'link', label: '' });
+  }
+  save(); return list.length;
 }
 function addBoard(name) { const b = { id: uid(), name, view: { x: 120, y: 110, k: 1 } }; S.boards.push(b); ui.boardId = b.id; return b; }
 function newBoardFromTemplate(key) {
@@ -937,6 +1036,42 @@ async function openCard(id) {
 /* ================= updates ================= */
 let lastInput = Date.now();
 async function checkUpdate() { try { G.update = await api('GET', '/api/update-check'); } catch { } renderNav(); if (!checkUpdate.shown) { checkUpdate.shown = true; showChangelog(); } }
+// The "new version ready" banner across the top. Later hides it until the next version (or the next time Podium opens).
+function updBanner() {
+  const b = $('#updBanner'); if (!b) return;
+  const u = G.update, later = sessionStorage.getItem('dd-upd-later');
+  if (G.updating) { b.hidden = false; b.className = 'updbanner busy'; b.innerHTML = `<span><b>Updating to v${esc(u.latest)}…</b> Podium restarts by itself in a few seconds. Your work is saved.</span>`; return; }
+  if (!u || !u.update || later === u.latest) { b.hidden = true; return; }
+  b.hidden = false; b.className = 'updbanner';
+  b.innerHTML = `<span><b>Podium ${esc(u.latest)} is ready.</b> Restart to update. It takes a few seconds and your work is saved.</span>
+    <button class="link" data-ub="notes">What’s new</button><button class="btn solid" data-ub="go">Restart to update</button><button class="link" data-ub="later">Later</button>`;
+  b.onclick = e => {
+    const a = e.target.closest('[data-ub]'); if (!a) return;
+    if (a.dataset.ub === 'go') doUpdate();
+    if (a.dataset.ub === 'later') { sessionStorage.setItem('dd-upd-later', u.latest); renderNav(); toast('It installs by itself when Podium is idle, or the next time you open it.', 4000); }
+    if (a.dataset.ub === 'notes') showUpcoming();
+  };
+}
+// Release notes for the versions waiting to install, read from GitHub.
+async function showUpcoming() {
+  let r = { notes: [] }; try { r = await api('GET', '/api/update-notes'); } catch { }
+  const list = r.notes || [];
+  const box = document.createElement('div');
+  box.className = 'terms-gate whatsnew'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'upH');
+  box.innerHTML = `<div class="terms-card">
+    <div class="lbl">You have v${esc(G.update.current)}</div>
+    <h2 id="upH">What’s new in v${esc(G.update.latest)}</h2>
+    <div class="wnlist">${list.length ? list.map(e => `<section><h3>v${esc(e.v)} <span class="note">${esc(new Date(e.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</span></h3><ul>${(e.items || []).map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('') : `<p class="note">${r.error ? 'Couldn’t load the release notes from GitHub.' : 'No notes for this version.'} <a href="https://github.com/parkerhuynh/Podium/releases" target="_blank" rel="noopener">See all releases</a></p>`}</div>
+    <div class="actions"><button class="btn solid" id="upGo">Restart to update</button><button class="link" id="upLater">Later</button></div>
+  </div>`;
+  document.body.appendChild(box);
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc_); };
+  const esc_ = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc_);
+  $('#upGo', box).onclick = () => { close(); doUpdate(); };
+  $('#upLater', box).onclick = close;
+  $('#upGo', box).focus();
+}
 async function doUpdate() {
   if (G.updating) return;
   G.updating = true; renderNav();
@@ -1207,7 +1342,7 @@ async function showChangelog(all) {
   if (location.search) history.replaceState(null, '', '/' + location.hash);
   await gStatus();
   checkUpdate();
-  setInterval(checkUpdate, 3 * 60 * 60 * 1000);
+  setInterval(checkUpdate, 30 * 60 * 1000); // a new version shows its banner within half an hour
   ['pointerdown', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true }));
   setInterval(() => { if (G.update?.update && G.update.auto && !G.updating && !S.timer && Date.now() - lastInput > 5 * 60 * 1000) doUpdate(); }, 60 * 1000);
   $('#upd').addEventListener('click', async e => {

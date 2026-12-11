@@ -220,7 +220,7 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 .ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:square;flex:none;vertical-align:-3px}
 .nav .v span{flex:1}
 .btn .ic{width:13px;height:13px;margin-right:4px;vertical-align:-2px}
-.navsep{height:1px;background:var(--fg);margin:10px 20px;opacity:.25}
+.navsep{height:8px}
 .navfoot{display:flex;gap:6px;margin:12px 16px 0}
 .iconbtn{width:30px;height:30px;border:1px solid var(--fg);display:flex;align-items:center;justify-content:center}
 .iconbtn:hover{background:var(--fg);color:var(--bg)}
@@ -661,3 +661,44 @@ body.touring.autohide .nav,body.touring.full .nav{display:flex!important;positio
 @media (prefers-reduced-motion:reduce){.tourhole,.tourcard{transition:none}}
 .tour.center{background:rgba(0,0,0,.5);transition:background .3s}
 .egdenied{font-size:12px;margin-top:6px;color:#b06000}.egdenied ul{margin:4px 0;padding-left:1.2em}
+
+/* ---------- flow side panel: fold a list, or the whole panel ---------- */
+.droppanel{position:relative}
+.dptop{position:absolute;top:6px;right:8px;z-index:2}
+.dpmin{font-size:16px;line-height:1;padding:2px 4px;text-decoration:none}
+.dphead{display:flex;align-items:center;gap:6px;width:100%;text-align:left;margin-top:18px;padding:2px 0;cursor:pointer}
+.dptop+.dphead{margin-top:0;padding-right:24px}
+.dphead .cnt{margin-left:auto}
+.dparr{width:10px;flex:none;font-size:9px}
+.dphead:hover{opacity:.7}
+.droppanel.min{width:34px;padding:0;overflow:hidden}
+.dpstrip{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px 0;font:10px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.dpstrip:hover{background:var(--fg);color:var(--bg)}
+.dpv{writing-mode:vertical-rl;white-space:nowrap}
+
+/* ---------- "new version ready" banner ---------- */
+.updbanner{position:absolute;top:0;left:0;right:0;z-index:60;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:9px 20px;background:var(--fg);color:var(--bg);font-size:13px}
+.updbanner span{flex:1;min-width:220px}
+.updbanner .link{color:var(--bg);text-decoration:underline}
+.updbanner .btn.solid{background:var(--bg);color:var(--fg);border-color:var(--bg);padding:5px 12px}
+.updbanner.busy{background:var(--accent,#1a73e8);color:#fff}
+body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
+
+/* ---------- Engine setup buttons ---------- */
+.egsb .actions{margin-top:8px}
+.egrun{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.egspin{width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:egspin .8s linear infinite;flex:none}
+@keyframes egspin{to{transform:rotate(360deg)}}
+.egok{color:var(--ok,#188038)}
+.egbad{color:var(--drop,#d93025)}
+.egman{margin-top:8px;font-size:12px}
+.egman summary{cursor:pointer;opacity:.7}
+.eglog pre{font:11px var(--mono);white-space:pre-wrap;max-height:140px;overflow:auto;margin-top:6px}
+
+/* ---------- map a file ---------- */
+.mffpick{display:flex!important;flex-direction:row!important;align-items:center;gap:12px;cursor:pointer}
+.mffname{font-size:13px;overflow-wrap:anywhere}
+.mffpick input{position:absolute;opacity:0;width:1px;height:1px}
+.mffpick:focus-within .btn{outline:2px solid var(--accent)}
+.mffdrop{border:1.5px dashed color-mix(in srgb,var(--fg) 40%,transparent);padding:18px;text-align:center;font-size:12px;opacity:.7}
+.mffdrop.on{border-color:var(--accent);background:var(--accent-bg);opacity:1}

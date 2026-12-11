@@ -21,6 +21,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       build: ${{ steps.v.outputs.build }}
+      notes: ${{ steps.v.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -29,6 +30,9 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
+          # this version's release notes, from the same changelog the app shows
+          node -e "const e=require('./public/changelog.json').find(x=>x.v==='$V');console.log(e?e.items.map(i=>'- '+i).join('\n'):'')" > notes.md
+          { echo 'notes<<PODIUM_NOTES_END'; cat notes.md; echo 'PODIUM_NOTES_END'; } >> "$GITHUB_OUTPUT"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
@@ -80,6 +84,10 @@ jobs:
           make_latest: 'true'
           files: out/*
           body: |
+            ## What's new
+            ${{ needs.version.outputs.notes }}
+
+            ## Download
             **Download:** Mac with Apple chip (M1 or newer): `Podium-mac-arm64.dmg` · Older Intel Mac: `Podium-mac-x64.dmg` · Windows: `Podium-Setup.exe`
 
             The app isn't signed by Apple or Microsoft yet, so the first time you open it:

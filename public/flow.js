@@ -217,9 +217,9 @@ function renderFlow() {
     <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
       <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
-      <aside class="droppanel" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
+      <aside class="droppanel ${S.settings.flowPanelMin ? 'min' : ''}" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
     </div>
-    <div class="fhint lbl">~ sends the selected boxes to your CardMirror speech doc · ${MOD}⇧V flows what you copied in Verbatim or CardMirror · Type to write · Enter next line · Tab next speech · ⇧Enter new line in a box · drag to select · drag a selection’s edge to move it · ${MOD}C / ${MOD}V copy and paste with Sheets</div>`;
+    <div class="fhint lbl">~ sends the selected boxes to your CardMirror speech doc · ${MOD}⇧V flows what you copied in Verbatim or CardMirror · Type to write · Enter next line · ${MOD}Enter another response to the same argument · Tab next speech · ⇧Enter new line in a box · drag to select · drag a selection’s edge to move it · ${MOD}C / ${MOD}V copy and paste with Sheets</div>`;
   paintSel(false);
   if (hadFocus) $('#gridScroll').focus({ preventScroll: true });
 }
@@ -256,9 +256,13 @@ function dropPanelHtml(f) {
     Object.keys(sh.star).filter(k => (sh.cells[k] || '').trim()).sort(order).forEach(k => { const [r, c] = k.split(':').map(Number); stars.push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); });
   }
   const list = (items, cls) => items.length ? `<ul>${items.map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>';
-  return `<div class="lbl h">★ Starred <span class="cnt">${stars.length}</span></div>${list(stars, 'st')}
-    <div class="lbl h" style="margin-top:18px">Dropped by the neg <span class="cnt">${byN.length}</span></div>${list(byN, 'dr')}
-    <div class="lbl h" style="margin-top:18px">Dropped by the aff <span class="cnt">${byA.length}</span></div>${list(byA, 'dr')}
+  // Each list folds up when you click its heading, and the whole panel folds to a thin strip (») beside the flow.
+  const shut = S.settings.flowPanelShut || {};
+  if (S.settings.flowPanelMin) return `<button class="dpstrip" data-dpmin title="Show the starred and dropped list" aria-label="Show the starred and dropped list"><span>«</span><span class="dpv">★ ${stars.length}</span><span class="dpv">Dropped ${byN.length + byA.length}</span></button>`;
+  const sec = (id, title, items, cls) => `<button class="dphead lbl h" data-dpsec="${id}" aria-expanded="${!shut[id]}"><span class="dparr" aria-hidden="true">${shut[id] ? '▸' : '▾'}</span>${title}<span class="cnt">${items.length}</span></button>${shut[id] ? '' : list(items, cls)}`;
+  return `<div class="dptop"><button class="link dpmin" data-dpmin title="Fold this panel away for more room" aria-label="Fold the panel away">»</button></div>${sec('st', '★ Starred', stars, 'st')}
+    ${sec('n', 'Dropped by the neg', byN, 'dr')}
+    ${sec('a', 'Dropped by the aff', byA, 'dr')}
     <p class="note" style="margin-top:14px">An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. Use Dropped or Answered to override.</p>`;
 }
 
@@ -392,6 +396,16 @@ function enterDown(sh, s, wrote) {
   if (wrote && cellText(sh, s.ar + 1, c).trim()) { insertRows(sh, s.ar + 1, 1); flowEdited(); rerenderGrid(); select(s.ar + 1, s.ac); return; }
   if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
   select(s.ar + 1, s.ac);
+}
+// ⌘/Ctrl+Enter: another response to the same argument. Moves down a line in this column, and if the next line
+// already holds the next argument (in this column or one to its left), opens a fresh line first so the new
+// response stays beside the argument it answers.
+function anotherResponse(sh, s) {
+  const f = curFlow(), vis = visCols(f, sh), mine = vis.slice(0, s.ac + 1);
+  if (mine.some(c => cellText(sh, s.ar + 1, c).trim())) { pushUndo(sh); insertRows(sh, s.ar + 1, 1); flowEdited(); rerenderGrid(); }
+  else if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
+  select(s.ar + 1, s.ac);
+  announce('Another response');
 }
 function shiftMaps(sh, fn) { for (const m of MAPS) { const out = {}; for (const [k, v] of Object.entries(sh[m])) { const [r, c] = k.split(':').map(Number), r2 = fn(r); if (r2 != null) out[cellKey(r2, c)] = v; } sh[m] = out; } }
 function insertRows(sh, at, n) { shiftMaps(sh, r => r >= at ? r + n : r); sh.rows = sheetRows(sh) + n; }
@@ -717,6 +731,7 @@ function onGridKey(e) {
     if (kl === 'e') { handled(); return tool('ext'); }
     if (k === '*' || (e.shiftKey && k === '8')) { handled(); return tool('star'); }
     if (k === 'Enter' && e.shiftKey) { handled(); return tool('rowabove'); }
+    if (k === 'Enter') { handled(); return anotherResponse(curSheet(curFlow()), s); }
     if ((k === 'Backspace' || k === 'Delete') && e.shiftKey) { handled(); return tool('rowdel'); }
     if (kl === 'c' || kl === 'x') {
       e.stopPropagation(); // let the browser copy from the hidden box
@@ -746,6 +761,7 @@ function onEditKey(e) {
   e.stopPropagation();
   if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
   if (k === 'Enter' && mod && e.shiftKey) { e.preventDefault(); commitEdit(); return tool('rowabove'); }
+  if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return anotherResponse(sh, s); }
   if (k === 'Enter') { e.preventDefault(); const wrote = !!readCell(e.target).trim(); commitEdit(); return enterDown(sh, s, wrote); }
   if (k === 'Tab') { e.preventDefault(); commitEdit(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
   if (k === 'Escape') { e.preventDefault(); return cancelEdit(); }
@@ -860,6 +876,14 @@ function bindGridPointer(v) {
       const sh = newSheet(name, as.dataset.start); f.sheets.push(sh); ui.sheetId = sh.id; save(); renderFlow();
       gridEl().focus(); return;
     }
+    const sec = e.target.closest('[data-dpsec]'), min = e.target.closest('[data-dpmin]');
+    if (sec || min) {
+      if (sec) { const shut = S.settings.flowPanelShut = S.settings.flowPanelShut || {}; shut[sec.dataset.dpsec] = !shut[sec.dataset.dpsec]; }
+      else S.settings.flowPanelMin = !S.settings.flowPanelMin;
+      save(); const p = $('#dropPanel'); p.innerHTML = dropPanelHtml(curFlow()); p.classList.toggle('min', !!S.settings.flowPanelMin);
+      const again = $(sec ? `[data-dpsec="${sec.dataset.dpsec}"]` : '[data-dpmin]', p); if (again) again.focus();
+      paintSel(false); return;
+    }
     const go = e.target.closest('[data-go]');
     if (go) { const [sid, r, c] = go.dataset.go.split(':'); ui.sheetId = sid; renderFlow(); select(+r, +c); gridEl().focus({ preventScroll: true }); }
   });
@@ -907,6 +931,7 @@ function bindGridPointer(v) {
 function onBarKey(e) {
   e.stopPropagation();
   const s = fsel(), sh = curSheet(curFlow());
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey) { e.preventDefault(); gridEl().focus(); refreshDrops(true); return anotherResponse(sh, s); }
   if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); const wrote = !!e.target.value.trim(); gridEl().focus(); refreshDrops(true); return enterDown(sh, s, wrote); }
   if (e.key === 'Tab') { e.preventDefault(); gridEl().focus(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
   if (e.key === 'Escape') {

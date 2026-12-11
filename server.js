@@ -42,6 +42,8 @@ const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String
 
 /* ---------------- updates from GitHub ---------------- */
 const PKG_URL = process.env.UPDATE_PKG_URL || `https://raw.githubusercontent.com/${REPO}/main/package.json`;
+const NOTES_URL = PKG_URL.replace(/package\.json$/, 'public/changelog.json');
+let notesCache = null;
 const ZIP_URL = process.env.UPDATE_ZIP_URL || `https://codeload.github.com/${REPO}/zip/refs/heads/main`;
 const autoUpdateOn = () => { const st = readJSONSync(STATE_FILE); return !(st.settings && st.settings.autoUpdate === false); };
 async function latestVersion() {
@@ -411,6 +413,8 @@ async function handleApi(req, res, u) {
   if (p === '/api/engine/usage' && m === 'GET') return send(res, 200, readJSON(USAGE_FILE, {}));
   if (p === '/api/engine/status' && m === 'GET') return send(res, 200, engineStatus(readJSON(STATE_FILE, {})));
   if (p === '/api/engine/send' && m === 'POST') return engineSend(req, res);
+  if (p === '/api/engine/setup' && m === 'GET') return send(res, 200, setupState());
+  if (p === '/api/engine/setup' && m === 'POST') { const { step } = await readBody(req); try { return send(res, 200, engineSetup(String(step || ''))); } catch (e) { return send(res, 200, { error: e.message }); } }
   if (p === '/api/engine/stop' && m === 'POST') {
     const { runId } = await readBody(req); const c = engineRuns.get(String(runId || ''));
     if (c) c.kill('SIGTERM'); return send(res, 200, { ok: !!c });
@@ -423,6 +427,7 @@ async function handleApi(req, res, u) {
     fs.writeFileSync(f, Buffer.from(String(data || ''), 'base64'));
     return send(res, 200, { ok: true, path: f, rel: path.join('uploads', safe) });
   }
+  if (p === '/api/map/autofill' && m === 'POST') return mapAutofill(req, res);
   if (p === '/api/engine/open' && m === 'POST') {
     const { file, reveal } = await readBody(req);
     const st = readJSON(STATE_FILE, {}), dir = engineDir(((st.settings || {}).engineDir) || '');
@@ -471,6 +476,19 @@ async function handleApi(req, res, u) {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
     try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
     return send(res, 200, out);
+  }
+
+  if (p === '/api/update-notes' && m === 'GET') {
+    // What's in the versions newer than this one, from the changelog on GitHub, for the "new version ready" banner.
+    try {
+      if (!notesCache || Date.now() - notesCache.t > 10 * 60 * 1000) {
+        const r = await fetch(NOTES_URL + '?t=' + Date.now(), { signal: AbortSignal.timeout(6000), headers: { 'Cache-Control': 'no-cache' } });
+        if (!r.ok) throw new Error('GitHub answered ' + r.status);
+        notesCache = { t: Date.now(), list: await r.json() };
+      }
+      const list = (Array.isArray(notesCache.list) ? notesCache.list : []).filter(e => e && e.v && newer(e.v, PKG.version)).slice(0, 12);
+      return send(res, 200, { current: PKG.version, notes: list });
+    } catch (e) { return send(res, 200, { current: PKG.version, notes: [], error: e.message }); }
   }
 
   if (p === '/api/update' && m === 'POST') {
@@ -739,7 +757,159 @@ function engineStatus(st) {
   const s = (st && st.settings) || {};
   const claude = findClaude(), eng = findEngine(s.enginePath || '');
   let dir = null; try { dir = engineDir(s.engineDir || ''); } catch { }
-  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: hasPython(), platform: process.platform };
+  return { claude: !!claude, claudePath: claude, engine: eng, dir, python: hasPython(), signedIn: claude ? signedIn(claude) : false, platform: process.platform, git: hasGit(), setup: setupState() };
+}
+// Whether Claude Code is signed in (true / false), or null if this version of Claude Code can't say.
+let signedCache = null;
+function signedIn(claude) {
+  if (signedCache && Date.now() - signedCache.t < 20000) return signedCache.v;
+  let v = null;
+  try { const j = JSON.parse(execFileSync(claude, ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 10000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; }
+  catch (e) { try { const j = JSON.parse(String(e.stdout || '')); if (typeof j.loggedIn === 'boolean') v = j.loggedIn; } catch { } }
+  signedCache = { t: Date.now(), v }; return v;
+}
+function hasGit() {
+  try {
+    if (process.platform === 'darwin') execFileSync('xcode-select', ['-p'], { stdio: 'ignore', timeout: 5000 }); // without the Command Line Tools, git only opens Apple's installer
+    execFileSync('git', ['--version'], { stdio: 'ignore', timeout: 8000, windowsHide: true }); return true;
+  } catch { return false; }
+}
+
+/* ---------------- research map from a file, filled in by Claude ---------------- */
+// Claude reads the file (Word, PDF, text, an article) and answers with the argument structure as JSON.
+// It may only read files; the page lays the boxes out.
+const MAP_PROMPT = `Read the file at FILE and map its arguments for a debate research board.
+Answer with JSON only, no other text, in this shape:
+{"title": "short board name", "nodes": [{"id": "n1", "parent": null, "type": "topic", "title": "...", "body": "..."}]}
+Rules:
+- One root node (parent null, type "topic"): the file's main subject or position.
+- Every other node has the id of its parent. Group claims under the argument they support; answers go under what they answer.
+- type is one of: topic (a position or main heading), aff (an affirmative argument), neg (a negative argument), card (a piece of evidence), question (an open question or something to research), note (anything else).
+- SIDE
+- title: the claim, as a debater would tag it, at most 90 characters.
+- body: 1 to 3 sentences: the warrant, or for evidence the author, year and the key line, quoted exactly.
+- url: the source link if the file gives one, else "".
+- Between 8 and 45 nodes. Keep the file's own order.`;
+async function mapAutofill(req, res) {
+  const b = await readBody(req);
+  const st = readJSON(STATE_FILE, {}), s = st.settings || {};
+  const claude = findClaude();
+  if (!claude) return send(res, 200, { error: 'Claude Code isn’t set up yet. Use the Engine tab’s setup, or read the file without the Engine.' });
+  const dir = engineDir(s.engineDir || '');
+  const file = path.join(dir, String(b.rel || ''));
+  if (!insideDir(dir, file) || !fs.existsSync(file)) return send(res, 400, { error: 'The file didn’t upload' });
+  const side = b.side === 'aff' ? 'The file is affirmative material: use aff for its arguments and neg for answers to them.' : b.side === 'neg' ? 'The file is negative material: use neg for its arguments and aff for answers to them.' : 'Decide each argument’s side from the file.';
+  const prompt = MAP_PROMPT.replace('FILE', JSON.stringify(path.relative(dir, file))).replace('- SIDE', '- ' + side);
+  const args = ['-p', '--output-format', 'json', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', '--max-turns', '8'];
+  const model = /^[a-z0-9.-]{2,40}$/i.test(String(b.model || '')) ? b.model : (s.engineModel || '');
+  if (model) args.push('--model', model);
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: process.env.CLAUDE_CODE_ENTRYPOINT || 'podium' };
+  let real = claude; try { real = fs.realpathSync(claude); } catch { }
+  if (process.platform !== 'win32') env.PATH = [...new Set([path.dirname(claude), path.dirname(real), path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', homeP('.local', 'bin'), '/usr/bin', '/bin', ...(env.PATH || '').split(':')])].filter(Boolean).join(':');
+  const win = process.platform === 'win32' && /\.(cmd|bat)$/i.test(claude);
+  const child = spawn(win ? `"${claude}"` : claude, win ? args.map(a => `"${a.replace(/"/g, '""')}"`) : args, { cwd: dir, env, shell: win, windowsHide: true });
+  let out = '', errTxt = '', done = false;
+  const finish = (code, body) => { if (done) return; done = true; clearTimeout(kill); send(res, code, body); };
+  const kill = setTimeout(() => { try { child.kill(); } catch { } finish(200, { error: 'Claude took too long. Try a shorter file, or read it without the Engine.' }); }, 4 * 60 * 1000);
+  res.on('close', () => { if (!done) try { child.kill(); } catch { } });
+  child.stdout.on('data', d => { out += d; });
+  child.stderr.on('data', d => { errTxt = (errTxt + d).slice(-2000); });
+  child.on('error', e => finish(200, { error: e.message }));
+  child.on('close', () => {
+    let r = null; try { r = JSON.parse(out); } catch { }
+    if (!r) return finish(200, { error: /log ?in|auth/i.test(errTxt + out) ? 'Claude Code isn’t signed in. Use Sign in on the Engine tab.' : 'Claude didn’t answer. ' + (errTxt || out).slice(0, 300) });
+    if (r.is_error) return finish(200, { error: String(r.result || 'Claude stopped with an error').slice(0, 400) });
+    const text = String(r.result || ''), m = text.match(/\{[\s\S]*\}/);
+    let map = null; try { map = JSON.parse(m ? m[0] : text); } catch { }
+    if (!map || !Array.isArray(map.nodes) || !map.nodes.length) return finish(200, { error: 'Claude’s answer wasn’t a map. Try again, or read the file without the Engine.' });
+    finish(200, { ok: true, title: String(map.title || '').slice(0, 80), nodes: map.nodes.slice(0, 80), cost: r.total_cost_usd });
+  });
+  child.stdin.end(prompt);
+}
+
+/* ---------------- Engine setup, one button per step ---------------- */
+// Each step runs a fixed command in the background. The page polls /api/engine/setup to show its progress.
+const setupJobs = {};
+const PLUGIN_REPO = 'https://github.com/parkerhuynh/Debate-Engine.git';
+const PLUGIN_DIR = homeP('Documents', 'Debate-Engine');
+function setupState() {
+  const out = {};
+  for (const [k, j] of Object.entries(setupJobs)) out[k] = { running: j.running, ok: j.ok, error: j.error, url: j.url, note: j.note, log: j.log.slice(-1500) };
+  return out;
+}
+function runJob(step, cmd, args, opts = {}) {
+  const j = setupJobs[step] = { running: true, ok: false, error: null, url: null, note: opts.note || null, log: '' };
+  let child;
+  try { child = spawn(cmd, args, { cwd: os.homedir(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...(opts.env || {}) } }); }
+  catch (e) { Object.assign(j, { running: false, error: e.message }); return j; }
+  const add = b => { j.log = (j.log + String(b)).slice(-20000); const m = j.log.match(/https:\/\/claude\.(?:ai|com)\/oauth\/authorize\S+/); if (m) j.url = m[0]; };
+  child.stdout.on('data', add); child.stderr.on('data', add);
+  const kill = setTimeout(() => { try { child.kill(); } catch { } j.error = 'It took too long, so Podium stopped it.'; }, opts.timeout || 10 * 60 * 1000);
+  child.on('error', e => { j.error = e.message; });
+  child.on('close', code => {
+    clearTimeout(kill); j.running = false; j.ok = code === 0 && !j.error;
+    if (!j.ok && !j.error) j.error = (opts.why && opts.why(j.log)) || `It stopped with an error (code ${code}).`;
+    claudePath = null; signedCache = null; pythonOk = null; // check everything again
+    if (opts.done) try { opts.done(j); } catch { }
+  });
+  return j;
+}
+// Opens Terminal (or PowerShell) with a command already typed, for the steps that need you to answer questions.
+function openTerminalWith(cmdline) {
+  if (process.platform === 'darwin') {
+    const esc = s => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    execFile('osascript', ['-e', `tell application "Terminal" to do script "${esc(cmdline)}"`, '-e', 'tell application "Terminal" to activate']);
+  } else if (process.platform === 'win32') {
+    spawn('cmd.exe', ['/c', 'start', '""', 'powershell', '-NoExit', '-Command', cmdline], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  } else {
+    for (const t of [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['xterm', '-e']]) { try { spawn(t[0], [...t.slice(1), 'bash', '-lc', cmdline + '; exec bash'], { detached: true, stdio: 'ignore' }).unref(); return; } catch { } }
+  }
+}
+function engineSetup(step) {
+  const win = process.platform === 'win32', mac = process.platform === 'darwin';
+  if (setupJobs[step] && setupJobs[step].running) return { ok: true, running: true };
+  const q = s => `'${s.replace(/'/g, `'\\''`)}'`;
+  if (step === 'claude') {
+    // Anthropic's official installer for Claude Code (the same command as on claude.com).
+    if (win) runJob(step, 'powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://claude.ai/install.ps1 | iex']);
+    else runJob(step, '/bin/bash', ['-c', 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'], { why: log => /curl: \(\d+\)/.test(log) ? 'Couldn’t download the installer from claude.ai. Check your internet and try again.' : null });
+    return { ok: true };
+  }
+  if (step === 'login') {
+    const claude = findClaude(); if (!claude) return { error: 'Install Claude Code first.' };
+    // Opens your browser to sign in. When you finish there, Claude Code saves the sign-in and this step ticks.
+    runJob(step, claude, ['auth', 'login', '--claudeai'], { timeout: 10 * 60 * 1000 });
+    return { ok: true };
+  }
+  if (step === 'login-terminal') { const claude = findClaude(); if (!claude) return { error: 'Install Claude Code first.' }; openTerminalWith(win ? `& '${claude}' auth login` : `${q(claude)} auth login`); return { ok: true }; }
+  if (step === 'python') {
+    if (mac) {
+      // Apple's own installer window. It returns at once; the step ticks when the tools are in.
+      try { execFileSync('xcode-select', ['--install'], { stdio: 'ignore', timeout: 10000 }); } catch { }
+      setupJobs[step] = { running: false, ok: true, note: 'Apple’s installer window is open (it can hide behind Podium: press ⌘Tab). Click Install, then Agree. It takes a few minutes.', log: '' };
+      return { ok: true };
+    }
+    if (win) { runJob(step, 'winget', ['install', '-e', '--id', 'Python.Python.3.12', '--scope', 'user', '--accept-source-agreements', '--accept-package-agreements'], { why: () => 'Couldn’t install Python automatically. Get it from python.org (tick “Add python.exe to PATH”).' }); return { ok: true }; }
+    return { error: 'Install Python 3 with your system’s package manager.' };
+  }
+  if (step === 'plugin') {
+    if (isEnginePlugin(PLUGIN_DIR)) { setupJobs[step] = { running: false, ok: true, log: '' }; return { ok: true }; }
+    if (fs.existsSync(PLUGIN_DIR) && fs.readdirSync(PLUGIN_DIR).length) return { error: `${tilde('~/Documents/Debate-Engine')} already exists but isn’t the plugin. Move it, then try again.` };
+    fs.mkdirSync(path.dirname(PLUGIN_DIR), { recursive: true });
+    // The repository is private, so this works when your computer can already sign in to GitHub. If not, the page offers Claude Code.
+    runJob(step, 'git', ['clone', '--depth', '1', PLUGIN_REPO, PLUGIN_DIR], {
+      env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' }, timeout: 5 * 60 * 1000,
+      why: log => /could not read Username|Authentication failed|not found|terminal prompts disabled|403|denied/i.test(log) ? 'needs-github' : null,
+      done: j => { if (!j.ok) try { fs.rmSync(PLUGIN_DIR, { recursive: true, force: true }); } catch { } },
+    });
+    return { ok: true };
+  }
+  if (step === 'plugin-terminal') {
+    const claude = findClaude(); if (!claude) return { error: 'Install Claude Code first.' };
+    const ask = 'Clone parkerhuynh/Debate-Engine into ~/Documents/Debate-Engine. Help me sign in to GitHub if needed.';
+    openTerminalWith(win ? `& '${claude}' "${ask}"` : `${q(claude)} ${q(ask)}`); return { ok: true };
+  }
+  return { error: 'Unknown step' };
 }
 // The engine builds Word files with Python. On a Mac that comes with Apple's Command Line Tools.
 let pythonOk = null;

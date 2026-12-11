@@ -1,4 +1,12 @@
 [
+  { "v": "1.16.0", "date": "2026-12-11", "items": [
+    "Updates: a banner says when a new version is ready. What’s new shows its release notes, and Restart to update installs it in a few seconds. The notes are on GitHub’s releases page too.",
+    "Engine setup: one button per step (install Claude Code, sign in, install the tools, get the plugin), so no Terminal is needed. Each step still shows the command if you prefer it.",
+    "Research map: + Board → From a file. The Engine reads any file (Word, PDF, an article) and maps its arguments, cards and open questions. Or read a Word file’s headings and tags instantly.",
+    "Flow: ⌘/Ctrl+Enter adds another response to the same argument, keeping each response beside what it answers.",
+    "Flow: fold the starred and dropped lists, or the whole panel, for more room.",
+    "The line between Tracker and Debate prep in the sidebar is gone."
+  ] },
   { "v": "1.15.0", "date": "2026-12-11", "items": [
     "Podium is now a real desktop app for Mac and Windows: download it from GitHub Releases and open it. No Node.js and no Terminal needed.",
     "It has its own window and Dock icon, updates itself, and brings over your tasks, maps, flows and Google connection from the old folder the first time.",

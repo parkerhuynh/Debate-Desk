@@ -64,7 +64,9 @@ While the app is in "Testing" mode, Google makes you reconnect every 7 days. To 
 
 ## Updating
 Podium updates itself from GitHub. Each time you open it, it installs any newer version first,
-and while it's open it shows **Update now** in the sidebar (it also installs on its own after a few idle minutes).
+and while it's open a banner across the top says when a new version is ready: **What's new** shows its release notes and
+**Restart to update** installs it in a few seconds (it also installs on its own after a few idle minutes). Each version's notes are also on the
+[releases page](https://github.com/parkerhuynh/Podium/releases).
 Your `data` folder and `google-credentials.json` are never touched. Turn this off in Settings → Updates.
 
 Coming from version 1.2.0 or older? Quit the app and double-click `update.command` (Mac) or `update.bat` (Windows) once.
@@ -80,6 +82,8 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
 - **3 Research map:** a whiteboard for arguments. Double-click to add a box. Drag the ○ on a box onto another box to connect them,
   or onto empty space to make a new connected box. Click a box to edit its text, source link and research tasks.
   Scroll to move around; pinch or ⌘/Ctrl+scroll to zoom. **+ Board** starts from a template (aff case, DA, CP, K, T, theory, opponent prep) or a map of the topic.
+  **+ Board → From a file** maps a file onto a new board. **Autofill (Engine)** has Claude read any file (Word, PDF, an article) and write each argument's claim,
+  warrant and key evidence, plus open questions to research. **Headings and tags** is instant and stays on your computer: a Word file's pockets, hats and blocks become boxes, and each tag a card box with its cite.
 - **4 Tracker:** start/stop timer, daily and weekly totals, a 14-day chart split by category, a weekly debate-hours goal, and manual entries.
 - **5 Debate prep:** a study guide: the 2026–27 topic, how each position works and how to answer it, what each speech does, theory, and how to cut cards.
 - **6 Card search:** searches cards other debaters have read (from the free Logos database). Highlighting shows in yellow, or pick another color in Settings. **Read-through only** shows just what gets read aloud. **Copy card** pastes into Word / Verbatim with the highlighting, underlining and emphasis kept. Recut cards yourself and check them against the source.
@@ -87,9 +91,12 @@ Use the desktop app (see **Download** above). If you run Podium from the code fo
   Every column fits on screen by default. **Settings → Flow** switches to fixed-width columns and sets the width, the flow's text size, the default event and whether the dropped list shows beside the flow.
   **Flow a doc** (or drag a file onto the flow) reads a Word .docx (Verbatim works) or .txt: each tag becomes a box with its author and year, analytics are kept, card text is skipped, and each block heading gets its own sheet.
   **~ (tilde) sends to CardMirror:** select boxes on the flow and press `~`. They go into the doc you marked as the speech doc in CardMirror: the sheet's name as a block heading, each box under it as an analytic. CardMirror must be open; the first time it asks whether to allow Podium (pick Always Allow). Turn the heading off in Flow settings.
+  **⌘/Ctrl+Enter: another response to the same argument.** Type a response, press ⌘/Ctrl+Enter, and type the next one: it goes on the line below,
+  and if that line already has the next argument, Podium opens a fresh line so every response stays beside the argument it answers.
+  **The starred and dropped list** beside the flow: click a heading to fold that list, or **»** to fold the whole panel into a thin strip (click it to open it again).
   **Block column:** in policy, the 2NC and 1NR share one **Block** column. The speech timer still times them separately.
   **Extend** marks an argument and writes it again in the same team's next speech, on the same line. Turn that off in Flow settings.
-  **Engine:** the Engine tab (key 8) is a chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Attach articles, PDFs or .docx files; the Word files it makes show up under its reply with Open buttons and are saved in `Documents/Podium Engine` (change it in Engine settings). It runs Claude Code on your computer with your Claude account: install Claude Code once (`curl -fsSL https://claude.ai/install.sh | bash`), run `claude` and sign in, and install the debate-engine plugin in it.
+  **Engine:** the Engine tab (key 8) is a chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Attach articles, PDFs or .docx files; the Word files it makes show up under its reply with Open buttons and are saved in `Documents/Podium Engine` (change it in Engine settings). It runs Claude Code on your computer with your Claude account. The Engine tab sets it up with one button per step: **Install Claude Code**, **Sign in** (your browser opens), **Install the tools** (Python; on a Mac, Apple's Command Line Tools) and **Get the plugin**. The debate-engine plugin is private, so you need access to its GitHub repository; if your computer isn't signed in to GitHub, the plugin button opens Claude Code to help you sign in. Each step also shows the command, if you'd rather use Terminal.
   **What's new:** after each update Podium shows what changed; click the version at the bottom of the sidebar to see the full changelog (`public/changelog.json`). Add an entry there with each version bump.
   **Share with your partner:** press **Share** on the Flow page to get a code for the round. Your partner opens Share, enters the code under **Join a partner** and picks either **Same flow** (you both edit one round, live) or **My own round** (each of you flows your own round; both show up in each other's round list and stay in sync). Changes go through a public relay (HiveMQ's free MQTT broker), encrypted with the code first, so the relay can't read them. Anyone with the code can read and edit, so only give it to your partner. Both of you need Podium open.
   **Flow settings:** the gear on the Flow page: default event, column width, text size, the dropped list, extending, timer beeps, Dropbox saving and CardMirror.

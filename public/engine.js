@@ -224,6 +224,25 @@ async function egCheck() {
   try { EG.status = await api('GET', '/api/engine/status'); } catch { EG.status = { claude: false }; }
   if (ui.view === 'engine') renderEngine();
 }
+// Runs one setup step on this computer, then keeps checking until it finishes.
+async function egSetup(step) {
+  let r; try { r = await api('POST', '/api/engine/setup', { step }); } catch (e) { r = { error: e.message }; }
+  if (r && r.error) return toast(r.error, 5000);
+  if (/terminal/.test(step)) toast('Opened ' + ((EG.status || {}).platform === 'win32' ? 'PowerShell' : 'Terminal') + '. Finish there; Podium notices by itself.', 5000);
+  egPoll(step === 'python' || /terminal/.test(step) ? 200 : 0);
+}
+async function egPoll(extra) {
+  clearTimeout(EG.pollT);
+  try { EG.status = await api('GET', '/api/engine/status'); } catch { return; }
+  egRepaintSetup();
+  const s = EG.status, running = Object.values(s.setup || {}).some(j => j.running), done = s.claude && s.engine && s.python && s.signedIn !== false;
+  // keep looking while a step runs, and for a while after one that finishes outside Podium (Apple's installer, Terminal)
+  if (!done && (running || extra > 0)) EG.pollT = setTimeout(() => egPoll(running ? extra : extra - 1), running ? 1500 : 4000);
+}
+function egRepaintSetup() {
+  if (ui.view === 'engine') renderEngine();
+  if (ui.drawer === 'engineguide' && drawer.classList.contains('on')) { const y = drawer.scrollTop; openEngineGuide(); drawer.scrollTop = y; }
+}
 async function egAttach(files) {
   ui.egAtt = ui.egAtt || [];
   for (const f of files) {
@@ -238,7 +257,7 @@ function egCopy(text) { navigator.clipboard.writeText(text).then(() => toast('Co
 function egClick(ev) {
   const cc = ev.target.closest('[data-ecc]');
   if (cc) return egCopy(cc.parentElement.querySelector('code').textContent);
-  const t = ev.target.closest('[data-ea],[data-ec],[data-ed],[data-en],[data-es],[data-eo],[data-er],[data-ex],[data-ee],[data-ecopy],[data-eretry],[data-ev]'); if (!t) return;
+  const t = ev.target.closest('[data-ea],[data-ec],[data-ed],[data-en],[data-es],[data-eo],[data-er],[data-ex],[data-ee],[data-ecopy],[data-eretry],[data-ev],[data-esetup]'); if (!t) return;
   const e = eng(), d = t.dataset, c = egChat();
   if (d.ed) { ev.stopPropagation(); if (!confirm('Delete this chat?')) return; e.chats = e.chats.filter(x => x.id !== d.ed); if (e.cur === d.ed) e.cur = null; save(); return renderEngine(); }
   if (d.en) { ev.stopPropagation(); ui.egRename = d.en; return renderEngine(); }
@@ -252,6 +271,7 @@ function egClick(ev) {
   if (d.eretry != null) { const i = +d.eretry - 1; const u = c.msgs[i]; if (u && u.role === 'user') egRun(c, i, { ...u }); return; }
   if (d.ev) { const [i, step] = d.ev.split(':').map(Number); egSwitch(c, i, c.msgs[i].altIdx + step); save(); return renderEngine(); }
   const a = d.ea;
+  if (t.dataset.esetup) return egSetup(t.dataset.esetup);
   if (a === 'new') { if (EG.run) return toast('Wait for the reply to finish, or press Stop'); e.cur = null; ui.egDraft = ''; ui.egEdit = null; return renderEngine(); }
   if (a === 'stop') return EG.run && api('POST', '/api/engine/stop', { runId: EG.run.id }).catch(() => { });
   if (a === 'recheck') { EG.status = null; return renderEngine(); }
@@ -324,28 +344,47 @@ async function egRun(c, i, u) {
   else toast(bot.error ? 'The engine stopped: ' + bot.error : 'The engine replied', 4000);
 }
 
-// Setup steps, each ticked off as Podium finds it. `full` shows every step (the Setup guide).
+// Setup steps, each ticked off as Podium finds it. Each has a button that does the step for you;
+// "Do it yourself" shows the command for anyone who'd rather use Terminal.
 function egSetupSteps(s) {
   const mac = s.platform === 'darwin', win = s.platform === 'win32';
   const term = win ? 'PowerShell' : 'Terminal';
   return [
-    { done: s.claude, title: 'Install Claude Code', body: `Open ${term} and run:<pre><code>${win ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'}</code></pre>${win ? '' : `If it then says <code>~/.local/bin is not in your PATH</code>, also run the line it shows:<pre><code>echo 'export PATH="$HOME/.local/bin:$PATH"' &gt;&gt; ~/.zshrc &amp;&amp; source ~/.zshrc</code></pre>`}` },
-    { done: null, title: 'Sign in', body: `In ${term}, run <code>claude</code> and sign in with your Claude account (Pro or Max). The Engine uses that plan’s usage, with no extra cost. Type <code>/exit</code> to leave.` },
-    { done: s.python, title: mac ? 'Install Apple’s Command Line Tools (Python and git)' : 'Install Python', body: mac ? `The Engine builds Word files with Python. In Terminal run:<pre><code>xcode-select --install</code></pre>A window opens (it can hide behind Terminal: press ⌘Tab). Click <b>Install</b>, then <b>Agree</b>; it takes a few minutes. If it says they’re already installed, you’re set.` : `The Engine builds Word files with Python. Install it from python.org (tick “Add python.exe to PATH”).` },
-    { done: !!s.engine, title: 'Get the debate-engine plugin', body: `The debate-engine skill is private: ask the person who shared Podium with you to give your GitHub account access to the <b>Debate-Engine</b> repository. Then run <code>claude</code> and ask it:<pre><code>Clone parkerhuynh/Debate-Engine into ~/Documents/Debate-Engine</code></pre>Claude Code walks you through signing in to GitHub (it sets up an SSH key; you add it at github.com → Settings → SSH and GPG keys). Podium finds the plugin there by itself. Without the plugin the Engine still answers questions as plain Claude.` },
+    { step: 'claude', done: s.claude, title: 'Install Claude Code', why: 'The Engine runs Claude Code, Anthropic’s app, on this computer.', btn: 'Install Claude Code', busy: 'Installing Claude Code… (about a minute)',
+      manual: `Open ${term} and run:<pre><code>${win ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'}</code></pre>` },
+    { step: 'login', done: s.signedIn === true, title: 'Sign in to Claude', why: 'Use your Claude account (Pro or Max). The Engine uses that plan’s usage, with no extra cost.', btn: 'Sign in', need: s.claude ? null : 'Install Claude Code first.',
+      busy: 'Your browser opened to sign in. Finish there, and this step ticks by itself.',
+      manual: `In ${term}, run <code>claude</code> and sign in. Type <code>/exit</code> to leave.` },
+    { step: 'python', done: s.python, title: mac ? 'Install Apple’s Command Line Tools' : 'Install Python', why: mac ? 'They include Python, which builds the Word files, and git, which gets the plugin.' : 'The Engine builds Word files with Python.', btn: mac ? 'Install the tools' : 'Install Python', busy: 'Installing Python…',
+      manual: mac ? `In Terminal run:<pre><code>xcode-select --install</code></pre>Then click <b>Install</b> and <b>Agree</b> in the window that opens.` : `Install it from <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a> and tick “Add python.exe to PATH”.` },
+    { step: 'plugin', done: !!s.engine, title: 'Get the debate-engine plugin', why: 'It teaches Claude to cut cards and build files in the house style. It’s private: ask the person who shared Podium with you to give your GitHub account access to the <b>Debate-Engine</b> repository. Without it the Engine still answers as plain Claude.', btn: 'Get the plugin', busy: 'Downloading the plugin…',
+      need: !s.claude ? 'Install Claude Code first.' : mac && !s.python ? 'Install the Command Line Tools first (they include git).' : null,
+      manual: `Run <code>claude</code> and ask it:<pre><code>Clone parkerhuynh/Debate-Engine into ~/Documents/Debate-Engine</code></pre>It helps you sign in to GitHub if needed.` },
   ];
+}
+// The button (or progress, or what went wrong) for one step.
+function egStepAction(st, s) {
+  const j = (s.setup || {})[st.step];
+  if (st.done) return '';
+  if (j && j.running) return `<div class="egrun"><span class="egspin" aria-hidden="true"></span>${st.busy}${st.step === 'login' ? `${j.url ? ` <a href="${esc(j.url)}" target="_blank" rel="noopener">Open the sign-in page</a>` : ''}<br><button class="link" data-esetup="login-terminal">Sign in with ${s.platform === 'win32' ? 'PowerShell' : 'Terminal'} instead</button>` : ''}</div>`;
+  let msg = '';
+  if (j && j.note) msg = `<p class="note egok">${esc(j.note)}</p>`;
+  else if (j && j.error === 'needs-github') msg = `<p class="note egbad">Your computer isn’t signed in to GitHub yet, or your account doesn’t have access. Claude Code can sign you in: the button opens ${s.platform === 'win32' ? 'PowerShell' : 'Terminal'} with Claude Code, already asked to get the plugin. Answer its questions there.</p><div class="actions"><button class="btn solid" data-esetup="plugin-terminal">Get it with Claude Code</button></div>`;
+  else if (j && j.error) msg = `<p class="note egbad">That didn’t work: ${esc(j.error)}</p>${j.log ? `<details class="eglog"><summary>Details</summary><pre>${esc(j.log.slice(-800))}</pre></details>` : ''}`;
+  if (j && j.error === 'needs-github') return msg;
+  return `${msg}<div class="actions">${st.need ? `<span class="note">${st.need}</span>` : `<button class="btn solid" data-esetup="${st.step}">${j && j.error ? 'Try again' : st.btn}</button>`}</div>`;
 }
 function egSetupHtml(s, full) {
   const steps = egSetupSteps(s);
-  return `<ol class="egsteps">${steps.map(st => `<li class="${st.done ? 'ok' : ''}"><div class="egst"><span class="egchk" aria-hidden="true">${st.done ? '✓' : ''}</span><b>${st.title}</b>${st.done ? ' <span class="note">· done</span>' : ''}</div>${st.done && !full ? '' : `<div class="egsb">${st.body}</div>`}</li>`).join('')}</ol>`;
+  return `<ol class="egsteps">${steps.map(st => `<li class="${st.done ? 'ok' : ''}"><div class="egst"><span class="egchk" aria-hidden="true">${st.done ? '✓' : ''}</span><b>${st.title}</b>${st.done ? ' <span class="note">· done</span>' : ''}</div>${st.done && !full ? '' : `<div class="egsb"><p class="note">${st.why}</p>${egStepAction(st, s)}<details class="egman"${full ? ' open' : ''}><summary>Do it yourself instead</summary>${st.manual}</details></div>`}</li>`).join('')}</ol>`;
 }
 function egStatusHtml() {
   const s = EG.status;
   if (!s) return '<p class="note">Checking for Claude Code…</p>';
-  if (s.claude && s.engine && s.python) return '';
-  if (ui.egHideSetup && s.claude) return `<p class="note egwarn">Setup isn’t finished: ${!s.engine ? 'the debate-engine plugin isn’t found' : 'Python isn’t installed'}. <button class="link" data-ea="guide">Setup guide</button></p>`;
+  if (s.claude && s.engine && s.python && s.signedIn !== false) return '';
+  if (ui.egHideSetup && s.claude) return `<p class="note egwarn">Setup isn’t finished: ${s.signedIn === false ? 'Claude Code isn’t signed in' : !s.engine ? 'the debate-engine plugin isn’t found' : 'Python isn’t installed'}. <button class="link" data-ea="guide">Setup guide</button></p>`;
   return `<div class="egsetup"><div class="egsh"><h3>Set up the Engine (once per computer)</h3>${s.claude ? '<button class="link" data-ea="hidesetup">Hide</button>' : ''}</div>
-    <p class="note">The Engine is Claude with the debate-engine skill: it cuts cards, builds blocks and files, writes theory and preps for teams. It runs Claude Code on this computer, so it needs a few things installed. Steps turn green as Podium finds them.</p>
+    <p class="note">The Engine is Claude with the debate-engine skill: it cuts cards, builds blocks and files, writes theory and preps for teams. It runs Claude Code on this computer, so it needs a few things set up. Click each button in turn; steps turn green as they finish.</p>
     ${egSetupHtml(s)}
     <div class="actions"><button class="btn solid" data-ea="recheck">Check again</button></div></div>`;
 }
@@ -356,9 +395,12 @@ function openEngineGuide() {
     <div><div class="lbl h">Good to know</div><ul class="note">
       <li>Files it makes go in <b>Documents/Podium Engine</b> (change it in Engine settings).</li>
       <li>It can search the web, read and write files in that folder, and run Python. Nothing else on your computer.</li>
-      <li>If replies say Claude Code isn’t signed in, run <code>claude</code> in ${s.platform === 'win32' ? 'PowerShell' : 'Terminal'} and sign in again.</li></ul></div>
+      <li>If replies say Claude Code isn’t signed in, use <b>Sign in</b> above again.</li></ul></div>
     <div class="actions"><button class="btn" data-ea="recheck">Check again</button></div>`, 'engineguide');
-  drawer.onclick = e => { if (e.target.closest('[data-ea=recheck]')) { EG.status = null; closeDrawer(); egCheck(); } };
+  drawer.onclick = e => {
+    const st = e.target.closest('[data-esetup]'); if (st) return egSetup(st.dataset.esetup);
+    if (e.target.closest('[data-ea=recheck]')) { EG.status = null; closeDrawer(); egCheck(); }
+  };
 }
 function openEngineSettings() {
   const st = S.settings, s = EG.status || {};
