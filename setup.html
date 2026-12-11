@@ -9,14 +9,13 @@
 <link rel="stylesheet" href="site.css">
 <style id="pt">
 @view-transition{navigation:auto}
-::view-transition-old(root){animation:pt-out .22s ease both}
-::view-transition-new(root){animation:pt-in .32s cubic-bezier(.2,.7,.2,1) both}
-@keyframes pt-out{to{opacity:0;transform:translateY(-6px)}}
-@keyframes pt-in{from{opacity:0;transform:translateY(8px)}}
-@keyframes pt-fin{from{opacity:0}}@keyframes pt-fout{to{opacity:0}}
-html.pt-js body{animation:pt-fin .3s ease backwards}
-html.pt-js.pt-leave body{animation:pt-fout .19s ease forwards}
-@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root),html.pt-js body{animation:none!important}}
+::view-transition-old(root){animation:pt-out .38s cubic-bezier(.4,0,.6,1) both}
+::view-transition-new(root){animation:pt-in .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pt-out{to{opacity:0;transform:translateX(-60px)}}
+@keyframes pt-in{from{opacity:0;transform:translateX(60px)}}
+html.pt-js body>*{animation:pt-in .5s cubic-bezier(.2,.8,.2,1) backwards}
+html.pt-js.pt-leave body>*{animation:pt-out .3s cubic-bezier(.4,0,.6,1) forwards}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root),html.pt-js body>*{animation:none!important}}
 </style>
 <script>
 (function(){var vt='onpagereveal' in window&&CSS.supports&&CSS.supports('view-transition-name:a');
@@ -26,7 +25,7 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||a.target||a.hasAttribute('download'))return;
 var u=new URL(a.href,location.href);if(u.origin!==location.origin||u.pathname===location.pathname||!/\.html$|\/$/.test(u.pathname))return;
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.href=a.href},190)});})();
+e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.href=a.href},290)});})();
 </script>
 </head>
 <body>
