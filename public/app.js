@@ -961,7 +961,7 @@ function openAppSettings() {
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
     ${G.update && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
-      <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder so it opens like any other app, with no Terminal window.'}</p>
+      <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder and Dock so it opens like any other app, with no Terminal window.'}</p>
       <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div></div>` : ''}
     <div><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Podium</button></div></div>`, 'settings');
@@ -978,7 +978,7 @@ function openAppSettings() {
   drawer.onclick = async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
-    if (a === 'macapp') { try { await api('POST', '/api/mac-app'); G.update.macApp = true; toast('Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
+    if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
     if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;
@@ -1134,7 +1134,7 @@ function askTerms() {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'update') doUpdate();
     if (a === 'macapp-hide') { localStorage.setItem('dd-macapp-hide', '1'); renderNav(); }
-    if (a === 'macapp') { try { await api('POST', '/api/mac-app'); G.update.macApp = true; renderNav(); toast('Added to Applications — drag it to your Dock'); } catch (err) { toast('Couldn’t make the app: ' + err.message); } }
+    if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; renderNav(); toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); } catch (err) { toast('Couldn’t make the app: ' + err.message); } }
   });
   if (G.connected) sync();
   setInterval(() => sync(), 5 * 60 * 1000);

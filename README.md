@@ -61,7 +61,8 @@ After that, updates are automatic.
 
 ## Open it without Terminal
 - **Mac:** start Podium once with `start.command`, then click **Add to Applications** in the sidebar (or Settings → Mac app).
-  Podium is now in your Applications folder and Launchpad. Drag it to your Dock. It opens with no Terminal window.
+  Podium is now in your Applications folder, Launchpad and your Dock (the Dock blinks once while it adds the icon). It opens with no Terminal window.
+  Already had the app? It's added to your Dock the next time Podium starts. If you remove it from the Dock, Podium leaves it removed.
   If you move the debate-desk folder, run `start.command` from the new place once and the app follows it.
 - **Windows:** double-click `Debate Desk.vbs`. To put it on your desktop: right-click it → Send to → Desktop (create shortcut).
 - Podium keeps running quietly after you close its window. **Settings → Quit Podium** stops it.

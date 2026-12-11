@@ -142,6 +142,22 @@ cd "$DIR" && nohup "$NODE" server.js --open >> "$LOG" 2>&1 &
   // Replace the launcher from before the rename, so only Podium.app is left.
   if (fs.existsSync(OLD_MAC_APP)) try { fs.rmSync(OLD_MAC_APP, { recursive: true, force: true }); } catch { }
 }
+// Pins Podium.app to the Dock, unless it is already there. Returns true if it added it.
+const DOCK_MARK = path.join(DATA, '.dock-added');
+function addToDock() {
+  const url = require('url').pathToFileURL(MAC_APP).href + '/';
+  let cur = '';
+  try { cur = execFileSync('defaults', ['read', 'com.apple.dock', 'persistent-apps'], { encoding: 'utf8' }); } catch { }
+  let added = false;
+  if (!cur.includes(url) && !cur.includes(MAC_APP)) {
+    execFileSync('defaults', ['write', 'com.apple.dock', 'persistent-apps', '-array-add',
+      `<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>${xmlEsc(url)}</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>`]);
+    try { execFileSync('killall', ['Dock']); } catch { } // the Dock restarts and shows the new icon
+    added = true;
+  }
+  try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(DOCK_MARK, new Date().toISOString()); } catch { }
+  return added;
+}
 
 /* ---------------- flows: Excel files + Dropbox folder ---------------- */
 // Dropbox's desktop app keeps a normal folder on your computer in sync, so saving
@@ -408,8 +424,9 @@ async function handleApi(req, res, u) {
   if (p === '/api/mac-app' && m === 'POST') {
     if (process.platform !== 'darwin') return send(res, 400, { error: 'This is for Macs' });
     try { installMacApp(); } catch (e) { return send(res, 500, { error: e.message }); }
-    exec(`open -R ${shq(MAC_APP)}`);
-    return send(res, 200, { ok: true, path: MAC_APP });
+    let dock = false;
+    try { addToDock(); dock = true; } catch { exec(`open -R ${shq(MAC_APP)}`); } // if the Dock can't be changed, show the app in Finder to drag instead
+    return send(res, 200, { ok: true, path: MAC_APP, dock });
   }
 
   if (p === '/api/flows/folder') {
@@ -566,7 +583,11 @@ function start() {
     console.log(`\n  Podium ${PKG.version} is running → ${ORIGIN}`);
     console.log(`  Google Calendar: ${creds() ? (readJSON(TOKEN_FILE, null) ? 'connected' : 'ready to connect') : 'not set up (see README.md)'}`);
     console.log('  Leave this window open while you use the app. Ctrl+C to quit.\n');
-    if (process.platform === 'darwin' && hasMacApp()) try { installMacApp(); } catch { } // keeps the app pointing at this folder
+    if (process.platform === 'darwin' && hasMacApp()) {
+      try { installMacApp(); } catch { } // keeps the app pointing at this folder
+      // Pin it to the Dock once for installs made before this was automatic. If you remove it later, it stays removed.
+      if (!fs.existsSync(DOCK_MARK)) try { addToDock(); } catch { }
+    }
     if (process.argv.includes('--open')) openApp();
   });
 }
