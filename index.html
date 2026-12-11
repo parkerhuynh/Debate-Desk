@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Podium</title>
+<meta name="description" content="Plan, research and flow your debate season in one app that runs on your own computer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect x='100' y='100' width='824' height='824' rx='185'/%3E%3Cpath d='M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z' fill='%23fff' fill-rule='evenodd'/%3E%3Cpath d='M332 320 712 270 712 304 332 354Z' fill='%230a84ff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#fff;--fg:#000;--mute:#6b6b6b;--line:#e4e4e4;--soft:#f5f5f5;--drop:#d93025;--ext:#188038;--hud:#0a84ff;--mark:#e6e6e6;
+--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;--sans:"Avenir Next",Avenir,"Gill Sans","Segoe UI",Candara,Calibri,sans-serif;--serif:Charter,"Bitstream Charter",Cambria,Georgia,serif;--disp:Futura,"Futura PT","Century Gothic","Avenir Next",sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff;--mute:#8a8a8a;--line:#222;--soft:#0d0d0d;--drop:#ff6b5e;--ext:#7fd99a;--hud:#5ac8fa;--mark:#2a2a2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--fg:#fff;--mute:#8a8a8a;--line:#222;--soft:#0d0d0d;--drop:#ff6b5e;--ext:#7fd99a;--hud:#5ac8fa;--mark:#2a2a2a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px;position:relative}
+.m{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.btn{position:relative;display:inline-flex;align-items:center;gap:10px;background:var(--fg);color:var(--bg);text-decoration:none;font-weight:700;font-size:16px;padding:14px 22px;min-height:52px;border:1px solid var(--fg);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,letter-spacing .25s}
+.btn.ghost{background:none;color:var(--fg)}
+.btn:hover,.btn:focus-visible{transform:scale(1.08);letter-spacing:.02em;box-shadow:0 0 0 4px var(--bg),0 0 0 5px var(--hud)}
+.btn.mag{transition:transform .12s linear,box-shadow .25s,letter-spacing .25s}
+.logo .lb{fill:var(--fg)}.logo .lf{fill:var(--bg)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:16px;padding-bottom:16px}
+.brand{font-weight:800;text-decoration:none;font-size:16px;letter-spacing:-.01em;display:inline-flex;align-items:center;gap:8px}
+.nav{display:flex;gap:18px;font-size:14px;font-weight:600;align-items:center}
+.nav a{text-decoration:none;transition:transform .25s;display:inline-block}
+.nav a:hover{transform:scale(1.15)}
+.nav a[aria-current]{text-decoration:underline;text-underline-offset:5px}
+code{font:13px var(--mono);background:var(--soft);padding:2px 5px}
+/* card-cutting marks: underline then highlight sweep in */
+.cut{background-image:linear-gradient(var(--mark),var(--mark)),linear-gradient(currentColor,currentColor);background-repeat:no-repeat;background-position:0 0,0 100%;background-size:0 100%,0 .06em;transition:background-size .7s cubic-bezier(.7,0,.2,1),color .3s .3s;padding:0 .06em}
+.cut.u{background-size:0 100%,100% .06em}
+.cut.on{background-size:100% 100%,100% .06em}
+.foot{border-top:1px solid var(--line);padding-top:28px;padding-bottom:44px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
+.foot p{margin:0 0 8px;font-size:14px}
+.foot a{text-decoration:none}.foot a:hover{text-decoration:underline}
+.foot .small{grid-column:1/-1;color:var(--mute);font-size:13px;margin:0}
+@keyframes rec{to{visibility:hidden}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.btn:hover,.nav a:hover{transform:none;transition:none}.cut{transition:none}}
+
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#intro{position:fixed;inset:0;z-index:80;display:grid;place-items:center;pointer-events:none;background:#000;animation:introOut 2s cubic-bezier(.7,0,.2,1) forwards}
+#intro svg{width:132px;height:132px;animation:logoIn 2s cubic-bezier(.7,0,.2,1) forwards}
+#intro .lb{fill:#000}#intro .lf{fill:#fff}
+#intro::after{content:"aff · neg";position:absolute;top:calc(50% + 86px);font:11px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:#fff;animation:capt 2s ease forwards}
+@keyframes logoIn{0%{transform:scale(.3);opacity:0}25%{transform:scale(1);opacity:1}52%{transform:scale(1)}100%{transform:scale(32);opacity:0}}
+@keyframes introOut{0%,52%{background:#000}78%{background:transparent}100%{background:transparent;visibility:hidden}}
+@keyframes capt{0%{opacity:0;letter-spacing:.8em}25%,45%{opacity:1;letter-spacing:.3em}55%,100%{opacity:0}}
+header.rv{animation:rv 1.5s .95s cubic-bezier(.7,0,.2,1) both}
+@keyframes rv{from{clip-path:circle(0% at 50% 45%)}to{clip-path:circle(160% at 50% 45%)}}
+#top>*{animation:up .9s cubic-bezier(.2,.8,.2,1) both}
+#top>*:nth-child(1){animation-delay:1.25s}#top>*:nth-child(2){animation-delay:1.35s}#top>*:nth-child(3){animation-delay:1.5s}#top>*:nth-child(4){animation-delay:1.6s}#top>*:nth-child(5){animation-delay:1.7s}
+@keyframes up{from{opacity:0;transform:translateY(28px)}}
+#title .box{background:none;display:inline-block}
+/* the lines under the title read like the body of a cut card */
+.card{font:16px/1.65 var(--serif);color:var(--mute);margin:0 0 30px;max-width:60ch}
+.card .tag{display:block;font:700 19px/1.35 var(--serif);color:var(--fg);margin:0 0 4px}
+.card .ct{display:block;font:12px/1.5 var(--serif);margin:0 0 10px;overflow-wrap:anywhere}
+.card .ct b{color:var(--fg);font-size:15px}
+.card .sm{font-size:10px}
+.card u{color:var(--fg);text-decoration-thickness:1px;text-underline-offset:3px;background:linear-gradient(var(--mark),var(--mark)) no-repeat 0 0/0 100%;transition:background-size .8s cubic-bezier(.7,0,.2,1)}
+.card.lit u{background-size:100% 100%}
+.card u:nth-of-type(2){transition-delay:.25s}.card u:nth-of-type(3){transition-delay:.5s}.card u:nth-of-type(4){transition-delay:.75s}
+.card u b{font-weight:700}
+@media (prefers-reduced-motion:reduce){.card u{background-size:100% 100%;transition:none}}
+#tc{position:absolute;left:0;top:0;pointer-events:none}
+#title.pt .cut{color:transparent}#title .box{position:relative}
+.cite{font:15px/1.6 var(--serif);color:var(--mute);margin:0 0 28px;max-width:62ch}
+.cite b{font:800 17px var(--sans);color:var(--fg)}
+@media (prefers-reduced-motion:reduce){#intro{display:none}header.rv,#top>*{animation:none}}
+</style>
+</head>
+<body>
+<div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></div>
+<header class="rv">
+  <div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="setup.html">Get it running</a><a href="disclaimer.html">Credits</a></nav></div>
+  <div class="wrap" id="top" style="padding-top:clamp(48px,9vw,120px);padding-bottom:clamp(40px,7vw,96px)">
+    <p class="m" style="margin:0 0 18px">// aff vs neg · runs on your computer · mac + windows · free</p>
+    <h1 id="title" style="position:relative;font-size:clamp(64px,14vw,184px);line-height:.88;letter-spacing:-.02em;font-weight:700;font-family:var(--disp);margin:0 0 28px"><span style="display:block"><span class="cut box">Podium.</span></span></h1>
+    <p class="card" id="card"><span class="tag">Podium runs your whole season from one app on your own computer.</span><span class="ct"><b>Huynh 26</b> [Parker Huynh, creator of Podium, "Podium: Plan, Research and Flow Your Season," GitHub, 12/11/2026, https://github.com/parkerhuynh/Podium]</span><span class="sm">It is a black and white app that opens in your browser, and</span> <u>it keeps <b>your tasks</b>, research maps,</u> <span class="sm">a card search that runs on Logos,</span> <u><b>your hours</b> and <b>your flows</b> in one place.</u> <span class="sm">Everything is saved in a folder on your laptop, and</span> <u>none of it ever leaves your computer.</u></p>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+      <a class="btn dlb" href="https://github.com/parkerhuynh/Podium/archive/refs/heads/main.zip"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>Download</a>
+      <a class="btn ghost" href="setup.html">Get it running</a>
+      <span class="m" id="dlmsg" aria-live="polite"></span>
+    </div>
+  </div>
+</header>
+
+<style>
+.hud{position:relative;border:1px solid var(--line);background:var(--bg)}
+.hud .c{position:absolute;width:14px;height:14px;border:0 solid var(--fg)}
+.hud .c.a{top:-1px;left:-1px;border-top-width:2px;border-left-width:2px}.hud .c.b{top:-1px;right:-1px;border-top-width:2px;border-right-width:2px}
+.hud .c.d{bottom:-1px;left:-1px;border-bottom-width:2px;border-left-width:2px}.hud .c.e{bottom:-1px;right:-1px;border-bottom-width:2px;border-right-width:2px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);font-size:13px;position:relative}
+.row>div{padding:10px 12px;border-right:1px solid var(--line)}.row>div:last-child{border-right:0}
+.row p{margin:0 0 9px}
+.scan{position:absolute;left:0;right:0;height:1px;background:var(--hud);opacity:.5;top:0;animation:scan 4s linear infinite;pointer-events:none}
+@keyframes scan{to{top:100%}}
+.blink{color:var(--drop);font-weight:700;animation:rec 1.2s steps(2,start) infinite}
+@media (max-width:640px){.row{grid-template-columns:repeat(2,1fr)}.row>div:nth-child(n+3){border-top:1px solid var(--line)}.row>div:nth-child(2){border-right:0}}
+@media (prefers-reduced-motion:reduce){.scan,.blink{animation:none}}
+</style>
+<section class="wrap" style="padding-bottom:72px">
+  <p class="m" style="margin:0 0 12px">// live flow</p>
+  <div class="hud" id="flow">
+    <span class="c a"></span><span class="c b"></span><span class="c d"></span><span class="c e"></span>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)">
+      <span class="m" style="color:var(--fg)">flow / manufacturing da</span>
+      <span class="m"><span style="color:var(--fg)">1AR</span> <span id="sp">5:00</span> · aff prep 2:10 · neg prep 0:48</span>
+    </div>
+    <div class="row" id="flowrow">
+      <div><p class="m">1NC</p><p id="a1">* Manufacturing is growing now</p><p id="a2">Single payer raises labor costs</p><p id="a3">Industrial base decline kills deterrence</p></div>
+      <div><p class="m">2AC</p><p id="b1">Non-unique: reshoring is slowing</p><p id="b2">Turn: employers stop paying for health plans</p><p style="color:var(--mute)">—</p></div>
+      <div><p class="m">Block</p><p id="c1" style="color:var(--ext)">Extend the uniqueness card</p><p id="c2">Turn assumes wages don't rise</p><p>Impact outweighs on magnitude</p></div>
+      <div><p class="m">1AR</p><p>Reshoring numbers postdate their card</p><p style="color:var(--mute)">—</p><p class="blink">DROPPED: impact</p></div>
+      <div class="scan"></div>
+    </div>
+  </div>
+  <p class="m" style="margin:10px 0 0">the flow page marks anything left unanswered once the next speech ends.</p>
+</section>
+
+<style>
+.band{border-top:1px solid var(--line);padding:72px 0}
+.band h2{font-size:clamp(30px,4.4vw,52px);letter-spacing:-.015em;line-height:1;margin:0 0 12px;font-weight:700;font-family:var(--disp)}
+.sub{color:var(--mute);margin:0 0 36px;max-width:58ch}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px}
+.shot{margin:0;border:1px solid var(--fg);background:var(--bg);transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s;transform-style:preserve-3d;will-change:transform}
+.shot:hover{transform:scale(1.04);box-shadow:0 30px 60px -30px rgba(0,0,0,.45),0 0 0 1px var(--hud);z-index:2;position:relative}
+.shot .chrome{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.shot .chrome i{width:8px;height:8px;border:1px solid var(--fg);border-radius:50%}
+.shot .chrome span{margin-left:auto}
+.shot .vp{height:230px;overflow:hidden;position:relative}
+.shot .scr{height:100%;display:flex;font-size:12px;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.shot:hover .scr{transform:scale(1.12)}
+.shot .side{width:74px;border-right:1px solid var(--line);padding:10px 8px;font:10px/2 var(--mono);color:var(--mute);flex:none}
+.shot .side b{display:block;color:var(--bg);background:var(--fg);padding:0 4px;font-weight:400}
+.shot .main{flex:1;padding:12px 14px;overflow:hidden}
+.shot figcaption{padding:12px 14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.shot figcaption b{color:var(--fg)}
+.tk{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.tk i{width:11px;height:11px;border:1px solid var(--fg);flex:none}
+.tk.done{color:var(--mute);text-decoration:line-through}.tk.done i{background:var(--fg)}
+.tg{margin-left:auto;font:9px var(--mono);text-transform:uppercase;border:1px solid var(--line);padding:1px 4px;color:var(--mute)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.cal div{background:var(--bg);height:30px;padding:2px 3px;font:9px var(--mono);color:var(--mute);overflow:hidden}
+.cal div s{display:block;text-decoration:none;color:var(--bg);background:var(--fg);font-size:8px;padding:0 2px;margin-top:1px;white-space:nowrap}
+.cal div s.g{background:var(--hud)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:120px;border-bottom:1px solid var(--fg)}
+.bars span{flex:1;background:var(--fg);display:flex;flex-direction:column;justify-content:flex-end}
+.bars span em{display:block;background:var(--hud)}
+.hl{background:#ffe94d;color:#000}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.f{position:relative;padding:22px 20px 24px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);transition:background .25s}
+.f h3{margin:14px 0 6px;font-size:18px;letter-spacing:-.01em}
+.f p{margin:0;color:var(--mute);font-size:15px}
+.f .k{font:12px/1 var(--mono);display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid var(--fg)}
+.f::before,.f::after{content:"";position:absolute;width:12px;height:12px;border:0 solid var(--hud);opacity:0;transition:opacity .2s,transform .25s}
+.f::before{top:6px;left:6px;border-top-width:2px;border-left-width:2px;transform:translate(6px,6px)}
+.f::after{bottom:6px;right:6px;border-bottom-width:2px;border-right-width:2px;transform:translate(-6px,-6px)}
+.f:hover::before,.f:hover::after,.f.on::before,.f.on::after{opacity:1;transform:none}
+.f.on{background:var(--soft)}.f.on .k{background:var(--fg);color:var(--bg)}
+</style>
+<section class="band" id="screens">
+  <div class="wrap">
+    <p class="m" style="margin:0 0 12px">// a look inside</p>
+    <h2>What you get.</h2>
+    <p class="sub">Drawings of the main pages. Hover one to look closer.</p>
+    <div class="shots">
+      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">1 tasks</span></div>
+        <div class="vp"><div class="scr"><div class="side"><b>Tasks</b>Calendar<br>Map<br>Tracker<br>Prep<br>Cards<br>Flow</div>
+        <div class="main"><p class="m" style="margin:0 0 6px">today · 4 left</p>
+          <div class="tk"><i></i>Cut uniqueness cards for the DA<span class="tg">debate</span></div>
+          <div class="tk"><i></i>Supreme Court slides<span class="tg">school</span></div>
+          <div class="tk done"><i></i>Redo the CP 1NC shell<span class="tg">debate</span></div>
+          <div class="tk"><i></i>Flow practice round, 7 pm<span class="tg">debate</span></div>
+          <div class="tk"><i></i>Read the K lit<span class="tg">debate</span></div>
+          <p class="m" style="margin:10px 0 0;color:var(--hud)">▶ timer 00:42:18</p></div></div></div>
+        <figcaption><b>Tasks.</b> Type, press Enter, tag it and time it.</figcaption></figure>
+
+      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">2 calendar</span></div>
+        <div class="vp"><div class="scr"><div class="side">Tasks<b>Calendar</b>Map<br>Tracker<br>Prep<br>Cards<br>Flow</div>
+        <div class="main"><p class="m" style="margin:0 0 6px">december 2026</p>
+          <div class="cal"><div>1</div><div>2</div><div>3<s>DA cards</s></div><div>4</div><div>5<s class="g">Tournament</s></div><div>6<s class="g">Tournament</s></div><div>7<s class="g">Practice</s></div><div>8</div><div>9<s>Slides due</s></div><div>10</div><div>11<s>K file</s></div><div>12</div><div>13</div><div>14<s class="g">Practice</s></div><div>15</div><div>16<s>CP shell</s></div><div>17</div><div>18</div><div>19<s class="g">Tournament</s></div><div>20</div><div>21</div></div>
+          <p class="m" style="margin:8px 0 0">■ tasks <span style="color:var(--hud)">■ google calendar</span></p></div></div></div>
+        <figcaption><b>Calendar.</b> Tasks and Google Calendar together, synced both ways.</figcaption></figure>
+
+      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">3 research map</span></div>
+        <div class="vp"><div class="scr"><div class="side">Tasks<br>Calendar<b>Map</b>Tracker<br>Prep<br>Cards<br>Flow</div>
+        <div class="main" style="padding:0;position:relative;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:14px 14px">
+          <svg viewBox="0 0 300 230" width="100%" height="100%" style="position:absolute;inset:0" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="1"><path d="M150 48 L70 110 M150 48 L150 110 M150 48 L235 110 M70 132 L70 175 M235 132 L235 175"/></g>
+            <g font-family="ui-monospace,Menlo,monospace" font-size="9" fill="currentColor">
+              <rect x="95" y="26" width="110" height="22" fill="var(--fg)"/><text x="150" y="40" text-anchor="middle" fill="var(--bg)">Manufacturing DA</text>
+              <rect x="25" y="110" width="90" height="22" fill="var(--bg)" stroke="currentColor"/><text x="70" y="124" text-anchor="middle">Uniqueness</text>
+              <rect x="110" y="110" width="80" height="22" fill="var(--bg)" stroke="currentColor"/><text x="150" y="124" text-anchor="middle">Link</text>
+              <rect x="195" y="110" width="80" height="22" fill="var(--bg)" stroke="currentColor"/><text x="235" y="124" text-anchor="middle">Impact</text>
+              <rect x="20" y="175" width="100" height="22" fill="var(--bg)" stroke="var(--hud)" stroke-dasharray="3 2"/><text x="70" y="189" text-anchor="middle" fill="var(--hud)">+ find 2 cards</text>
+              <rect x="190" y="175" width="90" height="22" fill="var(--bg)" stroke="currentColor"/><text x="235" y="189" text-anchor="middle">Deterrence</text>
+            </g></svg></div></div></div>
+        <figcaption><b>Research map.</b> Lay out a position as boxes, with sources and to-dos on each one.</figcaption></figure>
+
+      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">4 tracker</span></div>
+        <div class="vp"><div class="scr"><div class="side">Tasks<br>Calendar<br>Map<b>Tracker</b>Prep<br>Cards<br>Flow</div>
+        <div class="main"><div style="display:flex;justify-content:space-between;margin:0 0 10px"><div><p class="m" style="margin:0">this week</p><p style="margin:0;font-size:24px;font-weight:900;letter-spacing:-.03em">11h 20m</p></div><div style="text-align:right"><p class="m" style="margin:0">debate goal</p><p style="margin:0;font-size:24px;font-weight:900;letter-spacing:-.03em">8 / 10h</p></div></div>
+          <div class="bars"><span style="height:40%"><em style="height:30%"></em></span><span style="height:65%"><em style="height:20%"></em></span><span style="height:30%"></span><span style="height:80%"><em style="height:35%"></em></span><span style="height:55%"><em style="height:15%"></em></span><span style="height:20%"></span><span style="height:90%"><em style="height:25%"></em></span><span style="height:70%"><em style="height:40%"></em></span><span style="height:45%"></span><span style="height:60%"><em style="height:30%"></em></span><span style="height:35%"><em style="height:10%"></em></span><span style="height:75%"></span><span style="height:85%"><em style="height:35%"></em></span><span style="height:50%"><em style="height:20%"></em></span></div>
+          <p class="m" style="margin:8px 0 0">14 days · ■ debate <span style="color:var(--hud)">■ school</span></p></div></div></div>
+        <figcaption><b>Tracker.</b> See where your hours go and keep a weekly debate goal.</figcaption></figure>
+
+      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">6 card search</span></div>
+        <div class="vp"><div class="scr"><div class="side">Tasks<br>Calendar<br>Map<br>Tracker<br>Prep<b>Cards</b>Flow</div>
+        <div class="main"><div style="border:1px solid var(--fg);padding:5px 8px;font:11px var(--mono);margin:0 0 10px">single payer manufacturing jobs ▏</div>
+          <p style="margin:0 0 4px;font-weight:800;font-size:13px">Single payer frees employers from health costs, which boosts hiring</p>
+          <p style="margin:0 0 6px;font-size:11px;color:var(--mute)"><b style="color:var(--fg)">Author 22</b> · cite and date</p>
+          <p style="margin:0;font:11px/1.6 Georgia,serif;color:var(--mute)">Employer-sponsored coverage <u class="hl" style="color:#000">raises the cost of every new hire</u>, and that cost lands hardest on <u class="hl">manufacturers competing</u> with firms abroad that pay nothing toward health care, so …</p>
+          <p class="m" style="margin:8px 0 0;color:var(--hud)">copy card · read-through only</p></div></div></div>
+        <figcaption><b>Card search.</b> Search the Logos database and copy cards with highlighting kept.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+
+<section class="band" id="inside">
+  <div class="wrap">
+    <p class="m" style="margin:0 0 12px">// inside</p>
+    <h2>Press 1 to 7.</h2>
+    <p class="sub">Each number opens a page in the app. Try them here too.</p>
+    <div class="grid" id="feats">
+      <div class="f" data-k="1"><span class="k">1</span><h3>Tasks</h3><p>Type, press Enter. Tag it Debate, School, Work or Personal and start a timer on it.</p></div>
+      <div class="f" data-k="2"><span class="k">2</span><h3>Calendar</h3><p>Your tasks and Google Calendar in one month view. Dated tasks sync both ways.</p></div>
+      <div class="f" data-k="3"><span class="k">3</span><h3>Research map</h3><p>A whiteboard for arguments. Link boxes, attach sources, or start from an aff, DA, CP, K, T or theory board.</p></div>
+      <div class="f" data-k="4"><span class="k">4</span><h3>Tracker</h3><p>Hours per day and week, a 14-day chart by category, and a weekly debate goal.</p></div>
+      <div class="f" data-k="5"><span class="k">5</span><h3>Debate prep</h3><p>The 2026–27 topic, how each position works and how to answer it, speeches, theory and cutting cards.</p></div>
+      <div class="f" data-k="6"><span class="k">6</span><h3>Card search</h3><p>Search the free Logos database, or jump to Haku, and paste cards into Verbatim with the highlighting kept.</p></div>
+      <div class="f" data-k="7"><span class="k">7</span><h3>Flow</h3><p>Works like a spreadsheet, times every speech and prep, flags drops, saves to Dropbox or Excel.</p></div>
+      <div class="f" data-k="0"><span class="k">↻</span><h3>Updates</h3><p>Pulls new versions from GitHub when you open it. Your data folder stays put, with a daily backup.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="get">
+  <div class="wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px;align-items:end">
+    <div><p class="m" style="margin:0 0 12px">// download</p><h2>Get Podium.</h2>
+      <p class="sub" style="margin:0">Free for Mac and Windows. You need Node.js, and setup takes about five minutes.</p></div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-start">
+      <a class="btn dlb" href="https://github.com/parkerhuynh/Podium/archive/refs/heads/main.zip">Download the zip</a>
+      <a class="btn ghost" href="setup.html">Setup guide</a>
+    </div>
+  </div>
+</section>
+
+<footer class="wrap foot">
+  <div><p class="m">Podium 1.6.3</p><p>Plan, research and flow your season.</p><p><a href="https://github.com/parkerhuynh/Podium/archive/refs/heads/main.zip">Download</a> · <a href="setup.html">Get it running</a> · <a href="https://github.com/parkerhuynh/Podium">GitHub</a></p></div>
+  <div><p class="m">legal</p><p><a href="terms.html">Terms of Service</a></p><p><a href="privacy.html">Privacy Policy</a></p><p><a href="cookies.html">Cookies</a></p><p><a href="disclaimer.html">Disclaimers and credits</a></p></div>
+  <div><p class="m">card data</p><p>Card search runs on <b>Logos</b>, the free community card database.</p><p>Also links out to <b>Haku</b> (haku.cards).</p></div>
+  <div><p class="m">contact</p><p><a href="https://github.com/parkerhuynh/Podium/issues">GitHub Issues</a></p><p>Bugs, ideas or takedown requests.</p></div>
+  <p class="small">Podium is an independent student project, not affiliated with Logos, Haku, Google, Dropbox, GitHub or any debate league. Check every card against its source before you read it.</p>
+</footer>
+
+<style>
+#ret{position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:50;opacity:0;transition:opacity .2s,width .2s,height .2s,margin .2s}
+#ret .ring{position:absolute;inset:0;border:1px dashed var(--hud);border-radius:50%;animation:spin 6s linear infinite}
+#ret .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--hud)}
+#ret .xy{position:absolute;left:52px;top:14px;font:10px var(--mono);color:var(--hud);white-space:nowrap;letter-spacing:.08em}
+#ret.big{width:64px;height:64px;margin:-32px 0 0 -32px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (pointer:coarse){#ret{display:none}}
+@media (prefers-reduced-motion:reduce){#ret{display:none}}
+</style>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="ret" aria-hidden="true"><div class="ring"></div><div class="dot"></div><div class="xy" id="xy"></div></div>
+
+<script>
+/* buttons lean toward the cursor */
+(()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches||!matchMedia('(pointer:fine)').matches)return;
+document.querySelectorAll('.btn').forEach(b=>{b.addEventListener('pointermove',e=>{const r=b.getBoundingClientRect();
+  b.classList.add('mag');b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px) scale(1.08)`});
+  b.addEventListener('pointerleave',()=>{b.classList.remove('mag');b.style.transform=''})})})();
+
+(()=>{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let FG=css('--fg'),HUD=css('--hud');
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{FG=css('--fg');HUD=css('--hud')});
+const mouse={x:-9999,y:-9999,px:0,py:0};
+addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.px=e.pageX;mouse.py=e.pageY});
+document.addEventListener('pointerleave',()=>{mouse.x=mouse.y=-9999});
+
+/* hero: cut the title like a card once the intro is done */
+setTimeout(()=>document.getElementById('card').classList.add('lit'),reduce?0:2900);
+
+let s=300;const sp=document.getElementById('sp');setInterval(()=>{s=s<=0?300:s-1;sp.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},1000);
+
+/* background: a quiet dot field that leans away from the cursor */
+const bg=document.getElementById('bg'),bx=bg.getContext('2d');let W,H,dpr,dots=[];
+function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;bg.width=W*dpr;bg.height=H*dpr;bx.setTransform(dpr,0,0,dpr,0,0);
+  dots=[];const g=34;for(let y=g/2;y<H;y+=g)for(let x=g/2;x<W;x+=g)dots.push({x,y})}
+size();addEventListener('resize',size);
+function draw(){bx.clearRect(0,0,W,H);for(const d of dots){const dx=d.x-mouse.x,dy=d.y-mouse.y,dist=Math.hypot(dx,dy),k=Math.max(0,1-dist/140);
+  const px=d.x+(dist?dx/dist:0)*k*10,py=d.y+(dist?dy/dist:0)*k*10;bx.globalAlpha=.14+k*.6;bx.fillStyle=k>.05?HUD:FG;bx.fillRect(px-.75,py-.75,1.5+k,1.5+k)}
+  bx.globalAlpha=1}
+
+/* title: letters are made of particles that scatter from the cursor and settle back; a click breaks them apart */
+const title=document.getElementById('title');let tc,tx,parts=[];
+function buildTitle(){if(reduce)return;if(!tc){tc=document.createElement('canvas');tc.id='tc';tc.setAttribute('aria-hidden','true');title.appendChild(tc);tx=tc.getContext('2d')}
+  title.classList.remove('pt');const R=title.getBoundingClientRect();const w=Math.ceil(R.width),h=Math.ceil(R.height)+20;
+  tc.width=w*dpr;tc.height=h*dpr;tc.style.width=w+'px';tc.style.height=h+'px';tx.setTransform(dpr,0,0,dpr,0,0);tx.clearRect(0,0,w,h);
+  tx.fillStyle='#000';tx.textBaseline='alphabetic';
+  title.querySelectorAll('.cut').forEach(sp=>{const r=sp.getBoundingClientRect(),cs=getComputedStyle(sp);tx.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    tx.letterSpacing=cs.letterSpacing;const m=tx.measureText(sp.textContent);tx.fillText(sp.textContent,r.left-R.left+parseFloat(cs.paddingLeft),r.top-R.top+(r.height+m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2)});
+  const img=tx.getImageData(0,0,w*dpr,h*dpr).data,st=Math.max(3,Math.round(w/260));parts=[];
+  for(let y=0;y<h;y+=st)for(let x=0;x<w;x+=st){if(img[(Math.round(y*dpr)*w*dpr+Math.round(x*dpr))*4+3]>128)parts.push({hx:x,hy:y,x,y,vx:0,vy:0,s:st*.8})}
+  if(parts.length)title.classList.add('pt')}
+function drawTitle(){if(!parts.length)return;const R=tc.getBoundingClientRect(),mx=mouse.x-R.left,my=mouse.y-R.top;
+  tx.clearRect(0,0,tc.width,tc.height);tx.fillStyle=FG;
+  for(const p of parts){const dx=p.x-mx,dy=p.y-my,d2=dx*dx+dy*dy;if(d2<8100){const d=Math.sqrt(d2)||1,f=(90-d)/90*2.2;p.vx+=dx/d*f;p.vy+=dy/d*f}
+    p.vx+=(p.hx-p.x)*.06;p.vy+=(p.hy-p.y)*.06;p.vx*=.82;p.vy*=.82;p.x+=p.vx;p.y+=p.vy;tx.fillRect(p.x,p.y,p.s,p.s)}}
+title.addEventListener('click',e=>{const R=tc&&tc.getBoundingClientRect();if(!R)return;for(const p of parts){const dx=p.x-(e.clientX-R.left),dy=p.y-(e.clientY-R.top),d=Math.hypot(dx,dy)||1;p.vx+=dx/d*(14+Math.random()*10);p.vy+=dy/d*(14+Math.random()*10)}});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(buildTitle,200)});
+
+/* download buttons type a short log */
+const msg=document.getElementById('dlmsg');
+document.querySelectorAll('.dlb').forEach(b=>b.addEventListener('click',()=>{if(!msg)return;const lines=['request sent','downloading the zip','done. check your downloads'];let i=0;msg.style.color='var(--hud)';
+  const go=()=>{msg.textContent='> '+lines[i++];if(i<lines.length)setTimeout(go,450)};go()}));
+
+/* reticle */
+const ret=document.getElementById('ret'),xy=document.getElementById('xy');let rx=-100,ry=-100;
+document.addEventListener('pointerover',e=>{ret.classList.toggle('big',!!e.target.closest('a,button,.f,.shot'))});
+function drawRet(){if(mouse.x<-1000){ret.style.opacity=0;return}ret.style.opacity=1;rx+=(mouse.x-rx)*.25;ry+=(mouse.y-ry)*.25;
+  ret.style.transform=`translate(${rx}px,${ry}px)`;xy.textContent=`x${String(Math.round(mouse.px)).padStart(4,'0')} y${String(Math.round(mouse.py)).padStart(4,'0')}`}
+
+/* screens tilt toward the cursor */
+if(!reduce&&matchMedia('(pointer:fine)').matches)document.querySelectorAll('.shot').forEach(el=>{
+  el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+    el.style.transform=`perspective(900px) rotateY(${x*8}deg) rotateX(${-y*8}deg) scale(1.04)`;el.querySelector('.scr').style.transformOrigin=`${(x+.5)*100}% ${(y+.5)*100}%`});
+  el.addEventListener('pointerleave',()=>{el.style.transform=''})});
+
+/* keys 1-7 light up pages */
+const feats=[...document.querySelectorAll('.f')];
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^[1-7]$/.test(e.key)){feats.forEach(f=>f.classList.toggle('on',f.dataset.k===e.key));document.getElementById('inside').scrollIntoView({block:'start'})}});
+
+function loop(){draw();drawTitle();drawRet();requestAnimationFrame(loop)}
+if(reduce)draw();else loop();
+(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(buildTitle,reduce?0:3300));
+})();
+</script>
+</body>
+</html>

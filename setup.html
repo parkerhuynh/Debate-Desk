@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get it running · Podium</title>
+<meta name="description" content="Install and start Podium on Mac or Windows.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect x='100' y='100' width='824' height='824' rx='185'/%3E%3Cpath d='M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z' fill='%23fff' fill-rule='evenodd'/%3E%3Cpath d='M332 320 712 270 712 304 332 354Z' fill='%230a84ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html">Home</a><a href="setup.html" aria-current="page">Get it running</a><a href="disclaimer.html">Credits</a></nav></div></header>
+<main class="wrap doc">
+  <section>
+  <p class="m">// prep time · about 5 minutes</p>
+  <h1>Get it <span>running.</span></h1>
+  <p class="lead">Four steps from download to your first flow. Google Calendar is optional and can wait.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;margin:0 0 48px"><a class="btn" href="https://github.com/parkerhuynh/Podium/archive/refs/heads/main.zip">Download the zip</a><a class="btn ghost" href="https://github.com/parkerhuynh/Podium">View on GitHub</a></div>
+  <div class="steps">
+    <div class="step"><div class="n">1<small>30 sec</small></div><div><h2>Install Node.js</h2><p>Podium runs on Node.js, which is free. Go to <a href="https://nodejs.org">nodejs.org</a>, download the <b>LTS</b> version and install it. Nothing else to install.</p></div></div>
+    <div class="step"><div class="n">2<small>30 sec</small></div><div><h2>Download and unzip</h2><p>Get the zip above, or on GitHub click the green <b>Code</b> button, then <b>Download ZIP</b>. Unzip it.</p><p class="tip"><b>Mac:</b> move the folder into your home folder (Finder, Go, Home). macOS blocks Terminal in Downloads, Documents and Desktop.</p></div></div>
+    <div class="step"><div class="n">3<small>1 min</small></div><div><h2>Start it</h2>
+      <div class="os">
+        <div><h3>Mac</h3><ol><li>Double-click <code>start.command</code>.</li><li>If macOS blocks it, right-click it, choose <b>Open</b>, then <b>Open</b> again.</li><li>Click <b>Add to Applications</b> in the sidebar to open it from the Dock with no Terminal.</li></ol></div>
+        <div><h3>Windows</h3><ol><li>Double-click <code>start.bat</code>.</li><li>Later, open it with <code>Debate Desk.vbs</code>.</li><li>Right-click that file, Send to, Desktop, for a shortcut.</li></ol></div>
+        <div><h3>Anything else</h3><ol><li>Open a terminal in the folder.</li><li>Run <code>npm start</code>.</li></ol></div>
+      </div>
+      <p class="tip">It opens at <code>127.0.0.1:4317</code>. Keep the small terminal window open while you use it.</p></div></div>
+    <div class="step"><div class="n">4<small>10 sec</small></div><div><h2>Agree and go</h2><p>The first time it opens, Podium asks you to agree to the <a href="terms.html">Terms of Service</a> and <a href="privacy.html">Privacy Policy</a>. Tick the box, press <b>Agree and continue</b>, and press <b>7</b> to start a flow.</p></div></div>
+  </div>
+  </section>
+
+  <section style="margin-top:72px">
+  <p class="m">// optional</p>
+  <h2 style="font-size:clamp(30px,4.4vw,48px);letter-spacing:-.035em;line-height:1;margin:6px 0 10px;font-weight:700;font-family:var(--disp)">Connect <span>Google Calendar.</span></h2>
+  <p class="lead">A one-time setup, about 5 minutes. Google makes every app use its own sign-in client, so you make yours.</p>
+  <div class="steps">
+    <div class="step"><div class="n">A</div><div><h2>Make a project</h2><p>Go to <a href="https://console.cloud.google.com">console.cloud.google.com</a> and create a project with any name.</p></div></div>
+    <div class="step"><div class="n">B</div><div><h2>Turn on the Calendar API</h2><p><b>APIs and Services, Library</b>, search <b>Google Calendar API</b>, then <b>Enable</b>.</p></div></div>
+    <div class="step"><div class="n">C</div><div><h2>Set up the consent screen</h2><p><b>Google Auth Platform, Branding</b>: pick <b>External</b>, enter an app name and your email. Under <b>Audience</b>, add your Google account as a <b>Test user</b>.</p></div></div>
+    <div class="step"><div class="n">D</div><div><h2>Make a Desktop client</h2><p><b>Clients, Create client</b>, type <b>Desktop app</b>, <b>Create</b>, then <b>Download JSON</b>. Rename the file <code>google-credentials.json</code> and put it next to <code>server.js</code>.</p></div></div>
+    <div class="step"><div class="n">E</div><div><h2>Connect</h2><p>Restart Podium and click <b>Connect</b> at the bottom left. Google says the app is unverified; it's your own, so click <b>Continue</b>.</p><p class="tip">In Testing mode Google makes you reconnect every 7 days. To stop that, go to <b>Audience</b> and click <b>Publish app</b>.</p></div></div>
+  </div>
+  </section>
+
+  <section style="margin-top:72px">
+  <p class="m">// after that</p>
+  <h2 style="font-size:clamp(30px,4.4vw,48px);letter-spacing:-.035em;line-height:1;margin:6px 0 24px;font-weight:700;font-family:var(--disp)">Good to <span>know.</span></h2>
+  <div class="os">
+    <div><h3>Updates</h3><p style="color:var(--mute);margin:0">It installs new versions from GitHub when you open it, and shows <b style="color:var(--fg)">Update now</b> in the sidebar. Turn that off in Settings, Updates. On 1.2.0 or older, run <code>update.command</code> or <code>update.bat</code> once.</p></div>
+    <div><h3>Your data</h3><p style="color:var(--mute);margin:0">Everything is in <code>data/state.json</code>, with a daily backup in <code>data/backups</code> for 30 days. Updates never touch it.</p></div>
+    <div><h3>Quitting</h3><p style="color:var(--mute);margin:0">It keeps running quietly after you close the window. <b style="color:var(--fg)">Settings, Quit Debate Desk</b> stops it.</p></div>
+    <div><h3>Stuck?</h3><p style="color:var(--mute);margin:0">Post on <a href="https://github.com/parkerhuynh/Podium/issues">GitHub Issues</a> with what you see on screen.</p></div>
+  </div>
+  </section>
+</main>
+<footer class="wrap foot">
+  <div><p class="m">Podium 1.6.3</p><p>Plan, research and flow your season.</p><p><a href="https://github.com/parkerhuynh/Podium/archive/refs/heads/main.zip">Download</a> · <a href="setup.html">Get it running</a> · <a href="https://github.com/parkerhuynh/Podium">GitHub</a></p></div>
+  <div><p class="m">legal</p><p><a href="terms.html">Terms of Service</a></p><p><a href="privacy.html">Privacy Policy</a></p><p><a href="cookies.html">Cookies</a></p><p><a href="disclaimer.html">Disclaimers and credits</a></p></div>
+  <div><p class="m">card data</p><p>Card search runs on <b>Logos</b>, the free community card database.</p><p>Also links out to <b>Haku</b> (haku.cards).</p></div>
+  <div><p class="m">contact</p><p><a href="https://github.com/parkerhuynh/Podium/issues">GitHub Issues</a></p><p>Bugs, ideas or takedown requests.</p></div>
+  <p class="small">Podium is an independent student project, not affiliated with Logos, Haku, Google, Dropbox, GitHub or any debate league. Check every card against its source before you read it.</p>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
