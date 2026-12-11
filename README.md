@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/podium-readme-banner.png">
+  <img alt="Podium: plan, research, flow your season" src=".github/podium-readme-banner-light.png">
+</picture>
+
 # Podium
 
 A complete workspace for all debate related needs. A to-do list, calendar, debate research map and work tracker in one cohesive app perfect for before, after, and during tournament day.
