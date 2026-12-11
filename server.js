@@ -747,7 +747,10 @@ async function engineSend(req, res) {
   const out = o => { try { res.write(JSON.stringify(o) + '\n'); } catch { } };
   const started = Date.now();
   const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: process.env.CLAUDE_CODE_ENTRYPOINT || 'podium' };
-  if (process.platform !== 'win32') env.PATH = [path.dirname(claude), '/opt/homebrew/bin', '/usr/local/bin', env.PATH || ''].join(':');
+  // Started from the Dock or at login, Podium has a short PATH; Claude Code (and the engine's python3) need node and friends.
+  let real = claude; try { real = fs.realpathSync(claude); } catch { }
+  if (process.platform !== 'win32') env.PATH = [...new Set([path.dirname(claude), path.dirname(real), path.dirname(process.execPath),
+    '/opt/homebrew/bin', '/usr/local/bin', homeP('.local', 'bin'), '/usr/bin', '/bin', ...(env.PATH || '').split(':')])].filter(Boolean).join(':');
   const win = process.platform === 'win32' && /\.(cmd|bat)$/i.test(claude);
   const child = spawn(win ? `"${claude}"` : claude, win ? args.map(a => `"${a.replace(/"/g, '""')}"`) : args, { cwd: dir, env, shell: win, windowsHide: true });
   const id = b.runId || String(child.pid);
@@ -782,6 +785,7 @@ async function engineSend(req, res) {
     if (result && !result.is_error) out({ type: 'done', session: result.session_id, cost: result.total_cost_usd, files });
     else {
       const msg = (result && (result.result || (result.errors || []).join(' '))) || err.trim().split('\n').slice(-3).join(' ') || `Claude Code stopped (code ${code})`;
+      console.log('  Engine error: ' + msg + (err ? '\n  ' + err.trim().slice(-1500) : ''));
       out({ type: 'error', message: /log ?in|logged in|authenticat|\/login/i.test(msg) ? 'Claude Code isn’t signed in. Open Terminal, run claude, and sign in once.' : msg, stopped: child.killed, session: result && result.session_id, files });
     }
     res.end();
