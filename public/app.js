@@ -979,6 +979,7 @@ function openAppSettings() {
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–7 switch pages.</p></div>
+    <div><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button></div></div>
     <div><div class="lbl h">Layout</div>
       <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
@@ -1019,6 +1020,7 @@ function openAppSettings() {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
+    if (a === 'tour') { closeDrawer(); return startTour(); }
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
@@ -1152,7 +1154,7 @@ function askTerms() {
   document.body.appendChild(box);
   const ok = $('#termsOk', box), go_ = $('#termsGo', box);
   ok.onchange = () => { go_.disabled = !ok.checked; };
-  go_.onclick = () => { if (!ok.checked) return; S.settings.termsAccepted = TERMS_VERSION; save(); box.remove(); };
+  go_.onclick = () => { if (!ok.checked) return; S.settings.termsAccepted = TERMS_VERSION; save(); box.remove(); if (!again && !S.settings.tourDone && typeof startTour === 'function') setTimeout(startTour, 300); };
   box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }, true);
   setTimeout(() => ok.focus(), 50);
 }

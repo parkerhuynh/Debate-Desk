@@ -405,6 +405,7 @@ async function handleApi(req, res, u) {
     if (o && !ALLOWED_ORIGINS.includes(o)) return send(res, 403, { error: 'Bad origin' });
   }
 
+  if (p === '/api/engine/usage' && m === 'GET') return send(res, 200, readJSON(USAGE_FILE, {}));
   if (p === '/api/engine/status' && m === 'GET') return send(res, 200, engineStatus(readJSON(STATE_FILE, {})));
   if (p === '/api/engine/send' && m === 'POST') return engineSend(req, res);
   if (p === '/api/engine/stop' && m === 'POST') {
@@ -751,7 +752,8 @@ async function engineSend(req, res) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits',
     '--allowedTools', ...ENGINE_TOOLS, '--append-system-prompt-file', enginePromptFile()];
   if (eng && !eng.installed) args.push('--plugin-dir', eng.dir);
-  if (b.session && /^[0-9a-f-]{36}$/i.test(b.session)) args.push('--resume', b.session);
+  // Every turn forks, so each reply's session id is a fixed snapshot a later edit can branch from.
+  if (b.session && /^[0-9a-f-]{36}$/i.test(b.session)) args.push('--resume', b.session, '--fork-session');
   if (b.model && /^[a-z0-9.-]{2,40}$/i.test(b.model)) args.push('--model', b.model);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   const out = o => { try { res.write(JSON.stringify(o) + '\n'); } catch { } };
@@ -784,6 +786,8 @@ async function engineSend(req, res) {
           if (blk.type === 'text' && !sawDelta) out({ type: 'text', text: blk.text });
           if (blk.type === 'tool_use') out({ type: 'tool', name: blk.name, detail: toolDetail(blk.name, blk.input || {}) });
         }
+      } else if (e.type === 'rate_limit_event' && e.rate_limit_info) {
+        const lim = engineLimits(e.rate_limit_info); if (lim) out({ type: 'limits', ...lim });
       } else if (e.type === 'result') result = e;
     }
   });
@@ -792,7 +796,9 @@ async function engineSend(req, res) {
   child.on('close', code => {
     engineRuns.delete(id);
     const files = listNewFiles(dir, started);
-    if (result && !result.is_error) out({ type: 'done', session: result.session_id, cost: result.total_cost_usd, files });
+    const u = (result && result.usage) || {}, model = result && result.modelUsage ? Object.keys(result.modelUsage)[0] : '';
+    const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
+    if (result && !result.is_error) out({ type: 'done', session: result.session_id, cost: result.total_cost_usd, tokens, output: u.output_tokens || 0, model, files });
     else {
       const msg = (result && (result.result || (result.errors || []).join(' '))) || err.trim().split('\n').slice(-3).join(' ') || `Claude Code stopped (code ${code})`;
       console.log('  Engine error: ' + msg + (err ? '\n  ' + err.trim().slice(-1500) : ''));
@@ -801,6 +807,17 @@ async function engineSend(req, res) {
     res.end();
   });
   res.on('close', () => { if (!res.writableEnded && child.exitCode == null) child.kill('SIGTERM'); });
+}
+// Your Claude plan's limits, as Claude Code reports them with each reply: the 5-hour window and the week.
+const USAGE_FILE = path.join(DATA, 'engine-usage.json');
+function engineLimits(info) {
+  const w = info.unifiedWindows || {};
+  const pick = k => w[k] && typeof w[k].utilization === 'number' ? { used: w[k].utilization, resetsAt: w[k].resetsAt ? w[k].resetsAt * 1000 : null, status: w[k].status } : null;
+  const lim = { five: pick('five_hour'), week: pick('seven_day'), status: info.status, at: Date.now() };
+  if (!lim.five && !lim.week && info.resetsAt) lim.five = { used: null, resetsAt: info.resetsAt * 1000, status: info.status };
+  if (!lim.five && !lim.week) return null;
+  try { fs.writeFileSync(USAGE_FILE, JSON.stringify(lim)); } catch { }
+  return lim;
 }
 function toolDetail(name, i) {
   const short = s => String(s || '').replace(/\s+/g, ' ').slice(0, 120);

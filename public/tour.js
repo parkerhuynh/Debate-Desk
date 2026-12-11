@@ -1,0 +1,79 @@
+/* ================= Introduction tour =================
+   Walks a new user through every part of Podium: it opens each page and points at it.
+   Starts after the terms on first open; Settings → "Take the tour" runs it again. */
+const TOUR = [
+  { title: 'Welcome to Podium', body: 'Your debate workspace: plan your week, research, prep, flow rounds, and get help from the debate engine. This quick tour shows you every part. It takes about a minute.' },
+  { view: 'tasks', el: '.nav [data-view=tasks]', title: 'Tasks', body: 'Your to-do list. Type a task and press Enter, and pick a category: Debate, School, Work or Personal. ▶ times how long a task takes. Tasks with a date can show up on your Google Calendar.' },
+  { view: 'calendar', el: '.nav [data-view=calendar]', title: 'Calendar', body: 'Your tasks by month, with your Google Calendar events once you connect it (bottom left). Click a day to see it or add a task to it.' },
+  { view: 'map', el: '.nav [data-view=map]', title: 'Research map', body: 'A whiteboard for arguments. Double-click to add a box, drag the ○ on a box to connect it to another, and keep sources and research tasks on each box. + Board starts from templates for affs, DAs, CPs, Ks, T and theory.' },
+  { view: 'tracker', el: '.nav [data-view=tracker]', title: 'Tracker', body: 'Times your work: daily and weekly totals, a 14-day chart by category, and a weekly debate-hours goal.' },
+  { view: 'prep', el: '.nav [data-view=prep]', title: 'Debate prep', body: 'A study guide for the topic: how each position works and how to answer it, what every speech does, theory, and how to cut cards.' },
+  { view: 'cards', el: '.nav [data-view=cards]', title: 'Card search', body: 'Search cards other debaters have cut and shared. Always read the source and recut a card yourself before you use it.' },
+  { view: 'flow', el: '.nav [data-view=flow]', title: 'Flow', body: 'Flow rounds in any event, with a speech timer and prep time. Sheets for each position, marks for dropped and extended arguments, Flow a doc to drop a speech doc straight in, and ~ to send boxes to your CardMirror speech doc. The gear has Flow settings.' },
+  { view: 'flow', el: '[data-fa=share]', title: 'Share with your partner', body: 'Press Share for a code. Your partner enters it to flow the same round with you live, or to flow their own round that you both see.' },
+  { view: 'engine', el: '.nav [data-view=engine]', title: 'Engine', body: 'Chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Edit any message, retry a reply, and watch your Claude plan usage. It walks you through setup the first time.' },
+  { el: '#appSettings', title: 'Settings', body: 'Font, colors and background, text size, full view, updates, Google Calendar, and the Mac app. The moon next to it switches light and dark mode.' },
+  { el: '#verLbl', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; click the version here to see every change.' },
+  { title: 'You’re set', body: 'Keys 1 to 8 jump between pages, and F hides the sidebar. Run this tour again any time from Settings.' },
+];
+let tourAt = -1, tourBox = null;
+function startTour() {
+  if (tourBox) tourBox.remove();
+  tourBox = document.createElement('div');
+  tourBox.className = 'tour'; tourBox.setAttribute('role', 'dialog'); tourBox.setAttribute('aria-modal', 'true'); tourBox.setAttribute('aria-labelledby', 'tourH');
+  tourBox.innerHTML = '<div class="tourhole"></div><div class="tourcard"></div>';
+  document.body.appendChild(tourBox);
+  document.body.classList.add('touring');
+  tourBox.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); endTour(); }
+    if (e.key === 'ArrowRight') { e.stopPropagation(); tourGo(tourAt + 1); }
+    if (e.key === 'ArrowLeft') { e.stopPropagation(); tourGo(tourAt - 1); }
+  }, true);
+  tourBox.addEventListener('click', e => {
+    const a = e.target.closest('[data-tour]'); if (!a) return;
+    const v = a.dataset.tour;
+    if (v === 'next') tourGo(tourAt + 1); else if (v === 'back') tourGo(tourAt - 1); else endTour();
+  });
+  addEventListener('resize', tourPlace);
+  tourGo(0);
+}
+function endTour() {
+  if (!tourBox) return;
+  tourBox.remove(); tourBox = null; tourAt = -1;
+  document.body.classList.remove('touring');
+  removeEventListener('resize', tourPlace);
+  S.settings.tourDone = true; save();
+}
+function tourGo(i) {
+  if (i < 0) return;
+  if (i >= TOUR.length) return endTour();
+  tourAt = i;
+  const st = TOUR[i];
+  if (ui.drawer) closeDrawer();
+  if (st.view && ui.view !== st.view) go(st.view);
+  const last = i === TOUR.length - 1;
+  $('.tourcard', tourBox).innerHTML = `
+    <div class="lbl">${i === 0 ? 'Introduction' : last ? 'Done' : `${i} of ${TOUR.length - 2}`}</div>
+    <h2 id="tourH">${esc(st.title)}</h2>
+    <p>${esc(st.body)}</p>
+    <div class="tourdots" aria-hidden="true">${TOUR.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="actions">${i && !last ? '<button class="link" data-tour="skip">Skip tour</button>' : ''}<span class="grow"></span>
+      ${i ? '<button class="btn" data-tour="back">Back</button>' : '<button class="link" data-tour="skip">Not now</button>'}
+      <button class="btn solid" data-tour="next">${i === 0 ? 'Show me' : last ? 'Start using Podium' : 'Next'}</button></div>`;
+  // let the page render (and the sidebar slide in) before measuring
+  setTimeout(() => { tourPlace(); const n = $('[data-tour=next]', tourBox); n && n.focus(); }, 60);
+}
+function tourPlace() {
+  if (!tourBox) return;
+  const st = TOUR[tourAt], hole = $('.tourhole', tourBox), card = $('.tourcard', tourBox);
+  const el = st.el && document.querySelector(st.el);
+  const r = el && el.getClientRects().length ? el.getBoundingClientRect() : null;
+  tourBox.classList.toggle('center', !r || !r.width);
+  if (!r || !r.width) { hole.style.cssText = 'opacity:0;left:50%;top:50%;width:0;height:0'; card.style.cssText = 'left:50%;top:50%;transform:translate(-50%,-50%)'; return; }
+  const pad = 6;
+  hole.style.cssText = `opacity:1;left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
+  const cw = card.offsetWidth, ch = card.offsetHeight, W = innerWidth, H = innerHeight;
+  let x = r.right + 18, y = r.top + r.height / 2 - ch / 2;
+  if (x + cw > W - 12) { x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)); y = r.bottom + 16; if (y + ch > H - 12) y = r.top - ch - 16; }
+  card.style.cssText = `left:${Math.round(x)}px;top:${Math.round(Math.max(12, Math.min(H - ch - 12, y)))}px;transform:none`;
+}

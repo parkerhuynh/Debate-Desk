@@ -1,4 +1,11 @@
 [
+  { "v": "1.14.0", "date": "2026-12-11", "items": [
+    "Introduction tour: a walk through every part of Podium. It starts for new users, and Settings → Take the tour runs it any time.",
+    "Engine: edit any message you sent. The old version stays, and ‹ 1/2 › switches between versions, like the Claude app.",
+    "Engine: Retry a reply, Copy messages and code, tables, rename chats (click the title or ✎), search chats, and pick the model next to Send.",
+    "Engine: a Claude plan usage meter shows how much of your 5-hour and weekly limits you've used, and when they reset.",
+    "Engine: paste or drop files straight into the message box."
+  ] },
   { "v": "1.13.0", "date": "2026-12-11", "items": [
     "What's new: after each update, this window shows what changed. Click the version at the bottom of the sidebar to see it again.",
     "Engine: a step-by-step setup checklist that ticks off each step as it's done, and a Setup guide in the Engine sidebar.",

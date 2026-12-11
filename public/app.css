@@ -612,3 +612,51 @@ html[data-theme=dark][data-bgc=paper]{--bg:#1c1915}html[data-theme=dark][data-bg
 #verLbl{cursor:pointer}#verLbl:hover{text-decoration:underline}
 .wnlist h3 .note{margin-left:8px;font-weight:400}
 .whatsnew .actions{display:flex;gap:16px;align-items:center}
+/* engine chat, round two */
+.egsearch{width:100%;padding:7px 10px;border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);border-radius:8px;background:none;color:var(--fg);font:inherit;font-size:13px}
+.eggrp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.5;margin:10px 10px 4px}
+.egren{width:100%;padding:7px 10px;font:inherit;font-size:13px;border:1px solid var(--accent);border-radius:6px;background:var(--bg);color:var(--fg)}
+.egmain h1[data-ea=rename]{cursor:text}
+.egm{position:relative}
+.egm.user{display:flex;flex-direction:column;align-items:flex-end}
+.egacts{display:flex;gap:12px;align-items:center;font-size:12px;margin-top:4px;opacity:0;transition:opacity .15s;min-height:18px}
+.egm:hover .egacts,.egm:focus-within .egacts,.egm.bot:last-child .egacts{opacity:.75}
+.egacts .link{font-size:12px}
+.egver{display:inline-flex;align-items:center;gap:4px;opacity:1}
+.egver .link{padding:0 4px;font-size:15px;text-decoration:none}
+.egver .link:disabled{opacity:.3;cursor:default}
+.egmeta{margin-left:auto}
+.egm.user.editing{align-self:stretch}
+.egm.user.editing .egb{width:100%;background:none;border:1px solid var(--accent);border-radius:12px}
+#egEditIn{width:100%;border:0;background:none;font:inherit;color:var(--fg);resize:vertical;outline:none;field-sizing:content;min-height:60px}
+.egeditbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px}
+.egeditbar .note{margin-right:auto;font-size:12px}
+.egcode{position:relative}
+.egcode .egcopy{position:absolute;right:8px;top:6px;font-size:11px}
+.egtable{overflow:auto;margin:0 0 .8em}
+.egtable table{border-collapse:collapse;font-size:13px}
+.egtable th,.egtable td{border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);padding:5px 9px;text-align:left;vertical-align:top}
+.egtable th{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.egdown{position:absolute;right:50%;transform:translateX(50%);bottom:150px;width:34px;height:34px;border-radius:50%;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);background:var(--bg);color:var(--fg);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.egmain{position:relative}
+#egModel{font:inherit;font-size:12px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);border-radius:6px;background:var(--bg);color:var(--fg);padding:0 6px}
+.egusage{border-top:1px solid color-mix(in srgb,var(--fg) 14%,transparent);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.egbar .egbl{display:flex;justify-content:space-between;font-size:12px}
+.egtrack{height:6px;border-radius:3px;background:color-mix(in srgb,var(--fg) 10%,transparent);overflow:hidden;margin:4px 0 2px}
+.egtrack i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .4s}
+.egtrack i.mid{background:#e8710a}.egtrack i.hi{background:#d93025}
+.egusage .note{font-size:11px}
+/* ---------- introduction tour ---------- */
+.tour{position:fixed;inset:0;z-index:1100}
+.tourhole{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.5);transition:all .35s cubic-bezier(.2,.8,.2,1);pointer-events:none;outline:2px solid var(--accent);outline-offset:2px}
+.tourcard{position:fixed;width:min(380px,calc(100vw - 24px));background:var(--bg);color:var(--fg);border:1px solid var(--fg);padding:22px 22px 18px;display:grid;gap:10px;transition:left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.tourcard h2{font-size:22px;letter-spacing:-.02em;margin:0}
+.tourcard p{margin:0;line-height:1.55;opacity:.85}
+.tourcard .actions{display:flex;align-items:center;gap:8px;margin-top:4px}
+.tourcard .grow{flex:1}
+.tourdots{display:flex;gap:5px}
+.tourdots i{width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--fg) 22%,transparent)}
+.tourdots i.on{background:var(--accent);width:16px;border-radius:3px}
+body.touring.autohide .nav,body.touring.full .nav{display:flex!important;position:fixed;left:0;top:0;bottom:0;transform:none!important;opacity:1!important;z-index:31}
+@media (prefers-reduced-motion:reduce){.tourhole,.tourcard{transition:none}}
+.tour.center{background:rgba(0,0,0,.5);transition:background .3s}
