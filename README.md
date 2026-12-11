@@ -52,13 +52,16 @@ Close the app, then double-click **`update.command`** (Mac) or **`update.bat`** 
 It downloads the newest version and restarts the app. Your tasks, map, tracked time and Google connection are kept.
 
 ## Using it
-- **1 Tasks:** type and press Enter. Choose Debate or Other. ▶ starts the timer on a task. Click a task to edit it.
+- **1 Tasks:** type and press Enter. Pick a category: Debate, School, Work or Personal. ▶ starts the timer on a task. Click a task to edit it.
 - **2 Calendar:** month view of tasks plus Google events. Click a day to see it or add a task to it.
 - **3 Research map:** a whiteboard for arguments. Double-click to add a box. Drag the ○ on a box onto another box to connect them,
-  or onto empty space to make a new connected card. Click a box to edit its card text, source link and research tasks.
-  Scroll to zoom and drag to move around. Make separate boards for each position (e.g. "Neg — Politics DA").
-- **4 Tracker:** start/stop timer, daily and weekly totals, a 14-day chart, a weekly debate-hours goal, and manual entries.
-- Shortcuts: `1`–`4` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
+  or onto empty space to make a new connected box. Click a box to edit its text, source link and research tasks.
+  Scroll to move around; pinch or ⌘/Ctrl+scroll to zoom. **+ Board** starts from a template (aff case, DA, CP, K, T, theory, opponent prep) or a map of the topic.
+- **4 Tracker:** start/stop timer, daily and weekly totals, a 14-day chart split by category, a weekly debate-hours goal, and manual entries.
+- **5 Debate prep:** a study guide: the 2026–27 topic, how each position works and how to answer it, what each speech does, theory, and how to cut cards.
+- **6 Card search:** searches cards other debaters have read (from the free Logos database). Open a card to see its highlighting, copy it, or add it to your map. Recut cards yourself and check them against the source.
+- **Dark mode:** the moon button at the bottom left. **Settings** (next to it) renames, adds or removes categories.
+- Shortcuts: `1`–`6` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
 
 ## Your data
 Everything is in `data/state.json`. A backup is kept every day in `data/backups/` (the last 30 days).

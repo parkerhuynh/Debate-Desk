@@ -29,6 +29,8 @@ if (typeof fetch !== 'function') {
 }
 
 fs.mkdirSync(BACKUPS, { recursive: true });
+const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
+const cardCache = new Map();
 const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
@@ -178,6 +180,25 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
+
+  if (p === '/api/cards/search' || p === '/api/cards/card') {
+    const search = p.endsWith('search');
+    const q = (u.searchParams.get(search ? 'q' : 'id') || '').trim();
+    if (!q || q.length > 300 || (!search && !/^[a-f0-9]{16,128}$/i.test(q))) return send(res, 400, { error: 'Bad request' });
+    const cursor = Math.max(0, parseInt(u.searchParams.get('cursor') || '0', 10) || 0);
+    const url = search ? `${LOGOS}/query?search=${encodeURIComponent(q)}&cursor=${cursor}` : `${LOGOS}/card?id=${q}`;
+    const hit = cardCache.get(url);
+    if (hit && Date.now() - hit.t < 30 * 60_000) return send(res, 200, hit.v);
+    let r;
+    try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'DebateDesk/' + PKG.version } }); }
+    catch { return send(res, 502, { error: 'could not reach Logos' }); }
+    if (!r.ok) return send(res, 502, { error: 'Logos answered ' + r.status });
+    const v = await r.json().catch(() => null);
+    if (!v) return send(res, 502, { error: 'unexpected reply from Logos' });
+    if (cardCache.size > 300) cardCache.clear();
+    cardCache.set(url, { t: Date.now(), v });
+    return send(res, 200, v);
+  }
 
   if (p === '/api/update-check') {
     const out = { current: PKG.version, latest: PKG.version, update: false };

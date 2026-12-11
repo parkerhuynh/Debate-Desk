@@ -41,11 +41,11 @@ document.addEventListener('click', e => {
 /* ================= state ================= */
 const DEFAULT = () => ({
   version: 1, tasks: [], boards: [], nodes: [], edges: [], sessions: [], timer: null, deletedEvents: [],
-  settings: { pushCalendar: 'primary', pushTasks: true, hiddenCals: [], weeklyGoal: 10 },
+  settings: { pushCalendar: 'primary', pushTasks: true, hiddenCals: [], weeklyGoal: 10, cats: [{ id: 'debate', name: 'Debate' }, { id: 'school', name: 'School' }, { id: 'work', name: 'Work' }, { id: 'other', name: 'Personal' }] },
 });
 let S = DEFAULT();
 const G = { configured: false, connected: false, events: [], calendars: [], lastSync: null, syncing: false, error: null, range: null };
-const ui = { view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
+const ui = { prepTab: 'topic', cardQ: '', cardSide: '', cardRes: null, view: 'tasks', taskFilter: 'all', showDone: false, calMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1), boardId: null, sel: null, mapQuery: '', drawer: null };
 
 let saveT, pending = false, saving = false;
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('debate-desk') : null;
@@ -89,8 +89,58 @@ function seedBoard() {
   save();
 }
 
+/* ================= icons ================= */
+const ICONS = {
+  tasks: '<rect x="3" y="3" width="18" height="18"/><path d="M7.5 12.5l3 3 6-7"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  map: '<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.3 7.2l3.4 8.6M16.7 7.2l-3.4 8.6M7.5 6h9"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  book: '<path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  card: '<rect x="4" y="3" width="16" height="18"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.outerHTML = ic(el.dataset.ic); }); }
+
+/* ================= categories ================= */
+const cats = () => S.settings.cats;
+const catName = id => (cats().find(c => c.id === id) || { name: 'Other' }).name;
+const catIdx = id => { const i = cats().findIndex(c => c.id === id); return i < 0 ? cats().length : i; };
+const catSeg = val => seg('cat', cats().map(c => [c.id, esc(c.name)]), val || cats()[0].id);
+function fillCatSegs() {
+  $$('[data-catseg]').forEach(el => {
+    const cur = segVal(el) || cats()[0].id;
+    el.innerHTML = cats().map(c => `<button type="button" data-v="${c.id}" class="${c.id === cur ? 'on' : ''}">${esc(c.name)}</button>`).join('');
+    if (!$('button.on', el)) el.firstElementChild?.classList.add('on');
+  });
+  if (ui.taskFilter !== 'all' && !cats().some(c => c.id === ui.taskFilter)) ui.taskFilter = 'all';
+  $('#taskFilter').innerHTML = [['all', 'All'], ...cats().map(c => [c.id, esc(c.name)])].map(([v, l]) => `<button data-v="${v}" class="${v === ui.taskFilter ? 'on' : ''}">${l}</button>`).join('');
+}
+// black-and-white fills so each category reads differently in charts
+const CAT_PATTERNS = ['solid', 'hatch', 'dots', 'cross', 'outline'];
+const catFill = i => { const p = CAT_PATTERNS[Math.min(i, CAT_PATTERNS.length - 1)]; return p === 'solid' ? 'fill="currentColor"' : p === 'outline' ? 'style="fill:var(--bg)" stroke="currentColor"' : `fill="url(#p-${p})" stroke="currentColor"`; };
+const PATTERN_DEFS = `<pattern id="p-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" style="fill:var(--bg)"/><line x1="0" y1="0" x2="0" y2="5" stroke="currentColor" stroke-width="1.4"/></pattern>
+  <pattern id="p-dots" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" style="fill:var(--bg)"/><circle cx="2" cy="2" r="1" fill="currentColor"/></pattern>
+  <pattern id="p-cross" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" style="fill:var(--bg)"/><path d="M0 0L6 6M6 0L0 6" stroke="currentColor" stroke-width="1"/></pattern>`;
+const swatch = i => `<svg width="12" height="12" class="sw"><defs>${PATTERN_DEFS}</defs><rect x=".5" y=".5" width="11" height="11" ${catFill(i)}/></svg>`;
+
+/* ================= theme ================= */
+const themeMode = () => localStorage.getItem('dd-theme') || 'system';
+const isDark = () => themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+function applyTheme() {
+  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  $('meta[name=theme-color]').content = isDark() ? '#000000' : '#ffffff';
+  $('#themeBtn').innerHTML = ic(isDark() ? 'sun' : 'moon');
+}
+function setTheme(m) { localStorage.setItem('dd-theme', m); applyTheme(); }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
 /* ================= navigation ================= */
-const VIEWS = ['tasks', 'calendar', 'map', 'tracker'];
+const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
 function go(v) {
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -99,7 +149,7 @@ function go(v) {
   renderView();
 }
 function renderView() {
-  ({ tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker })[ui.view]();
+  ({ tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, prep: renderPrep, cards: renderCards })[ui.view]();
   renderNav();
 }
 
@@ -167,7 +217,7 @@ const taskSort = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') ||
 function taskRow(t) {
   const meta = [];
   if (t.date) meta.push(`<span>${t.date === today() ? 'Today' : fmtDate(t.date)}${t.time ? ' · ' + fmtTime(t.time) : ''}</span>`);
-  meta.push(`<span class="tag ${t.cat === 'debate' ? 'd' : ''}">${t.cat === 'debate' ? 'Debate' : 'Other'}</span>`);
+  meta.push(`<span class="tag ${catIdx(t.cat) === 0 ? 'd' : ''}">${esc(catName(t.cat))}</span>`);
   if (t.nodeId) { const n = S.nodes.find(x => x.id === t.nodeId); if (n) meta.push('<span>◇ ' + esc(n.title.slice(0, 28)) + '</span>'); }
   if (t.gcalId) meta.push('<span>↻ Google</span>');
   return `<div class="task ${t.done ? 'done' : ''}" data-id="${t.id}">
@@ -219,7 +269,8 @@ function openTask(id) {
     <div class="row2"><label><span class="lbl">Date</span><input type="date" data-f="date" value="${t.date || ''}"></label>
       <label><span class="lbl">Time</span><input type="time" data-f="time" value="${t.time || ''}"></label></div>
     <div class="row2"><label><span class="lbl">Duration (min)</span><input type="number" min="5" step="5" data-f="dur" value="${t.dur || 30}"></label>
-      <label><span class="lbl">Category</span>${seg('cat', [['debate', 'Debate'], ['other', 'Other']], t.cat)}</label></div>
+      </div>
+    <label><span class="lbl">Category</span>${catSeg(t.cat)}</label>
     <label><span class="lbl">Notes</span><textarea data-f="notes" rows="7" placeholder="Links, card ideas, what to cut…">${esc(t.notes)}</textarea></label>
     <label><span class="lbl">Linked map box</span><select data-f="nodeId"><option value="">— none —</option>${nodeOpts}</select></label>
     ${g ? `<div class="note">${g}</div>` : ''}
@@ -287,7 +338,7 @@ function openDay(day) {
     <div class="lbl">Day</div><h2>${parseYmd(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
     <form id="dayAdd" class="stack" autocomplete="off">
       <input name="title" placeholder="Add a task on this day — Enter">
-      <div class="row2"><input type="time" name="time">${seg('cat', [['debate', 'Debate'], ['other', 'Other']], 'debate')}</div>
+      <div class="row2"><input type="time" name="time">${catSeg()}</div>
     </form>
     <div><div class="lbl h">Tasks · ${tasks.length}</div><div class="list" id="dayTasks">${tasks.map(taskRow).join('') || '<div class="empty" style="padding:8px 0">None</div>'}</div></div>
     <div><div class="lbl h">Google Calendar · ${es.length}</div>${es.map(eventHtml).join('') || `<div class="empty" style="padding:8px 0">${G.connected ? 'No events' : 'Not connected'}</div>`}</div>`, 'day:' + day);
@@ -319,7 +370,7 @@ function nodeHtml(n) {
     <span class="port" title="Drag to connect"></span></div>`;
 }
 
-const DEFS = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker></defs>`;
+const DEFS = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>`;
 function renderMap() {
   const b = curBoard();
   $('#boardSel').innerHTML = S.boards.map(x => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
@@ -480,7 +531,7 @@ const zoomCenter = f => { const r = stage.getBoundingClientRect(); zoomAt(r.widt
 /* ================= tracker ================= */
 function startTimer(label, cat, taskId) {
   if (S.timer) stopTimer(true);
-  S.timer = { start: Date.now(), label: label || 'Untitled work', cat: cat || 'debate', taskId: taskId || null };
+  S.timer = { start: Date.now(), label: label || 'Untitled work', cat: cat || cats()[0].id, taskId: taskId || null };
   save(); renderView();
 }
 function stopTimer(silent) {
@@ -503,39 +554,44 @@ function renderTracker() {
   tick();
   const td = today(), ws = weekStart().getTime();
   const tToday = totals(s => sessDay(s) === td), tWeek = totals(s => s.start >= ws);
+  const known = new Set(cats().map(c => c.id));
+  const inCat = (s, i) => i < cats().length ? s.cat === cats()[i].id : !known.has(s.cat);
+  const nC = cats().length + (S.sessions.some(s => !known.has(s.cat)) ? 1 : 0);
+  const catLabel = i => i < cats().length ? cats()[i].name : 'Other';
   const dWeek = totals(s => s.start >= ws && s.cat === 'debate');
   const goal = S.settings.weeklyGoal || 0, pct = goal ? clamp(dWeek / (goal * 3600000), 0, 1) : 0;
+  const split = [...Array(nC)].map((_, i) => [i, totals(s => s.start >= ws && inCat(s, i))]).filter(x => x[1] > 0);
   $('#stats').innerHTML = `
     <div class="stat"><div class="lbl">Today</div><div class="n">${fmtHM(tToday)}</div></div>
     <div class="stat"><div class="lbl">This week</div><div class="n">${fmtHM(tWeek)}</div></div>
-    <div class="stat"><div class="lbl">Debate share · week</div><div class="n">${tWeek ? Math.round(dWeek / tWeek * 100) : 0}%</div></div>
+    <div class="stat"><div class="lbl">Week by category</div><div class="split">${split.map(([i, v]) => `<span>${swatch(i)}${esc(catLabel(i))} <b>${fmtHM(v)}</b></span>`).join('') || '<span>—</span>'}</div></div>
     <div class="stat"><div class="lbl">Debate goal · ${goal}h</div><div class="n">${Math.round(pct * 100)}%</div><div class="bar"><i style="width:${pct * 100}%"></i></div></div>`;
   if (document.activeElement !== $('#goal')) $('#goal').value = goal;
   $('#manual').date.value ||= td;
 
   // 14-day chart
   const days = [...Array(14)].map((_, i) => addDays(td, i - 13));
-  const data = days.map(d => ({ d, deb: totals(s => sessDay(s) === d && s.cat === 'debate'), oth: totals(s => sessDay(s) === d && s.cat !== 'debate') }));
-  const maxH = Math.max(2, ...data.map(x => (x.deb + x.oth) / 3600000));
+  const data = days.map(d => ({ d, v: [...Array(nC)].map((_, i) => totals(s => sessDay(s) === d && inCat(s, i))) }));
+  const maxH = Math.max(2, ...data.map(x => x.v.reduce((a, b) => a + b, 0) / 3600000));
   const W = 840, H = 170, bw = W / 14, top = 18, base = H - 22, sc = (base - top) / maxH;
   let bars = '';
   data.forEach((x, i) => {
-    const hd = x.deb / 3600000 * sc, ho = x.oth / 3600000 * sc, X = i * bw + bw * 0.22, w = bw * 0.56, dt = parseYmd(x.d);
-    if (hd) bars += `<rect x="${X}" y="${base - hd}" width="${w}" height="${hd}" fill="#000"/>`;
-    if (ho) bars += `<rect x="${X + .5}" y="${base - hd - ho + .5}" width="${w - 1}" height="${Math.max(0, ho - 1)}" fill="url(#hatch)" stroke="#000"/>`;
-    const tot = x.deb + x.oth;
-    if (tot >= 180000) bars += `<text x="${X + w / 2}" y="${base - hd - ho - 5}" text-anchor="middle">${(tot / 3600000).toFixed(1)}</text>`;
+    const X = i * bw + bw * 0.22, w = bw * 0.56, dt = parseYmd(x.d);
+    let y = base;
+    x.v.forEach((ms, ci) => { const h = ms / 3600000 * sc; if (h < 0.5) return; y -= h; bars += `<rect x="${X + .5}" y="${y + .5}" width="${w - 1}" height="${Math.max(0, h - 1)}" ${catFill(ci)}/>`; });
+    const tot = x.v.reduce((a, b) => a + b, 0);
+    if (tot >= 180000) bars += `<text x="${X + w / 2}" y="${y - 5}" text-anchor="middle">${(tot / 3600000).toFixed(1)}</text>`;
     bars += `<text x="${X + w / 2}" y="${H - 6}" text-anchor="middle" ${x.d === td ? 'font-weight="700"' : 'opacity=".6"'}>${'SMTWTFS'[dt.getDay()]} ${dt.getDate()}</text>`;
   });
-  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between"><span>Last 14 days · hours</span><span>■ debate &nbsp; ▨ other</span></div>
-    <svg viewBox="0 0 ${W} ${H}"><defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.4"/></pattern></defs>
-    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="#000"/>${bars}</svg>`;
+  $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}</span></div>
+    <svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs>
+    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>`;
 
   // log
   const byDay = {};
   [...S.sessions].sort((a, b) => b.start - a.start).slice(0, 120).forEach(s => { (byDay[sessDay(s)] ||= []).push(s); });
   $('#log').innerHTML = Object.entries(byDay).map(([d, l]) => `<div class="day"><div class="dh"><span>${d === td ? 'Today' : fmtDate(d)}</span><span>${fmtHM(l.reduce((a, s) => a + s.end - s.start, 0))}</span></div>
-    ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb">${esc(s.label)}</span><span class="c ${s.cat === 'debate' ? 'd' : ''}">${s.cat === 'debate' ? 'Deb' : 'Oth'}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
+    ${l.map(s => `<div class="sess" data-id="${s.id}"><span class="tm">${fmtTime(hhmm(new Date(s.start)))}–${fmtTime(hhmm(new Date(s.end)))}</span><span class="lb">${esc(s.label)}</span><span class="c ${catIdx(s.cat) === 0 ? 'd' : ''}">${esc(catName(s.cat).slice(0, 4))}</span><span class="du">${fmtHM(s.end - s.start)}</span><button class="icon" data-del title="Delete">×</button></div>`).join('')}</div>`).join('')
     || '<div class="empty">No time logged yet. Press Start, or ▶ on any task.</div>';
 }
 function tick() {
@@ -551,7 +607,7 @@ function eventFor(t) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const r = {
     summary: (t.done ? '✓ ' : '') + t.title,
-    description: `${t.notes ? t.notes + '\n\n' : ''}[${t.cat === 'debate' ? 'Debate' : 'Task'}] — from Debate Desk`,
+    description: `${t.notes ? t.notes + '\n\n' : ''}[${catName(t.cat)}] — from Debate Desk`,
     extendedProperties: { private: { ddTaskId: t.id } },
   };
   if (t.time) {
@@ -670,6 +726,157 @@ function openGoogleSettings() {
   };
 }
 
+/* ================= map templates ================= */
+function openTemplates() {
+  openDrawer(`<div class="lbl">New board</div><h2>Start from a template</h2>
+    <p>Each template lays out the parts of the position, with the usual answers in dashed boxes. Rename and fill in the boxes.</p>
+    <div class="tpls">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl" data-tpl="${k}"><b>${esc(t.name)}</b><span>${t.nodes.length ? t.nodes.length + ' boxes' : 'empty'}</span></button>`).join('')}
+    <button class="tpl" data-topicmap><b>Topic map · ${TOPIC.season}</b><span>affs + neg positions</span></button></div>`, 'templates');
+  drawer.onclick = e => { const t = e.target.closest('[data-tpl]'); if (t) newBoardFromTemplate(t.dataset.tpl); if (e.target.closest('[data-topicmap]')) newTopicBoard(); };
+}
+function addBoard(name) { const b = { id: uid(), name, view: { x: 120, y: 110, k: 1 } }; S.boards.push(b); ui.boardId = b.id; return b; }
+function newBoardFromTemplate(key) {
+  const t = TEMPLATES[key]; const name = prompt('Name this board', t.name === 'Blank board' ? 'New board' : t.name); if (!name) return;
+  const b = addBoard(name), ids = {};
+  t.nodes.forEach(([k, type, title, x, y, body]) => { const id = uid(); ids[k] = id; S.nodes.push({ id, boardId: b.id, type, title, body: body || '', url: '', x, y }); });
+  t.edges.forEach(([a, c, kind]) => S.edges.push({ id: uid(), boardId: b.id, from: ids[a], to: ids[c], kind: kind || 'link', label: '' }));
+  save(); closeDrawer(); go('map'); if (t.nodes.length) setTimeout(fitMap, 30); toast('Board created');
+}
+function newTopicBoard() {
+  const b = addBoard('Topic ' + TOPIC.season);
+  const add = (type, title, x, y, body = '') => { const n = { id: uid(), boardId: b.id, type, title, body, url: '', x, y }; S.nodes.push(n); return n; };
+  const center = add('topic', TOPIC.resolution.replace('Resolved: ', ''), 380, 300);
+  TOPIC.affs.forEach(([t, d], i) => S.edges.push({ id: uid(), boardId: b.id, from: add('aff', t, -40, i * 110, d).id, to: center.id, kind: 'link', label: '' }));
+  TOPIC.neg.forEach(([t, d], i) => S.edges.push({ id: uid(), boardId: b.id, from: add('neg', t, 820, i * 150, d).id, to: center.id, kind: 'answer', label: '' }));
+  save(); closeDrawer(); go('map'); setTimeout(fitMap, 30); toast('Topic map created');
+}
+
+/* ================= prep page ================= */
+function renderPrep() {
+  $$('#prepTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.prepTab));
+  const tplBtn = (k, label) => `<button class="btn" data-tpl="${k}">${ic('map')} ${label}</button>`;
+  const list = a => `<ul class="plist">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const dl = a => `<dl class="pdl">${a.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  let h = '';
+  if (ui.prepTab === 'topic') {
+    h = `<div class="pcard big"><div class="lbl">${TOPIC.season} resolution</div><p class="res">${esc(TOPIC.resolution)}</p>
+        <div class="actions"><button class="btn solid" data-topicmap>${ic('map')} Make a topic map</button></div></div>
+      <div class="pgrid"><div class="pcard"><div class="lbl h">Common affs</div>${dl(TOPIC.affs)}</div>
+      <div class="pcard"><div class="lbl h">Common neg positions</div>${dl(TOPIC.neg)}</div></div>
+      <div class="pcard"><div class="lbl h">Generics and core links</div>${list(TOPIC.generics.map(esc))}</div>
+      <div class="pcard"><div class="lbl h">Shorthand</div><div class="abbr">${TOPIC.shorthand.map(([a, b]) => `<span><b>${a}</b> ${esc(b)}</span>`).join('')}</div></div>`;
+  } else if (ui.prepTab === 'positions') {
+    h = GUIDE.map(g => `<div class="pcard"><div class="phead"><h2>${g.name}</h2>${TEMPLATES[g.id] ? tplBtn(g.id, 'Start a ' + g.name.toLowerCase() + ' board') : ''}</div>
+      <div class="parts">${g.parts.map(([k, v], i) => `<div class="part"><div class="lbl">${i + 1} · ${esc(k)}</div><p>${esc(v)}</p></div>`).join('')}</div>
+      <div class="pgrid"><div><div class="lbl h">How to answer it</div>${list(g.answer.map(esc))}</div><div><div class="lbl h">Tips</div>${list(g.tips.map(esc))}</div></div></div>`).join('');
+  } else if (ui.prepTab === 'speeches') {
+    h = `<div class="pcard"><div class="lbl h">Speech order · minutes (check your tournament’s times and prep)</div>
+      <div class="speeches">${SPEECHES.map(([n, m, d]) => `<div class="sp ${n === 'CX' ? 'cx' : ''}"><b>${n}</b><span class="m">${m}</span><span>${esc(d)}</span></div>`).join('')}</div></div>
+      <div class="pgrid">${STRATEGY.map(([t, a]) => `<div class="pcard"><div class="lbl h">${t}</div>${list(a.map(esc))}</div>`).join('')}</div>
+      <div class="actions">${tplBtn('aff', 'Plan a 1AC')} ${tplBtn('opp', 'Prep for an opponent')}</div>`;
+  } else if (ui.prepTab === 'theory') {
+    h = `<div class="pcard"><div class="phead"><h2>The theory skeleton</h2>${tplBtn('theory', 'Start a theory board')}</div>
+      <div class="parts">${THEORY.skeleton.map(([k, v], i) => `<div class="part"><div class="lbl">${i + 1} · ${esc(k)}</div><p>${esc(v)}</p></div>`).join('')}</div>
+      <div class="lbl h">By speech</div>${list(THEORY.bySpeech.map(esc))}</div>
+      <div class="pcard"><div class="lbl h">Standards bank</div>${dl(THEORY.standards)}</div>`;
+  } else {
+    h = `<div class="pcard"><div class="lbl h">Cutting cards</div>${list(CUTTING.map(esc))}
+      <div class="actions"><button class="btn solid" onclick="go('cards')">${ic('search')} Search for cards</button></div></div>`;
+  }
+  $('#prepBody').innerHTML = h;
+}
+
+/* ================= card search (Logos) ================= */
+function renderCards() {
+  $$('#cardSide button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.cardSide));
+  $('#hakuLink').href = 'https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+');
+  const r = ui.cardRes, el = $('#cardResults');
+  if (!r) { el.innerHTML = `<div class="empty">Search for a claim, an author or a topic word. Results show the card’s tag, cite and who read it.</div>`; return; }
+  if (r.loading && !r.items.length) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
+  if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  const items = r.items.filter(c => !ui.cardSide || c.side === ui.cardSide);
+  el.innerHTML = `<div class="lbl rescount">${items.length} result${items.length === 1 ? '' : 's'}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}</div>` +
+    items.map(c => `<div class="cres" data-card="${esc(c.id)}"><div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
+      <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
+      <div class="cmeta"><span class="tag ${c.side === 'A' ? 'd' : ''}">${c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—'}</span><span>${esc(c.school || '')}</span><span>’${esc(c.year || '')}</span><span>${esc(c.division || '')}</span></div></div>`).join('') +
+    (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
+}
+async function searchCards(more) {
+  const q = more ? ui.cardQ : $('#cardQ').value.trim(); if (!q) return;
+  ui.cardQ = q;
+  const prev = more && ui.cardRes ? ui.cardRes : { items: [], cursor: 0 };
+  ui.cardRes = { ...prev, loading: true, error: null }; renderCards();
+  try {
+    const j = await api('GET', `/api/cards/search?q=${encodeURIComponent(q)}&cursor=${prev.cursor}`);
+    const items = prev.items.concat(j.results || []);
+    ui.cardRes = { items, cursor: j.cursor || items.length, more: (j.results || []).length >= 100, loading: false };
+  } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search is unavailable right now (' + e.message + '). Logos is a small volunteer server — try again in a minute, or use Haku.' }; }
+  renderCards();
+}
+const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
+function cardHtml(c) {
+  const body = c.body || [], spans = [...(c.underlines || []), ...(c.highlights || []), ...(c.emphasis || [])];
+  const ps = spans.map(x => x[0]); const minP = Math.min(...ps), maxP = Math.max(...ps);
+  const off = spans.length && minP >= 2 && maxP - 2 < body.length ? 2 : 0;
+  return body.map((para, pi) => {
+    const f = new Uint8Array(para.length);
+    const mark = (arr, bit) => (arr || []).forEach(([p, a, b]) => { if (p - off === pi) for (let i = Math.max(0, a); i < Math.min(b, para.length); i++) f[i] |= bit; });
+    mark(c.underlines, 1); mark(c.highlights, 2); mark(c.emphasis, 4);
+    let out = '', i = 0;
+    while (i < para.length) { let j = i; while (j < para.length && f[j] === f[i]) j++; const v = f[i]; const cls = [v & 1 ? 'u' : '', v & 2 ? 'hl' : '', v & 4 ? 'em' : '', v ? '' : 'sm'].filter(Boolean).join(' '); out += `<span class="${cls}">${esc(para.slice(i, j))}</span>`; i = j; }
+    return `<p>${out}</p>`;
+  }).join('');
+}
+const cardCache = {};
+async function openCard(id) {
+  openDrawer('<div class="lbl">Card</div><p>Loading…</p>', 'card:' + id);
+  let c;
+  try { c = cardCache[id] || (cardCache[id] = await api('GET', '/api/cards/card?id=' + encodeURIComponent(id))); }
+  catch (e) { if (ui.drawer === 'card:' + id) openDrawer(`<div class="lbl">Card</div><p>Couldn’t load this card (${esc(e.message)}).</p>`, 'card:' + id); return; }
+  if (ui.drawer !== 'card:' + id) return;
+  const src = urlIn(c.cite), credit = [c.school, c.team].filter(Boolean).join(' ');
+  openDrawer(`<div class="lbl">Card · ${c.side === 'A' ? 'Aff' : 'Neg'} · ${esc(credit)} ’${esc(c.year || '')}</div>
+    <h2 class="ctagbig">${esc((c.tag || '').trim())}</h2>
+    <div class="ccite">${esc(c.cite || '')}</div>
+    <div class="cardtext">${cardHtml(c)}</div>
+    <div class="note">Read-through shown inverted, underlining underlined, unread text small. Recut it in your own style, keep the original cutter’s credit, and check it against the source.</div>
+    <div class="actions"><button class="btn solid" data-a="map">${ic('map')} Add to map</button><button class="btn" data-a="copy">Copy text</button>
+      ${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>`, 'card:' + id);
+  drawer.onclick = async e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    const plain = `${(c.tag || '').trim()}\n${c.cite || ''}\n\n${(c.body || []).join('\n\n')}`;
+    if (a === 'copy') { try { await navigator.clipboard.writeText(plain); toast('Copied'); } catch { toast('Copy failed'); } }
+    if (a === 'map') {
+      const b = curBoard(), r = stage.getBoundingClientRect(), v = b.view;
+      const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
+      S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead-through: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
+      save(); toast('Added to “' + b.name + '”');
+    }
+  };
+}
+
+/* ================= app settings ================= */
+function openAppSettings() {
+  const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
+  openDrawer(`<div class="lbl">Settings</div><h2>Debate Desk</h2>
+    <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+    <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
+      <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
+      <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
+    <div class="note">Version ${esc((G.update && G.update.current) || '')}</div>`, 'settings');
+  $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
+  $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
+  $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
+  drawer.onclick = e => {
+    const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
+    if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;
+    S.settings.cats = cats().filter(c => c.id !== id); const to = cats()[0].id;
+    S.tasks.forEach(t => { if (t.cat === id) { t.cat = to; t.dirty = true; } }); S.sessions.forEach(s => { if (s.cat === id) s.cat = to; });
+    if (S.timer && S.timer.cat === id) S.timer.cat = to;
+    save(); queueSync(); fillCatSegs(); renderView(); openAppSettings();
+  };
+}
+
 /* ================= wiring ================= */
 function bindStatic() {
   $$('.nav .v').forEach(b => b.onclick = () => go(b.dataset.view));
@@ -696,7 +903,7 @@ function bindStatic() {
   });
 
   $('#boardSel').onchange = e => { ui.boardId = e.target.value; ui.sel = null; closeDrawer(); renderMap(); };
-  $('#boardNew').onclick = () => { const name = prompt('Name for the new board (e.g. “Neg — Politics DA”)'); if (!name) return; const b = { id: uid(), name, view: { x: 120, y: 120, k: 1 } }; S.boards.push(b); ui.boardId = b.id; save(); renderMap(); };
+  $('#boardNew').onclick = openTemplates;
   $('#boardRen').onclick = () => { const b = curBoard(); const name = prompt('Rename board', b.name); if (name) { b.name = name; save(); renderMap(); } };
   $('#boardDel').onclick = () => {
     const b = curBoard(); if (!confirm(`Delete board “${b.name}” and everything on it?`)) return;
@@ -709,6 +916,19 @@ function bindStatic() {
   $('#mapFit').onclick = fitMap;
   $('#zoomIn').onclick = () => zoomCenter(1.25);
   $('#zoomOut').onclick = () => zoomCenter(0.8);
+  $('#prepTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.prepTab = b.dataset.v; renderPrep(); } });
+  $('#prepBody').addEventListener('click', e => {
+    const t = e.target.closest('[data-tpl]'); if (t) newBoardFromTemplate(t.dataset.tpl);
+    if (e.target.closest('[data-topicmap]')) newTopicBoard();
+  });
+  $('#cardForm').addEventListener('submit', e => { e.preventDefault(); searchCards(false); });
+  $('#cardSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSide = b.dataset.v; renderCards(); } });
+  $('#cardResults').addEventListener('click', e => {
+    if (e.target.closest('[data-more]')) return searchCards(true);
+    const r = e.target.closest('[data-card]'); if (r) openCard(r.dataset.card);
+  });
+  $('#themeBtn').onclick = () => setTheme(isDark() ? 'light' : 'dark');
+  $('#appSettings').onclick = openAppSettings;
   $('#mapSearch').oninput = e => { ui.mapQuery = e.target.value.trim(); renderMap(); };
 
   $('#tBtn').onclick = () => { if (S.timer) stopTimer(); else startTimer($('#tLabel').value.trim(), segVal($('#tCat'))); if (!S.timer) $('#tLabel').value = ''; };
@@ -732,7 +952,7 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (/^[1-4]$/.test(e.key)) go(VIEWS[e.key - 1]);
+    if (/^[1-6]$/.test(e.key)) go(VIEWS[e.key - 1]);
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {
       e.preventDefault();
@@ -752,6 +972,7 @@ function moveMonth(n) {
 
 (async function init() {
   try { await load(); } catch (e) { toast('Could not load data: ' + e.message); }
+  paintIcons(); applyTheme(); fillCatSegs();
   bindStatic();
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'tasks');

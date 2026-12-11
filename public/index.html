@@ -7,19 +7,24 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <meta name="theme-color" content="#ffffff">
+<script>(function(){try{var t=localStorage.getItem('dd-theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();</script>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <nav class="nav">
   <div class="brand"><span class="mark"></span>Debate Desk</div>
-  <button class="v" data-view="tasks"><span>Tasks</span><kbd>1</kbd></button>
-  <button class="v" data-view="calendar"><span>Calendar</span><kbd>2</kbd></button>
-  <button class="v" data-view="map"><span>Research map</span><kbd>3</kbd></button>
-  <button class="v" data-view="tracker"><span>Tracker</span><kbd>4</kbd></button>
+  <button class="v" data-view="tasks"><i data-ic="tasks"></i><span>Tasks</span><kbd>1</kbd></button>
+  <button class="v" data-view="calendar"><i data-ic="calendar"></i><span>Calendar</span><kbd>2</kbd></button>
+  <button class="v" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>3</kbd></button>
+  <button class="v" data-view="tracker"><i data-ic="clock"></i><span>Tracker</span><kbd>4</kbd></button>
+  <div class="navsep"></div>
+  <button class="v" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>5</kbd></button>
+  <button class="v" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>6</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
   <div id="gbox" class="gbox"></div>
+  <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode"><i data-ic="moon"></i></button><button id="appSettings" class="iconbtn" title="Settings"><i data-ic="settings"></i></button></div>
 </nav>
 
 <main>
@@ -28,14 +33,13 @@
     <header class="vh">
       <div><div class="lbl" id="todayLbl"></div><h1>Tasks</h1></div>
       <div class="seg" id="taskFilter">
-        <button data-v="all" class="on">All</button><button data-v="debate">Debate</button><button data-v="other">Other</button>
       </div>
     </header>
     <form id="addTask" class="addbar" autocomplete="off">
       <input name="title" id="addTitle" placeholder="Add a task — press Enter">
       <input type="date" name="date" title="Date (optional)">
       <input type="time" name="time" title="Time (optional)">
-      <div class="seg" data-seg="cat"><button type="button" data-v="debate" class="on">Debate</button><button type="button" data-v="other">Other</button></div>
+      <div class="seg" data-seg="cat" data-catseg></div>
     </form>
     <div id="taskList"></div>
   </section>
@@ -75,6 +79,25 @@
     <div class="maphint">Double-click to add · drag ○ to connect · drag or scroll to move · pinch or ⌘/Ctrl+scroll to zoom</div>
   </section>
 
+  <!-- PREP -->
+  <section class="view" id="v-prep">
+    <header class="vh"><div><div class="lbl">Debate prep · study guide</div><h1>Prep</h1></div>
+      <div class="seg" id="prepTabs"><button data-v="topic" class="on">Topic</button><button data-v="positions">Positions</button><button data-v="speeches">Speeches</button><button data-v="theory">Theory</button><button data-v="cutting">Cutting</button></div></header>
+    <div id="prepBody"></div>
+  </section>
+
+  <!-- CARD SEARCH -->
+  <section class="view" id="v-cards">
+    <header class="vh"><div><div class="lbl">Search cards from the open caselist</div><h1>Card search</h1></div></header>
+    <form id="cardForm" class="addbar" autocomplete="off">
+      <input id="cardQ" placeholder="Search tags and text — e.g. single payer pharma innovation">
+      <div class="seg" id="cardSide"><button type="button" data-v="" class="on">Any</button><button type="button" data-v="A">Aff</button><button type="button" data-v="N">Neg</button></div>
+      <button class="btn solid">Search</button>
+    </form>
+    <div class="lbl cardsrc">Results from <a href="https://logos-debate.netlify.app" target="_blank" rel="noopener">Logos</a>, a free volunteer-run card database. Also try <a id="hakuLink" href="https://haku.cards" target="_blank" rel="noopener">Haku ↗</a>. Database cards are someone else's cut: keep their credit and check them against the source.</div>
+    <div id="cardResults"></div>
+  </section>
+
   <!-- TRACKER -->
   <section class="view" id="v-tracker">
     <header class="vh"><div><div class="lbl">Work tracker</div><h1>Tracker</h1></div></header>
@@ -82,7 +105,7 @@
       <div class="clock" id="clock">00:00:00</div>
       <div class="trow">
         <input id="tLabel" placeholder="What are you working on?">
-        <div class="seg" id="tCat"><button type="button" data-v="debate" class="on">Debate</button><button type="button" data-v="other">Other</button></div>
+        <div class="seg" id="tCat" data-catseg></div>
         <button class="btn solid" id="tBtn">Start</button>
       </div>
     </div>
@@ -95,7 +118,7 @@
         <form id="manual" class="stack" autocomplete="off">
           <input name="label" placeholder="What did you work on?" required>
           <div class="row2"><input type="date" name="date" required><input type="number" name="min" min="1" placeholder="Minutes" required></div>
-          <div class="seg" data-seg="cat"><button type="button" data-v="debate" class="on">Debate</button><button type="button" data-v="other">Other</button></div>
+          <div class="seg" data-seg="cat" data-catseg></div>
           <button class="btn">Add entry</button>
         </form>
         <div class="lbl h" style="margin-top:32px">Weekly debate goal</div>
@@ -107,6 +130,7 @@
 
 <aside id="drawer" class="drawer"></aside>
 <div id="toast" class="toast"></div>
+<script src="/debate.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
