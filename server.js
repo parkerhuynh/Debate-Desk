@@ -655,11 +655,16 @@ async function sendToSpeechDoc(items) {
 // The Engine tab runs Claude Code (the `claude` command, signed in with your Claude account) on this
 // computer in headless mode, so the debate-engine skill can research, run its script and write .docx files.
 const ENGINE_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Skill', 'TodoWrite',
-  'Bash(python3:*)', 'Bash(python:*)', 'Bash(pip3 install:*)', 'Bash(pip install:*)', 'Bash(python3 -m pip install:*)', 'Bash(ls:*)', 'Bash(mkdir:*)'];
+  'Bash(python3:*)', 'Bash(python:*)', 'Bash(pip3 install:*)', 'Bash(pip install:*)', 'Bash(python3 -m pip install:*)',
+  // the skill copies its script next to the files it makes, saves sources and downloads articles
+  'Bash(cd:*)', 'Bash(ls:*)', 'Bash(mkdir:*)', 'Bash(cp:*)', 'Bash(mv:*)', 'Bash(cat:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)',
+  'Bash(grep:*)', 'Bash(find:*)', 'Bash(sort:*)', 'Bash(echo:*)', 'Bash(touch:*)', 'Bash(file:*)', 'Bash(unzip:*)', 'Bash(curl:*)', 'Bash(pdftotext:*)', 'Bash(textutil:*)'];
 const ENGINE_PROMPT = `You are running inside Podium, a debate app, in its Engine tab. The person is a debater talking to you in a chat panel.
 For debate work (cutting or finding cards, building files and blocks, 1ACs, theory, opponent prep, explaining arguments) use the debate-engine skill and follow it.
 Save every file you make in the current working folder unless the person names another folder; Podium shows the new files under your reply with buttons to open them.
 Files the person attached are in the "uploads" folder of the working folder.
+When the job is cards, blocks, shells, extensions, a 1AC, theory or any other debate file, make the real .docx with the skill's script (copy scripts/cut_cards.py from the skill's folder into the working folder and run it), then say in a line or two what's in it. Don't paste whole cards into the chat instead of making the file.
+You run without anyone to approve permission prompts. Deleting files isn't allowed; if a step is refused, find another way or say what was refused.
 Answer in short Markdown suited to a chat panel. Ask a question only when you cannot go on without the answer.`;
 const engineRuns = new Map();
 function enginePromptFile() { const f = path.join(DATA, 'engine-prompt.md'); try { if (fs.readFileSync(f, 'utf8') === ENGINE_PROMPT) return f; } catch { } fs.writeFileSync(f, ENGINE_PROMPT); return f; }
@@ -718,6 +723,8 @@ function listNewFiles(dir, since) {
       if (e.name.startsWith('.') || e.name === 'uploads' || e.name === 'node_modules') continue;
       const f = path.join(d, e.name);
       if (e.isDirectory()) { if (depth) walk(f, depth - 1); continue; }
+      // only what you'd open: not the script and specs the skill works with
+      if (!/\.(docx?|pdf|xlsx?|pptx?|txt|md|rtf|csv|html?)$/i.test(e.name)) continue;
       try { const st = fs.statSync(f); if (st.mtimeMs >= since - 1000) out.push({ name: path.relative(dir, f), path: f, size: st.size }); } catch { }
     }
   };
@@ -752,11 +759,13 @@ async function engineSend(req, res) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits',
     '--allowedTools', ...ENGINE_TOOLS, '--append-system-prompt-file', enginePromptFile()];
   if (eng && !eng.installed) args.push('--plugin-dir', eng.dir);
+  if (eng) args.push('--add-dir', eng.dir);
   // Every turn forks, so each reply's session id is a fixed snapshot a later edit can branch from.
   if (b.session && /^[0-9a-f-]{36}$/i.test(b.session)) args.push('--resume', b.session, '--fork-session');
   if (b.model && /^[a-z0-9.-]{2,40}$/i.test(b.model)) args.push('--model', b.model);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   const out = o => { try { res.write(JSON.stringify(o) + '\n'); } catch { } };
+  if (!docxReady) { out({ type: 'tool', name: 'Setup', detail: 'Checking the Word-file library (python-docx)' }); await ensureDocx(); }
   const started = Date.now();
   const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: process.env.CLAUDE_CODE_ENTRYPOINT || 'podium' };
   // Started from the Dock or at login, Podium has a short PATH; Claude Code (and the engine's python3) need node and friends.
@@ -798,7 +807,9 @@ async function engineSend(req, res) {
     const files = listNewFiles(dir, started);
     const u = (result && result.usage) || {}, model = result && result.modelUsage ? Object.keys(result.modelUsage)[0] : '';
     const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
-    if (result && !result.is_error) out({ type: 'done', session: result.session_id, cost: result.total_cost_usd, tokens, output: u.output_tokens || 0, model, files });
+    const denied = [...new Set(((result && result.permission_denials) || []).map(d => d.tool_name + (d.tool_input && d.tool_input.command ? ': ' + String(d.tool_input.command).slice(0, 100) : d.tool_input && d.tool_input.file_path ? ': ' + path.basename(String(d.tool_input.file_path)) : '')))].slice(0, 8);
+    if (denied.length) console.log('  Engine was refused: ' + denied.join(' | '));
+    if (result && !result.is_error) out({ type: 'done', session: result.session_id, cost: result.total_cost_usd, tokens, output: u.output_tokens || 0, model, files, denied });
     else {
       const msg = (result && (result.result || (result.errors || []).join(' '))) || err.trim().split('\n').slice(-3).join(' ') || `Claude Code stopped (code ${code})`;
       console.log('  Engine error: ' + msg + (err ? '\n  ' + err.trim().slice(-1500) : ''));
@@ -818,6 +829,19 @@ function engineLimits(info) {
   if (!lim.five && !lim.week) return null;
   try { fs.writeFileSync(USAGE_FILE, JSON.stringify(lim)); } catch { }
   return lim;
+}
+// The skill writes .docx files with python-docx. Install it for the user if it's missing.
+let docxReady = false;
+function ensureDocx() {
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  const run = (args, ms) => new Promise(ok => execFile(py, args, { timeout: ms, windowsHide: true }, err => ok(!err)));
+  return (async () => {
+    if (await run(['-c', 'import docx'], 15000)) return (docxReady = true);
+    for (const extra of [['--user'], ['--user', '--break-system-packages'], []]) {
+      if (await run(['-m', 'pip', 'install', '--quiet', ...extra, 'python-docx'], 180000) && await run(['-c', 'import docx'], 15000)) return (docxReady = true);
+    }
+    return false;
+  })();
 }
 function toolDetail(name, i) {
   const short = s => String(s || '').replace(/\s+/g, ' ').slice(0, 120);

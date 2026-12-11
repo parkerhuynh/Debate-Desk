@@ -1,4 +1,9 @@
 [
+  { "v": "1.14.1", "date": "2026-12-11", "items": [
+    "Engine: now makes real .docx files with the debate-engine skill. It was being blocked from copying the skill's script, so no file got made.",
+    "Engine: installs the Word-file library it needs if it's missing, and lists any step it wasn't allowed to do under the reply.",
+    "Engine: only lists the documents it made, not its working files. The model picker notes Opus is best for cutting."
+  ] },
   { "v": "1.14.0", "date": "2026-12-11", "items": [
     "Introduction tour: a walk through every part of Podium. It starts for new users, and Settings → Take the tour runs it any time.",
     "Engine: edit any message you sent. The old version stays, and ‹ 1/2 › switches between versions, like the Claude app.",

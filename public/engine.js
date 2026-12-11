@@ -15,7 +15,7 @@ const EG_STARTERS = [
   ['Prep a team', 'Prep me against '],
   ['Explain', 'Explain how to answer '],
 ];
-const EG_MODELS = [['', 'Default model'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+const EG_MODELS = [['', 'Default model'], ['opus', 'Opus (best for cutting)'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku (quick questions)']];
 
 /* ---------- a small, safe Markdown renderer ---------- */
 function egInline(s) {
@@ -108,6 +108,7 @@ function egMsgHtml(m, i, c) {
     ${tools.length ? `<details class="egtools" ${m.live ? 'open' : ''}><summary>${m.live ? '<span class="egspin"></span>' : ''}${tools.length} ${tools.length === 1 ? 'step' : 'steps'}${m.live && tools.length ? ' · ' + esc(TOOL_WORDS[tools[tools.length - 1].name] || tools[tools.length - 1].name) : ''}</summary><ol>${tools.map(t => `<li><b>${esc(TOOL_WORDS[t.name] || t.name)}</b> ${esc(t.detail || '')}</li>`).join('')}</ol></details>` : ''}
     <div class="egtext">${egMd(m.text || '')}${m.live && !m.text ? '<p class="egwait"><span class="egspin"></span>Thinking…</p>' : ''}</div>
     ${m.error ? `<div class="egerr">${esc(m.error)}</div>` : ''}
+    ${(m.denied || []).length ? `<details class="egdenied"><summary>${m.denied.length} ${m.denied.length === 1 ? 'step was' : 'steps were'} blocked</summary><ul>${m.denied.map(d => `<li><code>${esc(d)}</code></li>`).join('')}</ul><p class="note">Podium only lets the Engine run file and Python commands, never deletes. If that stopped a file from being made, try again; if it keeps happening, report the list on Podium's GitHub Issues page.</p></details>` : ''}
     ${(m.out || []).length ? `<div class="egfiles">${m.out.map(f => `<div class="egfile"><span>${esc(f.name)}</span><button class="link" data-eo="${esc(f.name)}">Open</button><button class="link" data-er="${esc(f.name)}">Show in folder</button></div>`).join('')}</div>` : ''}
     ${m.live ? '' : `<div class="egacts">${m.text ? `<button class="link" data-ecopy="${i}">Copy</button>` : ''}${busy ? '' : `<button class="link" data-eretry="${i}">${last ? 'Retry' : 'Retry from here'}</button>`}
       ${m.tokens || m.model ? `<span class="note egmeta">${esc((m.model || '').replace(/^claude-/, ''))}${m.tokens ? ' · ' + egFmtTok(m.tokens) + ' tokens' : ''}</span>` : ''}</div>`}
@@ -310,7 +311,7 @@ async function egRun(c, i, u) {
         if (ev.type === 'limits') { EG.usage = ev; egPaintUsage(); }
         if (ev.type === 'done' || ev.type === 'error') {
           if (ev.session) bot.session = ev.session;
-          bot.out = ev.files || []; bot.tokens = ev.tokens || 0; bot.model = ev.model || '';
+          bot.out = ev.files || []; bot.tokens = ev.tokens || 0; bot.model = ev.model || ''; bot.denied = ev.denied || [];
           if (ev.type === 'error') bot.error = ev.stopped ? 'Stopped.' : ev.message;
         }
         paint();

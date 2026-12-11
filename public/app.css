@@ -660,3 +660,4 @@ html[data-theme=dark][data-bgc=paper]{--bg:#1c1915}html[data-theme=dark][data-bg
 body.touring.autohide .nav,body.touring.full .nav{display:flex!important;position:fixed;left:0;top:0;bottom:0;transform:none!important;opacity:1!important;z-index:31}
 @media (prefers-reduced-motion:reduce){.tourhole,.tourcard{transition:none}}
 .tour.center{background:rgba(0,0,0,.5);transition:background .3s}
+.egdenied{font-size:12px;margin-top:6px;color:#b06000}.egdenied ul{margin:4px 0;padding-left:1.2em}
