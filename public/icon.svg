@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Debate Desk" xmlns:c2pa="http://c2pa.org/manifest">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Podium" xmlns:c2pa="http://c2pa.org/manifest">
   <rect x="100" y="100" width="824" height="824" rx="185" fill="#000"/>
   <path d="M230 280 466 404V462H378V664H446V704H250V664H318V462H230Z" fill="#fff"/>
   <path d="M794 280 558 404V462H646V664H578V704H774V664H706V462H794Z" fill="#0a84ff"/>

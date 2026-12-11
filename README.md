@@ -1,4 +1,4 @@
-# Debate Desk
+# Podium
 
 A complete workspace for all debate related needs. A to-do list, calendar, debate research map and work tracker in one cohesive app perfect for before, after, and during tournament day.
 
@@ -34,7 +34,7 @@ Google requires every app to have its own "OAuth client". Make yours:
    Under **Audience**, add your Google account as a **Test user**.
 4. **Clients → Create client** → type **Desktop app** → **Create** → **Download JSON**.
 5. Rename the downloaded file to `google-credentials.json` and put it in this folder, next to `server.js`.
-6. Restart Debate Desk and click **Connect** in the bottom left.
+6. Restart Podium and click **Connect** in the bottom left.
 
 Google will say the app is "unverified". It's your own app, so click **Continue**.
 While the app is in "Testing" mode, Google makes you reconnect every 7 days. To stop that, go to **Audience** and click **Publish app**.
@@ -47,7 +47,7 @@ While the app is in "Testing" mode, Google makes you reconnect every 7 days. To 
 - Sync runs on open, every 5 minutes, after each edit, and when you click **Sync now**.
 
 ## Updating
-Debate Desk updates itself from GitHub. Each time you open it, it installs any newer version first,
+Podium updates itself from GitHub. Each time you open it, it installs any newer version first,
 and while it's open it shows **Update now** in the sidebar (it also installs on its own after a few idle minutes).
 Your `data` folder and `google-credentials.json` are never touched. Turn this off in Settings → Updates.
 
@@ -55,11 +55,11 @@ Coming from version 1.2.0 or older? Quit the app and double-click `update.comman
 After that, updates are automatic.
 
 ## Open it without Terminal
-- **Mac:** start Debate Desk once with `start.command`, then click **Add to Applications** in the sidebar (or Settings → Mac app).
-  Debate Desk is now in your Applications folder and Launchpad. Drag it to your Dock. It opens with no Terminal window.
+- **Mac:** start Podium once with `start.command`, then click **Add to Applications** in the sidebar (or Settings → Mac app).
+  Podium is now in your Applications folder and Launchpad. Drag it to your Dock. It opens with no Terminal window.
   If you move the debate-desk folder, run `start.command` from the new place once and the app follows it.
 - **Windows:** double-click `Debate Desk.vbs`. To put it on your desktop: right-click it → Send to → Desktop (create shortcut).
-- Debate Desk keeps running quietly after you close its window. **Settings → Quit Debate Desk** stops it.
+- Podium keeps running quietly after you close its window. **Settings → Quit Podium** stops it.
 
 ## Using it
 - **1 Tasks:** type and press Enter. Pick a category: Debate, School, Work or Personal. ▶ starts the timer on a task. Click a task to edit it.
@@ -75,7 +75,7 @@ After that, updates are automatic.
   The speech bar times every speech (CX included) and both teams' prep, and beeps at 1:00 and at time.
   Once the other team's next speech is over, any argument with nothing beside it is marked **DROPPED** in red and listed on the right.
   The toolbar marks the selected boxes: **Star** (your key arguments, listed on the right), **Dropped**, **Answered** (not dropped), **Extend**, and inserts or deletes lines. Shortcuts: ⌘/Ctrl+D dropped/answered, ⌘/Ctrl+E extend, ⌘/Ctrl+Shift+8 star.
-  **Save to Dropbox** writes the round as an Excel file to `Dropbox/Debate Desk/Flows` (it also saves on its own while you flow). This needs the Dropbox app on your computer; Settings in the save panel lets you pick another folder instead. **Download .xlsx** saves a copy anywhere.
+  **Save to Dropbox** writes the round as an Excel file to `Dropbox/Podium/Flows` (it also saves on its own while you flow). This needs the Dropbox app on your computer; Settings in the save panel lets you pick another folder instead. **Download .xlsx** saves a copy anywhere.
 - **Accessibility:** Settings has text size, high contrast, reduced motion, highlight color and timer beeps. Everything works from the keyboard: Tab, Enter or Space, Esc.
 - **Dark mode:** the moon button at the bottom left. **Settings** (next to it) renames, adds or removes categories.
 - Shortcuts: `1`–`7` switch pages, `n` new task, `Esc` closes the side panel, `Delete` removes the selected map item.
@@ -85,4 +85,4 @@ Everything is in `data/state.json`. A backup is kept every day in `data/backups/
 `data/google-token.json` holds your Google sign-in. Don't share it, or `google-credentials.json`.
 
 ## Terms and privacy
-The first time you open Debate Desk (and when the terms change) it asks you to agree to the Terms of Service and Privacy Policy. Read them any time at http://127.0.0.1:4317/legal.html or from Settings. Questions: parkerhuynh16@gmail.com
+The first time you open Podium (and when the terms change) it asks you to agree to the Terms of Service and Privacy Policy. Read them any time at http://127.0.0.1:4317/legal.html or from Settings. Questions: parkerhuynh16@gmail.com

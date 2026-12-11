@@ -620,7 +620,7 @@ function eventFor(t) {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const r = {
     summary: (t.done ? '✓ ' : '') + t.title,
-    description: `${t.notes ? t.notes + '\n\n' : ''}[${catName(t.cat)}] — from Debate Desk`,
+    description: `${t.notes ? t.notes + '\n\n' : ''}[${catName(t.cat)}] — from Podium`,
     extendedProperties: { private: { ddTaskId: t.id } },
   };
   if (t.time) {
@@ -690,7 +690,7 @@ function renderNav() {
   const up = $('#upd');
   if (G.updating) { up.hidden = false; up.innerHTML = `Updating to v${esc(G.update.latest)}…<br><span>The app reloads in a few seconds.</span>`; }
   else if (G.update && G.update.update) { up.hidden = false; up.innerHTML = `Update available · v${esc(G.update.latest)}<br><button class="link" data-a="update">Update now</button>`; }
-  else if (G.update && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Debate Desk like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
+  else if (G.update && G.update.platform === 'darwin' && !G.update.macApp && !localStorage.getItem('dd-macapp-hide')) { up.hidden = false; up.innerHTML = `Open Podium like a normal app — no Terminal.<br><button class="link" data-a="macapp">Add to Applications</button> · <button class="link" data-a="macapp-hide">Not now</button>`; }
   else up.hidden = true;
   const g = $('#gbox');
   if (!G.configured) { g.innerHTML = `<div class="gs"><span class="dot"></span>Google Calendar</div><div class="glinks"><button class="link" data-g="setup">Set up sync</button></div>`; return; }
@@ -705,14 +705,14 @@ function renderNav() {
 function openGoogleSetup() {
   openDrawer(`
     <div class="lbl">Google Calendar</div><h2>Connect your calendars</h2>
-    <p>Debate Desk talks to Google directly from your computer. Google needs you to create a free “OAuth client” once (about 5 minutes):</p>
+    <p>Podium talks to Google directly from your computer. Google needs you to create a free “OAuth client” once (about 5 minutes):</p>
     <ol>
       <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project (any name).</li>
       <li>Go to <b>APIs &amp; Services → Library</b>, search <b>Google Calendar API</b>, click <b>Enable</b>.</li>
       <li>Go to <b>Google Auth Platform → Branding / Audience</b> (the “OAuth consent screen”). Choose <b>External</b>, fill in an app name and your email, and add yourself under <b>Test users</b>.</li>
       <li>Go to <b>Clients → Create client</b>. Type: <b>Desktop app</b>. Click <b>Download JSON</b>.</li>
-      <li>Rename the file to <code>google-credentials.json</code> and put it in the Debate Desk folder (next to <code>server.js</code>).</li>
-      <li>Restart Debate Desk, then click <b>Connect</b> here.</li>
+      <li>Rename the file to <code>google-credentials.json</code> and put it in the Podium folder (next to <code>server.js</code>).</li>
+      <li>Restart Podium, then click <b>Connect</b> here.</li>
     </ol>
     <div class="note">Google shows an “unverified app” screen — that’s your own app; click Continue. In “Testing” mode Google makes you reconnect every 7 days; on the Audience page click “Publish app” to avoid that.</div>
     <div class="actions"><button class="btn solid" data-a="check">I added the file — check again</button></div>`, 'gsetup');
@@ -726,7 +726,7 @@ function openGoogleSettings() {
     <label class="chk"><input type="checkbox" id="gsPush" ${S.settings.pushTasks ? 'checked' : ''}>Put tasks that have a date on Google Calendar</label>
     <label><span class="lbl">Add tasks to calendar</span><select id="gsCal">${writable.map(c => `<option value="${esc(c.id)}" ${c.id === S.settings.pushCalendar || (S.settings.pushCalendar === 'primary' && c.primary) ? 'selected' : ''}>${esc(c.name)}${c.primary ? ' (main)' : ''}</option>`).join('')}</select></label>
     <div><div class="lbl h">Show these calendars</div>${G.calendars.map(c => `<label class="chk"><input type="checkbox" data-cal="${esc(c.id)}" ${S.settings.hiddenCals.includes(c.id) ? '' : 'checked'}>${esc(c.name)}</label>`).join('') || '<p>Sync first to load your calendars.</p>'}</div>
-    <div class="note">Changes you make to a task’s event in Google (time, title, ✓) come back into Debate Desk on the next sync. Syncs every 5 minutes and after each edit.</div>
+    <div class="note">Changes you make to a task’s event in Google (time, title, ✓) come back into Podium on the next sync. Syncs every 5 minutes and after each edit.</div>
     <div class="actions"><button class="btn" data-a="sync">Sync now</button><button class="btn ghost" data-a="disc">Disconnect</button></div>`, 'gsettings');
   $('#gsPush').onchange = e => { S.settings.pushTasks = e.target.checked; save(); queueSync(); };
   $('#gsCal').onchange = e => { const c = G.calendars.find(x => x.id === e.target.value); S.settings.pushCalendar = c && c.primary ? 'primary' : e.target.value; save(); };
@@ -926,7 +926,7 @@ async function doUpdate() {
   const until = Date.now() + 30000;
   const poll = async () => {
     try { const u = await api('GET', '/api/update-check'); if (u.current === r.version) { sessionStorage.setItem('dd-updated', r.version); return location.reload(); } } catch { }
-    if (Date.now() < until) setTimeout(poll, 700); else { G.updating = false; renderNav(); toast('Updated — reopen Debate Desk to finish'); }
+    if (Date.now() < until) setTimeout(poll, 700); else { G.updating = false; renderNav(); toast('Updated — reopen Podium to finish'); }
   };
   setTimeout(poll, 800);
 }
@@ -942,7 +942,7 @@ function applyA11y() {
 
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
-  openDrawer(`<div class="lbl">Settings</div><h2>Debate Desk</h2>
+  openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
     <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <div><div class="lbl h">Accessibility</div>
       <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
@@ -961,10 +961,10 @@ function openAppSettings() {
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
     ${G.update && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
-      <p class="note">${G.update.macApp ? 'Debate Desk is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Debate Desk in your Applications folder so it opens like any other app, with no Terminal window.'}</p>
+      <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder so it opens like any other app, with no Terminal window.'}</p>
       <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div></div>` : ''}
-    <div><div class="lbl h">Running</div><p class="note">Debate Desk keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
-      <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Debate Desk</button></div></div>`, 'settings');
+    <div><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
+      <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Podium</button></div></div>`, 'settings');
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
@@ -979,7 +979,7 @@ function openAppSettings() {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'macapp') { try { await api('POST', '/api/mac-app'); G.update.macApp = true; toast('Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
-    if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Debate Desk is closed.</b><br>You can close this window. Open Debate Desk again to start it.</div></div>'); return; }
+    if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
     const d = e.target.closest('[data-delcat]'); if (!d) return; const id = d.dataset.delcat;
     if (used(id) && !confirm(`Move everything in “${catName(id)}” to “${cats().find(c => c.id !== id).name}”?`)) return;
     S.settings.cats = cats().filter(c => c.id !== id); const to = cats()[0].id;
@@ -1100,7 +1100,7 @@ function askTerms() {
     <img src="/icon.svg" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    <p>Debate Desk runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub.</p>
+    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub.</p>
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"> I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>

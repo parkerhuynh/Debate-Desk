@@ -1,4 +1,4 @@
-/* Debate Desk — flow: a spreadsheet-style flow with every speech, a speech and prep
+/* Podium — flow: a spreadsheet-style flow with every speech, a speech and prep
    timer, dropped / starred / extended arguments, and Excel/Dropbox saving.
    Loaded after app.js and uses its helpers ($, $$, esc, uid, save, toast, api, S, ui …). */
 
@@ -544,7 +544,7 @@ async function openFolderSettings(msg) {
   let info = {}; try { info = await api('GET', '/api/flows/folder'); } catch { }
   openDrawer(`<div class="lbl">Saving flows</div><h2>Dropbox</h2>
     ${msg ? `<p class="err">${esc(msg)}.</p>` : ''}
-    <p class="note">Debate Desk saves each round as an Excel file into your Dropbox folder, so it syncs like any other Dropbox file. This needs the Dropbox app on this computer (dropbox.com/install). Debate Desk never sees your Dropbox password.</p>
+    <p class="note">Podium saves each round as an Excel file into your Dropbox folder, so it syncs like any other Dropbox file. This needs the Dropbox app on this computer (dropbox.com/install). Podium never sees your Dropbox password.</p>
     <div><div class="lbl h">Saving to</div><p class="mono">${info.ok ? esc(info.dir) : 'No Dropbox folder found yet'}</p></div>
     <label><span class="lbl">Use a different folder (paste its full path; leave empty to use Dropbox)</span><input id="flowFolderIn" value="${esc(S.settings.flowFolder || '')}" placeholder="${navigator.platform.startsWith('Win') ? 'C:\\Users\\you\\Dropbox\\Debate' : '/Users/you/Dropbox/Debate'}"></label>
     <label><span class="lbl">Save automatically while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], S.settings.flowAutoSave === false ? 'off' : 'on')}</label>

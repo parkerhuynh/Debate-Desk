@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click to update Debate Desk to the newest version (Mac).
+# Double-click to update Podium to the newest version (Mac).
 # Your tasks, map, tracked time and Google connection are kept.
 REPO="parkerhuynh/debate-desk"
 cd "$(dirname "$0")" || exit 1
@@ -8,7 +8,7 @@ if ! ls . >/dev/null 2>&1; then
   read -p "Press Enter to close."; exit 1
 fi
 TMP="$(mktemp -d)"
-echo "Downloading the newest Debate Desk..."
+echo "Downloading the newest Podium..."
 if ! curl -fsSL "https://codeload.github.com/$REPO/zip/refs/heads/main" -o "$TMP/dd.zip"; then
   echo "Download failed. Check your internet connection and try again."
   read -p "Press Enter to close."; exit 1
@@ -22,5 +22,5 @@ PIDS="$(lsof -ti tcp:4317 -sTCP:LISTEN 2>/dev/null)"; [ -n "$PIDS" ] && kill $PI
 cp -R "$SRC"/. ./
 chmod +x start.command update.command 2>/dev/null
 rm -rf "$TMP"
-echo "Updated to version $(grep -m1 '"version"' package.json | sed 's/[^0-9.]//g'). Starting Debate Desk..."
+echo "Updated to version $(grep -m1 '"version"' package.json | sed 's/[^0-9.]//g'). Starting Podium..."
 exec node server.js --open

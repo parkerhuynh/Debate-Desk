@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Debate Desk — local server. No dependencies: needs Node.js 18+.
+// Podium — local server. No dependencies: needs Node.js 18+.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,7 @@ const CAL = process.env.GOOGLE_API_BASE || 'https://www.googleapis.com/calendar/
 const TOKEN_URL = process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token';
 
 if (typeof fetch !== 'function') {
-  console.error('Debate Desk needs Node.js 18 or newer. Download the LTS version from https://nodejs.org');
+  console.error('Podium needs Node.js 18 or newer. Download the LTS version from https://nodejs.org');
   process.exit(1);
 }
 
@@ -64,13 +64,13 @@ async function applyUpdate() {
     else execFileSync('unzip', ['-q', zip, '-d', out]);
     const dirs = fs.readdirSync(out).map(d => path.join(out, d)).filter(d => fs.statSync(d).isDirectory());
     const src = dirs.find(d => fs.existsSync(path.join(d, 'server.js')) && fs.existsSync(path.join(d, 'package.json')));
-    if (!src) throw new Error('The download doesn’t look like Debate Desk');
+    if (!src) throw new Error('The download doesn’t look like Podium');
     const v = readJSONSync(path.join(src, 'package.json')).version;
     if (!v || !newer(v, PKG.version)) throw new Error('Already up to date');
     const skip = new Set(['data', 'google-credentials.json', '.git', 'node_modules']);
     fs.cpSync(src, ROOT, { recursive: true, force: true, filter: f => !skip.has(path.relative(src, f).split(path.sep)[0]) });
     for (const f of ['start.command', 'update.command']) try { fs.chmodSync(path.join(ROOT, f), 0o755); } catch { }
-    if (process.platform === 'darwin' && fs.existsSync(MAC_APP)) try { installMacApp(); } catch { }
+    if (process.platform === 'darwin' && hasMacApp()) try { installMacApp(); } catch { }
     return v;
   } finally {
     updating = false;
@@ -89,7 +89,9 @@ function relaunch(open) {
 }
 
 /* ---------------- the Mac app (no Terminal needed) ---------------- */
-const MAC_APP = path.join(os.homedir(), 'Applications', 'Debate Desk.app');
+const MAC_APP = path.join(os.homedir(), 'Applications', 'Podium.app');
+const OLD_MAC_APP = path.join(os.homedir(), 'Applications', 'Debate Desk.app'); // the app's name before 1.6.0
+const hasMacApp = () => fs.existsSync(MAC_APP) || fs.existsSync(OLD_MAC_APP);
 function icns(png) {
   // A .icns file holding one 512px PNG ('ic09'); macOS scales it for the Dock and Finder.
   const entry = Buffer.alloc(8); entry.write('ic09', 0, 'ascii'); entry.writeUInt32BE(png.length + 8, 4);
@@ -103,10 +105,10 @@ function installMacApp() {
   fs.writeFileSync(path.join(c, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Debate Desk</string>
-<key>CFBundleDisplayName</key><string>Debate Desk</string>
+<key>CFBundleName</key><string>Podium</string>
+<key>CFBundleDisplayName</key><string>Podium</string>
 <key>CFBundleIdentifier</key><string>local.debatedesk.launcher</string>
-<key>CFBundleExecutable</key><string>DebateDesk</string>
+<key>CFBundleExecutable</key><string>Podium</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>${PKG.version}</string>
@@ -115,19 +117,19 @@ function installMacApp() {
 </dict></plist>
 `);
   fs.writeFileSync(path.join(c, 'Resources', 'icon.icns'), icns(fs.readFileSync(path.join(PUB, 'icon-512.png'))));
-  const exe = path.join(c, 'MacOS', 'DebateDesk');
+  const exe = path.join(c, 'MacOS', 'Podium');
   fs.writeFileSync(exe, `#!/bin/bash
-# Starts Debate Desk in the background (no Terminal window) and opens it.
+# Starts Podium in the background (no Terminal window) and opens it.
 DIR=${shq(ROOT)}
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$PATH"
 NODE="$(command -v node)"
 [ -z "$NODE" ] && NODE="$(ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | tail -1)"
 if [ -z "$NODE" ]; then
-  osascript -e 'display alert "Debate Desk needs Node.js" message "Install the LTS version from nodejs.org, then open Debate Desk again."' >/dev/null
+  osascript -e 'display alert "Podium needs Node.js" message "Install the LTS version from nodejs.org, then open Podium again."' >/dev/null
   open "https://nodejs.org"; exit 1
 fi
 if [ ! -f "$DIR/server.js" ]; then
-  osascript -e 'display alert "Debate Desk cannot find its folder" message "The debate-desk folder was moved or deleted. Double-click start.command in its new place once to fix this app."' >/dev/null
+  osascript -e 'display alert "Podium cannot find its folder" message "The debate-desk folder was moved or deleted. Double-click start.command in its new place once to fix this app."' >/dev/null
   exit 1
 fi
 mkdir -p "$DIR/data"
@@ -137,6 +139,8 @@ cd "$DIR" && nohup "$NODE" server.js --open >> "$LOG" 2>&1 &
 `);
   fs.chmodSync(exe, 0o755);
   try { execFileSync('touch', [MAC_APP]); } catch { }
+  // Replace the launcher from before the rename, so only Podium.app is left.
+  if (fs.existsSync(OLD_MAC_APP)) try { fs.rmSync(OLD_MAC_APP, { recursive: true, force: true }); } catch { }
 }
 
 /* ---------------- flows: Excel files + Dropbox folder ---------------- */
@@ -371,7 +375,7 @@ async function handleApi(req, res, u) {
     const hit = cardCache.get(url);
     if (hit && Date.now() - hit.t < 30 * 60_000) return send(res, 200, hit.v);
     let r;
-    try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'DebateDesk/' + PKG.version } }); }
+    try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Podium/' + PKG.version } }); }
     catch { return send(res, 502, { error: 'could not reach Logos' }); }
     if (!r.ok) return send(res, 502, { error: 'Logos answered ' + r.status });
     const v = await r.json().catch(() => null);
@@ -382,7 +386,7 @@ async function handleApi(req, res, u) {
   }
 
   if (p === '/api/update-check') {
-    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && fs.existsSync(MAC_APP) };
+    const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && hasMacApp() };
     try { const v = await latestVersion(); if (v) { out.latest = v; out.update = newer(v, PKG.version); } } catch (e) { out.error = e.message; }
     return send(res, 200, out);
   }
@@ -444,7 +448,7 @@ async function handleApi(req, res, u) {
   if (p === '/oauth/callback') {
     const c = creds();
     const st = u.searchParams.get('state');
-    if (!c || !oauthStates.has(st)) return send(res, 400, 'This sign-in link expired. Go back to Debate Desk and click Connect again.', 'text/plain');
+    if (!c || !oauthStates.has(st)) return send(res, 400, 'This sign-in link expired. Go back to Podium and click Connect again.', 'text/plain');
     oauthStates.delete(st);
     if (u.searchParams.get('error')) return send(res, 302, '', 'text/plain', { Location: '/?gerror=' + encodeURIComponent(u.searchParams.get('error')) + '#calendar' });
     const j = await tokenRequest({ code: u.searchParams.get('code'), client_id: c.client_id, client_secret: c.client_secret, redirect_uri: REDIRECT, grant_type: 'authorization_code' });
@@ -488,8 +492,8 @@ function serveStatic(req, res, u) {
     if (err) {
       // The app's own folder is gone (moved, replaced or deleted while running): step aside so the next launch works.
       if (!fs.existsSync(path.join(PUB, 'index.html'))) {
-        send(res, 410, '<!doctype html><meta charset="utf-8"><title>Debate Desk</title><body style="font:15px/1.6 system-ui;padding:60px;max-width:560px">'
-          + '<h2>Debate Desk was moved or replaced while it was open.</h2><p>This old copy has now closed. Open Debate Desk again (Applications, or <b>start.command</b> in its folder) and the new version will start.</p>', 'text/html; charset=utf-8');
+        send(res, 410, '<!doctype html><meta charset="utf-8"><title>Podium</title><body style="font:15px/1.6 system-ui;padding:60px;max-width:560px">'
+          + '<h2>Podium was moved or replaced while it was open.</h2><p>This old copy has now closed. Open Podium again (Applications, or <b>start.command</b> in its folder) and the new version will start.</p>', 'text/html; charset=utf-8');
         setTimeout(() => process.exit(0), 300);
         return;
       }
@@ -540,7 +544,7 @@ server.on('error', e => {
       let other = null;
       try { other = await (await fetch(ORIGIN + '/api/update-check', { signal: AbortSignal.timeout(4000) })).json(); } catch { }
       if (other && (other.current !== PKG.version || (other.root && other.root !== ROOT))) {
-        console.log(`  An older Debate Desk (${other.current || '?'}) is running. Replacing it…`);
+        console.log(`  An older Podium (${other.current || '?'}) is running. Replacing it…`);
         try { await fetch(ORIGIN + '/api/quit', { method: 'POST', headers: { Origin: ORIGIN }, signal: AbortSignal.timeout(4000) }); } catch { }
         takingOver = true;
         let n = 0; const again = () => { server.once('error', err => { if (err.code === 'EADDRINUSE' && n++ < 30) setTimeout(again, 250); else { takingOver = false; server.emit('error', err); } }); server.listen(PORT, HOST); };
@@ -551,7 +555,7 @@ server.on('error', e => {
     })();
   }
   if (e.code === 'EADDRINUSE') {
-    console.log(`Debate Desk is already running at ${ORIGIN}`);
+    console.log(`Podium is already running at ${ORIGIN}`);
     if (process.argv.includes('--open')) openApp();
     setTimeout(() => process.exit(0), 500);
   } else { console.error(e); process.exit(1); }
@@ -559,10 +563,10 @@ server.on('error', e => {
 
 function start() {
   server.listen(PORT, HOST, () => {
-    console.log(`\n  Debate Desk ${PKG.version} is running → ${ORIGIN}`);
+    console.log(`\n  Podium ${PKG.version} is running → ${ORIGIN}`);
     console.log(`  Google Calendar: ${creds() ? (readJSON(TOKEN_FILE, null) ? 'connected' : 'ready to connect') : 'not set up (see README.md)'}`);
     console.log('  Leave this window open while you use the app. Ctrl+C to quit.\n');
-    if (process.platform === 'darwin' && fs.existsSync(MAC_APP)) try { installMacApp(); } catch { } // keeps the app pointing at this folder
+    if (process.platform === 'darwin' && hasMacApp()) try { installMacApp(); } catch { } // keeps the app pointing at this folder
     if (process.argv.includes('--open')) openApp();
   });
 }
@@ -574,9 +578,9 @@ function start() {
     try {
       const v = await latestVersion();
       if (v && newer(v, PKG.version)) {
-        console.log(`  Updating Debate Desk ${PKG.version} → ${v}…`);
+        console.log(`  Updating Podium ${PKG.version} → ${v}…`);
         await applyUpdate();
-        console.log('  Updated. Debate Desk is restarting in the background; you can close this window.');
+        console.log('  Updated. Podium is restarting in the background; you can close this window.');
         return relaunch(process.argv.includes('--open'));
       }
     } catch (e) { console.log('  (Skipped the update check: ' + e.message + ')'); }
