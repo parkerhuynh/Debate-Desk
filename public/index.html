@@ -24,16 +24,17 @@
   <button class="v" title="Tracker (3)" data-view="tracker"><i data-ic="clock"></i><span>Tracker</span><kbd>3</kbd></button>
   <div class="navgrp">Tournaments</div>
   <button class="v" title="Tournaments (4)" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>4</kbd></button>
+  <button class="v" title="Judge prefs (5)" data-view="prefs"><i data-ic="gavel"></i><span>Judge prefs</span><kbd>5</kbd></button>
   <div class="navgrp">Research</div>
-  <button class="v" title="Research map (5)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>5</kbd></button>
-  <button class="v" title="Debate prep (6)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>6</kbd></button>
-  <button class="v" title="Card search (7)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>7</kbd></button>
-  <button class="v" title="Files (8)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>8</kbd></button>
-  <button class="v" title="Engine (9)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>9</kbd></button>
+  <button class="v" title="Research map (6)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>6</kbd></button>
+  <button class="v" title="Debate prep (7)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>7</kbd></button>
+  <button class="v" title="Card search (8)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>8</kbd></button>
+  <button class="v" title="Files (9)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
+  <button class="v" title="Engine (0)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>10</kbd></button>
   <div class="navgrp">Flow</div>
-  <button class="v" title="Flow (0)" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>10</kbd></button>
+  <button class="v" title="Flow" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>11</kbd></button>
   <div class="navgrp">Practice</div>
-  <button class="v" title="Drills" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>11</kbd></button>
+  <button class="v" title="Drills" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>12</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
@@ -130,6 +131,7 @@
   <!-- FILES (built by files.js) -->
   <section tabindex="-1" class="view" id="v-files"></section>
   <section tabindex="-1" class="view" id="v-tourn"></section>
+  <section tabindex="-1" class="view" id="v-prefs"></section>
   <section tabindex="-1" class="view drills" id="v-drills"></section>
 
   <!-- TRACKER -->
@@ -174,6 +176,7 @@
 <script src="/files.js"></script>
 <script src="/cutter.js"></script>
 <script src="/tourn.js"></script>
+<script src="/prefs.js"></script>
 <script src="/team.js"></script>
 <script src="/tour.js"></script>
 <script src="/drills.js"></script>
