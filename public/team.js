@@ -150,7 +150,7 @@ function openTeam() {
       <label><span class="lbl">Their code</span><input id="tmCode" placeholder="ABCDE-12345" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label>
       <div class="actions"><button class="btn" data-team="join">Join</button></div>`}
     <div class="lbl h">What to sync</div>
-    ${TEAM_GROUPS.map(([g, n]) => `<label class="tmopt"><input type="checkbox" data-tmg="${g}" ${teamOn(g) ? 'checked' : ''}> ${n}</label>`).join('')}
+    <div class="pfchecks">${TEAM_GROUPS.map(([g, n]) => `<label class="tmopt"><input type="checkbox" data-tmg="${g}" ${teamOn(g) ? 'checked' : ''}> ${n}</label>`).join('')}</div>
     <div class="lbl h">What your partner did</div>
     <div class="tmlog">${(S.teamLog || []).slice(0, 40).map(l => `<div><b>${esc(l.who)}</b> ${esc(l.what)} <span class="lbl">${ago(l.at)}</span></div>`).join('') || '<p class="note">Nothing yet.</p>'}</div>`, 'team');
   $('#tmName').addEventListener('change', e => { st.shareName = e.target.value.trim(); save(); });

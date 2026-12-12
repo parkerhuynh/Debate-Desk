@@ -1,7 +1,7 @@
 {
   "name": "podium-desktop",
   "productName": "Podium",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Podium as a desktop app: a debate workspace with tasks, calendar, research maps, flows and the Engine.",
   "author": "Parker Huynh",
   "license": "UNLICENSED",
@@ -24,7 +24,8 @@
     },
     "files": [
       "main.js",
-      "package.json"
+      "package.json",
+      "preload.js"
     ],
     "extraResources": [
       {
