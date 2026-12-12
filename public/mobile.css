@@ -1,0 +1,67 @@
+/* ================= Phones (under 700px wide) =================
+   The sidebar becomes a tab bar along the bottom plus a full-screen "More" menu (mobile.js), pages get phone margins,
+   rows wrap instead of running off the screen, and buttons are big enough to tap. */
+.mtabs{display:none}
+@media (max-width:700px),(max-height:500px) and (pointer:coarse){
+  :root{--mtab:58px}
+  body{height:100%;height:100dvh}
+  /* the tab bar */
+  .mtabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--bg);border-top:1px solid var(--fg);padding-bottom:env(safe-area-inset-bottom)}
+  .mtabs button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--mtab);font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--fg);-webkit-tap-highlight-color:transparent}
+  .mtabs button .ic{width:20px;height:20px}
+  .mtabs button.on{background:var(--fg);color:var(--bg)}
+  /* the sidebar: hidden, or the whole screen when "More" is open */
+  .nav,body.autohide .nav{display:none;position:fixed;inset:0 0 calc(var(--mtab) + env(safe-area-inset-bottom)) 0;width:auto;z-index:8;border-right:0;overflow:auto;transform:none;opacity:1;pointer-events:auto;box-shadow:none;padding:calc(16px + env(safe-area-inset-top)) 0 16px}
+  body.navopen .nav{display:flex}
+  .nav .v{justify-content:flex-start;padding:13px 22px;font-size:13px}
+  .nav .v span,.nav .brand,.nav .gbox,.nav .navtimer:not([hidden]),.nav .ver{display:flex}
+  .nav .v kbd,#navEdge,body.autohide #navEdge,.fullbtn,#fullBtn,.skip{display:none!important}
+  .nav .navgrp{font:10px var(--mono);text-transform:uppercase;letter-spacing:.12em;padding:14px 22px 4px;margin:0;border:0;opacity:.55}
+  .nav .grow{flex:0 0 16px}
+  .navfoot{flex-direction:row;padding:8px 22px}
+  .nav .gbox{flex-direction:column;align-items:flex-start;margin:8px 22px}
+  /* pages */
+  main{width:100%}
+  .view{padding:calc(18px + env(safe-area-inset-top)) 16px calc(var(--mtab) + env(safe-area-inset-bottom) + 28px)}
+  .vh{flex-wrap:wrap;align-items:flex-start;gap:12px;margin-bottom:18px}
+  .vh h1{font-size:30px}
+  .vh .tools,.vh>.row,.vh>.seg{flex-wrap:wrap}
+  .tools{flex-wrap:wrap}
+  .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .seg::-webkit-scrollbar{display:none}
+  .btn{min-height:36px;padding:8px 12px}
+  .seg button{min-height:34px;padding:6px 10px}
+  input,select,textarea{font-size:16px} /* under 16px, iPhones zoom in on every tap */
+  /* forms and panels take the whole width */
+  .drawer{width:100vw;border-left:0;padding:calc(28px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+  .drawer .x{top:calc(10px + env(safe-area-inset-top));width:40px;height:40px}
+  .terms-gate .terms-card,.cmdkcard{max-height:calc(100dvh - 24px);overflow:auto}
+  .toast{bottom:calc(var(--mtab) + env(safe-area-inset-bottom) + 12px);max-width:calc(100vw - 24px)}
+  .addbar{flex-wrap:wrap;gap:10px 12px}.addbar #addTitle{flex:1 1 100%}
+  .timer{padding:18px 16px}
+  .clock{font-size:clamp(40px,15vw,76px)}
+  .stats,.homestats{grid-template-columns:1fr 1fr}
+  .homegrid,.cols,.pgrid,.rec,.drdrills,.drset{grid-template-columns:1fr}
+  .maplegend,.maphint,.droppanel,.eglist{display:none}
+}
+@media (max-width:700px) and (orientation:landscape) and (max-height:500px){
+  :root{--mtab:44px}
+  .mtabs button span{display:none}
+}
+@media (max-width:700px),(max-height:500px) and (pointer:coarse){
+  html.drillfocus body.navopen .nav{display:flex!important}
+  html.drillfocus #v-drills{padding-left:16px;padding-right:16px}
+}
+/* Flow on a phone: the rows of controls scroll sideways, so the flow itself gets the screen */
+@media (max-width:700px),(max-height:500px) and (pointer:coarse){
+  #v-flow{padding:calc(10px + env(safe-area-inset-top)) 8px calc(var(--mtab) + env(safe-area-inset-bottom) + 8px);gap:8px}
+  #v-flow .ftop,#v-flow .spchips,#v-flow .ftools,#v-flow .sheettabs,#v-flow .addsheet,#v-flow .ftimer{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:none}
+  #v-flow .ftop::-webkit-scrollbar,#v-flow .spchips::-webkit-scrollbar,#v-flow .ftools::-webkit-scrollbar,#v-flow .sheettabs::-webkit-scrollbar{display:none}
+  #v-flow .ftop>*,#v-flow .spc,#v-flow .stab,#v-flow .ftools>*{flex:none}
+  #v-flow .ftop select{max-width:60vw}
+  #v-flow .speechbar{padding:8px;gap:8px}
+  #v-flow .fclock{font-size:28px;min-width:0}
+  #v-flow .flowwrap{min-height:260px}
+  #v-flow .fref{display:none}
+  .fgrid .ct{font-size:14px;min-height:32px}
+}

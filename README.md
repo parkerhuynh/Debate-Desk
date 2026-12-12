@@ -139,3 +139,11 @@ Everything is in `data/state.json`. A backup is kept every day in `data/backups/
 
 ## Terms and privacy
 The first time you open Podium (and when the terms change) it asks you to agree to the Terms of Service and Privacy Policy. Read them any time at http://127.0.0.1:4317/legal.html or from Settings. Questions: https://github.com/parkerhuynh/Podium/issues
+
+## Browser version (phones)
+
+`node tools/build-web.js` builds Podium for browsers into `web-dist/`: the same app as `public/`, with `web/web.js`
+answering the app's `/api/...` calls inside the browser (data in IndexedDB on that device) instead of `server.js`.
+The "Browser version" workflow publishes it to the website's `app/` folder on every update to main. Card search,
+Tabroom imports, Google Calendar, Files and Engine stay desktop-only. Team sync works in both, so it moves data
+between a phone and a computer.
