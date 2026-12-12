@@ -1420,7 +1420,7 @@ function askTerms() {
   document.body.appendChild(box);
   const ok = $('#termsOk', box), go_ = $('#termsGo', box);
   ok.onchange = () => { go_.disabled = !ok.checked; };
-  go_.onclick = () => { if (!ok.checked) return; S.settings.termsAccepted = TERMS_VERSION; save(); box.remove(); if (!again && !S.settings.tourDone && typeof startTour === 'function') setTimeout(startTour, 300); };
+  go_.onclick = () => { if (!ok.checked) return; S.settings.termsAccepted = TERMS_VERSION; save(); box.remove(); if (!again) setTimeout(() => typeof onboardNext === 'function' ? onboardNext() : (!S.settings.tourDone && typeof startTour === 'function' && startTour()), 300); };
   box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }, true);
   setTimeout(() => ok.focus(), 50);
 }

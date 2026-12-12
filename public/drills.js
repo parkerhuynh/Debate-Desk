@@ -130,7 +130,7 @@ const drFmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) +
 
 function renderDrills() {
   const d = drS(), v = $('#v-drills'), doc = drDoc(), words = drWords();
-  document.documentElement.classList.toggle('drillfocus', !!d.focus);
+  document.documentElement.classList.toggle('drillfocus', !!d.focus && !document.body.classList.contains('touring'));
   v.innerHTML = `<header class="vh"><div><div class="lbl">Speed and clarity</div><h1>Drills</h1></div>
       <div class="tools"><button class="btn" data-dr="focus">${d.focus ? 'Leave focus' : 'Focus'} <kbd>Esc</kbd></button></div></header>
     <div class="drsrc">

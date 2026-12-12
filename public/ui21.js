@@ -41,7 +41,7 @@ function renderHome() {
         <div class="actions"><button class="btn" data-h="cut">Cut a card</button><button class="btn" data-h="cards">Card search</button><button class="btn" data-h="files">Files</button><button class="btn" data-h="map">Research map</button></div></section>
     </div>`;
   paintIcons(v);
-  if (!S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate')) setTimeout(askName, 400);
+  if (!S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate') && !document.body.classList.contains('touring')) setTimeout(() => askName(), 400);
 }
 RENDERERS.home = renderHome;
 const HOME_TIPS = [
@@ -87,15 +87,23 @@ function homeSpeak() {
     <div class="actions"><button class="btn solid" data-h="drillroutine">Start the 15-min routine</button><button class="btn" data-h="drillspeed">Speed words</button></div></section>`;
 }
 // Once, the first time Home opens: what to call you.
-function askName() {
-  if ($('#nameAsk') || S.settings.userName || S.settings.nameAsked || ui.view !== 'home') return;
+// A brand-new user: terms first (app.js), then their name, then the tour of every page.
+function onboardNext() {
+  const tour = () => { if (!S.settings.tourDone && typeof startTour === 'function') setTimeout(startTour, 350); };
+  if (!S.settings.userName && !S.settings.nameAsked) { if (ui.view !== 'home') go('home'); return askName(tour); }
+  tour();
+}
+function askName(after) {
+  if (S.settings.userName || S.settings.nameAsked || document.body.classList.contains('touring')) return after && after();
+  if (after) askName.after = after;
+  if ($('#nameAsk') || !S.settings.termsAccepted || document.querySelector('.terms-gate')) return;
   const box = document.createElement('div'); box.id = 'nameAsk'; box.className = 'cmdk nameask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'nameAskH');
   box.innerHTML = `<form class="cmdkcard nameaskcard" autocomplete="off"><div class="lbl">Welcome to Podium</div><h2 id="nameAskH">What should we call you?</h2>
     <input id="nameAskQ" placeholder="Your first name" maxlength="40" spellcheck="false">
     <div class="actions"><button class="btn solid">Save</button><button type="button" class="link" data-skip>Skip</button></div>
     <p class="note">It stays on this computer. Change it any time in Settings → Look.</p></form>`;
   document.body.appendChild(box); $('#nameAskQ').focus();
-  const done = name => { S.settings.nameAsked = true; if (name) S.settings.userName = name; save(); box.remove(); if (ui.view === 'home') renderHome(); };
+  const done = name => { S.settings.nameAsked = true; if (name) S.settings.userName = name; save(); box.remove(); if (ui.view === 'home') renderHome(); const a = askName.after; askName.after = null; if (a) a(); };
   $('form', box).onsubmit = e => { e.preventDefault(); done($('#nameAskQ').value.trim().slice(0, 40)); };
   $('[data-skip]', box).onclick = () => done('');
   box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(''); } });

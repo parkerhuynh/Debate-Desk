@@ -1,4 +1,8 @@
 [
+  { "v": "2.2.4", "date": "2026-12-12", "items": [
+    "New users: Podium asks you to agree to the terms and privacy policy first, then asks your name, then gives a tour of every part (now with Home, Find anything, Drills and more).",
+    "Home: the panels are all the same size in an even grid, and a box turns black and lifts when you point at it. The stat tiles do too."
+  ]},
   { "v": "2.2.3", "date": "2026-12-12", "items": [
     "Drills: tongue twisters come one at a time, big, with Back, Next, Shuffle and a Perfect ×3 counter (← → work too). There are 32 of them now.",
     "Drills: six practice passages to cycle through (Next passage), when no doc is loaded.",

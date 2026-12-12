@@ -1233,3 +1233,32 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .drtwreps i.on{background:var(--accent);border-color:var(--accent)}
 .drtext.twist{border:none;padding:0;max-height:none}
 .drli{align-items:center}
+/* Home: every panel the same size in an even grid; hover turns a box black and lifts it */
+.homegrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(270px,1fr);align-items:stretch}
+.homep.homet{grid-row:auto}
+.homep{display:flex;flex-direction:column;overflow:hidden;transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s,color .2s,box-shadow .25s}
+.homep>.actions{margin-top:auto;padding-top:12px}
+#homeTasks{flex:1;min-height:0;overflow:auto;margin-right:-6px;padding-right:6px}
+.homep:hover,.homep:focus-within{background:var(--fg);color:var(--bg);transform:scale(1.03);box-shadow:0 18px 40px -18px rgba(0,0,0,.55);z-index:2;position:relative}
+.homep:hover .btn,.homep:focus-within .btn{border-color:var(--bg);color:var(--bg);background:transparent}
+.homep:hover .btn.solid,.homep:focus-within .btn.solid{background:var(--bg);color:var(--fg)}
+.homep:hover .btn:hover{background:var(--bg);color:var(--fg)}
+.homep:hover .link,.homep:hover .lbl,.homep:hover .note,.homep:hover .homelist,.homep:focus-within .link,.homep:focus-within .lbl,.homep:focus-within .homelist{color:inherit}
+.homep:hover .homelist,.homep:hover .homestep,.homep:hover .task{border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.homep:hover input,.homep:focus-within input{color:inherit;background:transparent;border-color:var(--bg)}
+.homep:hover .lbl.h,.homep:focus-within .lbl.h{border-color:var(--bg)}
+.homep:hover .fcbar,.homep:focus-within .fcbar{border-color:var(--bg)}.homep:hover .fcbar i{background:var(--bg)}
+.homep:hover .drbars i{background:var(--bg)}
+.homep:hover .homestep.late .lbl{color:#ff8a80}
+.homep:hover .task .tag,.homep:focus-within .task .tag{filter:none}
+.homep:hover .task .box,.homep:hover input[type=checkbox]{border-color:var(--bg);accent-color:var(--bg)}
+.hstat,.calcd{transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s,color .2s}
+.hstat:hover,.homecd .calcd:hover{background:var(--fg);color:var(--bg);transform:scale(1.04)}
+.hstat:hover .lbl,.homecd .calcd:hover .lbl,.hstat:hover .hbig.fire{color:inherit}
+.hstat:hover .hring circle{stroke:color-mix(in srgb,var(--bg) 25%,transparent)}.hstat:hover .hring circle.on{stroke:var(--bg)}
+button.hstat:hover{box-shadow:none}
+html.calm .homep:hover,html.calm .hstat:hover{transform:none}
+@media (max-width:1100px){.homegrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.homegrid{grid-template-columns:1fr}}
+.homegrid{grid-auto-rows:330px}
+.homebars{flex:none;height:90px;max-width:100%}.homeq>.actions{margin-top:0}
