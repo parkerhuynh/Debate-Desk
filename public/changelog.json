@@ -1,4 +1,8 @@
 [
+  { "v": "3.0.0", "date": "2026-12-12", "items": [
+    "Podium 3.0: the first public version. Everything from the 2.x updates is in it: judge prefs and profiles, round prep sheets, RFDs and season stats, openCaselist card search with disclosure alerts, Drills with recording and speech review, team sync, and keys for every page.",
+    "The Terms of Service and Privacy Policy cover all of it: Tabroom and openCaselist sign-in, disclosure alerts, Google Sheets import, team sync, and where recordings are saved and shared."
+  ]},
   { "v": "2.4.1", "date": "2026-12-12", "items": [
     "Updated Terms of Service and Privacy Policy: they now cover Tabroom sign-in, the openCaselist website sign-in, disclosure alerts, Google Sheets import, team sync of judge prefs and RFDs, and where recordings are saved and shared. You'll be asked to agree once more."
   ]},
