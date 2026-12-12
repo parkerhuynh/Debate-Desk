@@ -26,7 +26,19 @@ async function api(method, url, body) {
 }
 
 let toastT;
-function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2600); }
+let toastUndo = null;
+function toast(msg, ms, undo) {
+  const t = $('#toast'); t.textContent = msg; toastUndo = undo || null;
+  if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = 'Undo'; b.onclick = () => { const f = toastUndo; toastUndo = null; t.classList.remove('on'); if (f) f(); }; t.append(b); }
+  t.classList.toggle('hasundo', !!undo); t.classList.add('on'); clearTimeout(toastT);
+  toastT = setTimeout(() => { t.classList.remove('on'); toastUndo = null; }, ms || (undo ? 8000 : 2600));
+}
+// Deleting asks nothing: it happens, and the message has Undo for a few seconds (it puts back the parts of your data it touched).
+function undoable(msg, keys, fn) {
+  const snap = {}; for (const k of [...keys, 'teamDel']) snap[k] = S[k] === undefined ? undefined : JSON.stringify(S[k]);
+  if (fn() === false) return; save();
+  toast(msg, 8000, () => { for (const [k, v] of Object.entries(snap)) S[k] = v === undefined ? undefined : JSON.parse(v); save(); closeDrawer(); renderView(); toast('Put back'); });
+}
 
 function seg(name, opts, val) {
   return `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${v === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -180,6 +192,7 @@ function openDrawer(html, kind) {
   if (!drawer.contains(document.activeElement) && document.activeElement !== document.body) drawerReturn = document.activeElement;
   if (ui.drawer !== kind && dropEmptyNode() && ui.view === 'map') setTimeout(renderMap);
   ui.drawer = kind || null;
+  drawer.dataset.kind = kind || '';
   drawer.onclick = null;
   drawer.innerHTML = `<button class="x" data-close title="Close (Esc)" aria-label="Close panel">×</button>` + html;
   drawer.classList.add('on');
@@ -258,7 +271,7 @@ function renderTasks() {
   const done = all.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   let html = groups.filter(([, l]) => l.length).map(([name, l]) =>
     `<div class="group"><div class="lbl"><span>${name}</span><span>${l.length}</span></div>${l.map(taskRow).join('')}</div>`).join('');
-  if (!open.length) html = `<div class="empty">Nothing open. Add a task above.</div>`;
+  if (!open.length) html = `<div class="emptyx"><b>${done.length ? 'All done.' : 'No tasks yet.'}</b><span>Type one in the box above and press Enter. Give it a date to see it on Calendar and Home.</span></div>`;
   if (done.length) html += `<div class="group"><div class="lbl"><span>Done · ${done.length}</span><button data-act="showdone">${ui.showDone ? 'hide' : 'show'}</button></div>${ui.showDone ? done.slice(0, 100).map(taskRow).join('') : ''}</div>`;
   $('#taskList').innerHTML = html;
   if (typeof renderFileCheck === 'function') renderFileCheck();
@@ -272,7 +285,7 @@ function onTaskListClick(e) {
   ({
     toggle: () => toggleTask(id),
     open: () => openTask(id),
-    del: () => deleteTask(id),
+    del: () => undoable(`Deleted “${t.title}”`, ['tasks', 'deletedEvents'], () => deleteTask(id)),
     track: () => { startTimer(t.title, t.cat, t.id); toast('Timer started: ' + t.title); },
   })[a.dataset.act]?.();
 }
@@ -320,35 +333,46 @@ function dayItems(day, evs) {
   return { tasks, es };
 }
 
+const calWeekStart = d => { const x = parseYmd(d); x.setDate(x.getDate() - x.getDay()); return x; };
+function moveWeek(n) {
+  const x = parseYmd(ui.calDay || today()); x.setDate(x.getDate() + 7 * n); ui.calDay = ymd(x);
+  ui.calMonth = new Date(x.getFullYear(), x.getMonth(), 1); moveMonth(0);
+}
 function renderCalendar() {
-  const m = ui.calMonth;
-  $('#calTitle').textContent = m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const m = ui.calMonth, wk = !!S.settings.calWeek;
+  if (wk && !ui.calDay) ui.calDay = today();
+  $('#calTitle').textContent = wk ? 'Week of ' + calWeekStart(ui.calDay).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('#calMode').innerHTML = seg('calmode', [['month', 'Month'], ['week', 'Week']], wk ? 'week' : 'month');
+  $('#calHint').innerHTML = !G.connected && !S.settings.calHintOff ? `<span>Google Calendar isn’t connected.</span><button class="link" data-calhint="google">Connect it</button>${S.settings.calTab ? '' : '<button class="link" data-calhint="tab">Show Tabroom tournaments</button>'}<span class="grow"></span><button class="link" data-calhint="off" aria-label="Hide this">×</button>` : '';
   $('#calSub').textContent = G.connected ? `Calendar · ${G.calendars.length} Google calendar${G.calendars.length === 1 ? '' : 's'}` : 'Calendar · Google not connected';
-  const start = new Date(m); start.setDate(1 - m.getDay());
+  const start = wk ? calWeekStart(ui.calDay) : new Date(m); if (!wk) start.setDate(1 - m.getDay());
+  $('#calGrid').classList.toggle('week', wk);
   const evs = calEvents(), td = today(), st = S.settings;
   const mineOn = st.calMine !== false && typeof tourns === 'function', tabOn = !!st.calTab && typeof UP !== 'undefined';
   if (tabOn && (!UP.data || UP.key !== upKey())) upLoad();
+  const steps = mineOn ? tourns().flatMap(t => tPrep(t).filter(p => !p.done && p.due && p.text).map(p => ({ t, p }))) : [];
   const mine = mineOn ? tourns().filter(t => t.date) : [];
   const theirs = tabOn && UP.data && UP.key === upKey() ? UP.data.list.filter(x => !upMine(x.id)) : [];
   const ahead = mineOn ? upAhead().slice(0, 4) : [];
   $('#calCount').innerHTML = ahead.map(t => `<button class="calcd ${upDays(t) <= 0 ? 'now' : ''}" data-tnid="${t.id}"><b>${upDays(t) > 0 ? upDays(t) : '●'}</b><span>${upDays(t) > 1 ? 'days to ' : upDays(t) === 1 ? 'day to ' : ''}${esc(t.name)}</span><span class="lbl">${esc(upDays(t) > 1 ? upFmt(t.date, t.end) : upCountText(t))}</span></button>`).join('');
   $('#calTogs').innerHTML = `<label class="caltog"><input type="checkbox" data-caltog="calMine" ${mineOn ? 'checked' : ''}> My tournaments</label><label class="caltog"><input type="checkbox" data-caltog="calTab" ${tabOn ? 'checked' : ''}> Tabroom tournaments${tabOn && st.upState ? ' (' + esc(st.upState) + ')' : ''}</label>`;
   let html = '';
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < (wk ? 7 : 42); i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const day = ymd(d);
     const { tasks, es } = dayItems(day, evs);
     const tn = d => d.date <= day && day <= (d.end || d.date);
     const items = [
       ...mine.filter(tn).map(t => `<div class="it tnm" data-tnid="${t.id}" title="${esc(t.name)}">${esc(t.name)}</div>`),
+      ...steps.filter(x => x.p.due === day).map(x => `<div class="it tnp ${day < td ? 'late' : ''}" data-tnid="${x.t.id}" title="${esc(x.p.text + ' · ' + x.t.name)}">${esc(x.p.text)}<span> · ${esc(x.t.name)}</span></div>`),
       ...theirs.filter(x => x.start <= day && day <= x.end).map(x => `<div class="it tnu" data-upinfo="${esc(x.id)}" title="${esc(x.name + ' · ' + [x.city, x.loc].filter(Boolean).join(', '))}">${esc(x.name)}</div>`),
       ...es.filter(e => e.allDay).map(e => `<div class="it ad" data-ev="${esc(e.calendarId)}|${esc(e.id)}">${esc(e.title)}</div>`),
       ...tasks.map(t => `<div class="it tk ${t.done ? 'done' : ''}" data-task="${t.id}" role="button" tabindex="0">${t.time ? `<b>${fmtTime(t.time)}</b>` : ''}${esc(t.title)}</div>`),
       ...es.filter(e => !e.allDay).map(e => `<div class="it" data-ev="${esc(e.calendarId)}|${esc(e.id)}"><b>${fmtTime(hhmm(new Date(e.start)))}</b>${esc(e.title)}</div>`),
     ];
-    const max = 4;
-    html += `<div class="cell ${d.getMonth() !== m.getMonth() ? 'out' : ''} ${day === td ? 'today' : ''}" data-day="${day}" role="button" tabindex="0" aria-label="${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${items.length} item${items.length === 1 ? '' : 's'}">
-      <div class="dn">${d.getDate()}</div><div class="items">${items.slice(0, max).join('')}${items.length > max ? `<div class="more">+${items.length - max} more</div>` : ''}</div></div>`;
+    const max = wk ? 99 : 4;
+    html += `<div class="cell ${!wk && d.getMonth() !== m.getMonth() ? 'out' : ''} ${day === td ? 'today' : ''}" data-day="${day}" role="button" tabindex="0" aria-label="${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}, ${items.length} item${items.length === 1 ? '' : 's'}">
+      <div class="dn">${wk ? d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' : ''}${d.getDate()}</div><div class="items">${items.slice(0, max).join('')}${items.length > max ? `<div class="more">+${items.length - max} more</div>` : ''}</div></div>`;
   }
   $('#calGrid').innerHTML = html;
 }
@@ -402,7 +426,13 @@ const DEFS = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" marke
 function renderMap() {
   const b = curBoard();
   $('#boardSel').innerHTML = S.boards.map(x => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
-  world.innerHTML = `<svg class="edges" id="edges"></svg>` + S.nodes.filter(n => n.boardId === b.id).map(nodeHtml).join('');
+  const ns = S.nodes.filter(n => n.boardId === b.id);
+  world.innerHTML = `<svg class="edges" id="edges"></svg>` + ns.map(nodeHtml).join('');
+  let me = $('#mapEmpty');
+  if (!ns.length) {
+    if (!me) { me = document.createElement('div'); me.id = 'mapEmpty'; me.className = 'emptyx mapempty'; $('#v-map').appendChild(me); me.addEventListener('click', e => { if (e.target.closest('[data-me=tpl]')) openTemplates(); if (e.target.closest('[data-me=add]')) $('#nodeAdd').click(); }); }
+    me.innerHTML = `<b>This board is empty.</b><span>Double-click anywhere to add a box, or start from a template or a file.</span><div class="actions"><button class="btn solid" data-me="add">+ Box</button><button class="btn" data-me="tpl">Template or file</button></div>`;
+  } else if (me) me.remove();
   applyView(); drawEdges();
 }
 function applyView() {
@@ -479,7 +509,7 @@ function openNode(id, focus) {
     addTask({ title, cat: 'debate', nodeId: id }); openNode(id); renderMap(); $('#nodeTaskAdd input').focus();
   });
   $('#nodeTasks').addEventListener('click', e => { onTaskListClick(e); if (!e.target.closest('[data-act=open]') && ui.drawer === 'node:' + id) { openNode(id); renderMap(); } });
-  drawer.onclick = e => { if (e.target.closest('[data-a=del]') && confirm('Delete this box?')) deleteNode(id); };
+  drawer.onclick = e => { if (e.target.closest('[data-a=del]')) undoable('Deleted the box', ['nodes', 'edges', 'tasks'], () => deleteNode(id)); };
   if (focus) $('textarea.big', drawer)?.focus({ preventScroll: true });
 }
 function openEdge(id) {
@@ -1115,6 +1145,7 @@ function applyA11y() {
   h.style.zoom = st.textSize && st.textSize !== 1 ? st.textSize : '';
   h.classList.toggle('hc', !!st.contrast);
   h.classList.toggle('calm', !!st.calm);
+  h.classList.toggle('compact', !!st.compact);
   document.body.classList.toggle('full', !!st.full);
   h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
@@ -1125,37 +1156,40 @@ function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); appl
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
-    <label><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
-    <div><div class="lbl h">Accessibility</div>
+    <div class="settabs">${seg('settab', [['look', 'Look'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
+    <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+    <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
+    <div data-st="cards"><div class="lbl h">Cards</div>
+      <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
+      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label></div>
+    <div data-st="look"><div class="lbl h">Accessibility</div>
       <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
       <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
-      <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
-      <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label>
-      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages.</p></div>
-    <div><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button></div></div>
-    <div><div class="lbl h">Layout</div>
+      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
+    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button></div></div>
+    <div data-st="look"><div class="lbl h">Layout</div>
       <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
       <label><span class="lbl">Background</span><div class="swatches" data-seg="bgc">${Object.entries(BGS).map(([k, v]) => `<button type="button" class="acsw bgsw ${(S.settings.bgc || 'plain') === k ? 'on' : ''}" data-v="${k}" style="--sw:${isDark() ? v[2] : v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
       <label><span class="lbl">Full view: hide the sidebar on every page (key: F)</span>${seg('full', [['off', 'Off'], ['on', 'On']], S.settings.full ? 'on' : 'off')}</label></div>
-    <div><div class="lbl h">Flow</div><p class="note">Flow has its own settings: the gear on the Flow page.</p>
+    <div data-st="flow"><div class="lbl h">Flow</div><p class="note">Flow has its own settings: the gear on the Flow page.</p>
       <div class="actions" style="margin-top:8px"><button class="btn" data-a="flowset">Open Flow settings</button></div></div>
-    <div><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
+    <div data-st="tasks"><div class="lbl h">Categories</div><div id="catList" class="catlist">${cats().map((c, i) => `<div class="catrow" data-id="${c.id}">${swatch(i)}<input value="${esc(c.name)}" data-cat="${c.id}">${cats().length > 1 ? `<button class="icon" data-delcat="${c.id}" title="Remove">×</button>` : ''}</div>`).join('')}</div>
       <form id="catAdd" class="row2" style="margin-top:10px" autocomplete="off"><input placeholder="+ Add a category — Enter"></form>
       <p class="note" style="margin-top:12px">The first category is the one the weekly goal and the solid black tag use. Removing a category moves its tasks to the first one.</p></div>
-    <div><div class="lbl h">Terms and privacy</div>
+    <div data-st="about"><div class="lbl h">Terms and privacy</div>
       <p class="note">You agreed on ${esc(S.settings.termsAccepted || '—')}. <a href="/legal.html" target="_blank" rel="noopener">Read the terms, privacy policy, cookies and disclaimers</a>. Questions: <a href="https://github.com/parkerhuynh/Podium/issues" target="_blank" rel="noopener">GitHub Issues</a></p></div>
-    <div><div class="lbl h">Updates</div>
+    <div data-st="updates"><div class="lbl h">Updates</div>
       <label><span class="lbl">Install new versions from GitHub automatically</span>${seg('auto', [['on', 'On'], ['off', 'Off']], S.settings.autoUpdate === false ? 'off' : 'on')}</label>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="check">Check now</button><span class="lbl" id="updMsg" style="align-self:center;margin-left:6px">Version ${esc((G.update && G.update.current) || '')}${G.update && G.update.update ? ' · v' + esc(G.update.latest) + ' is ready' : ''}</span></div>
       <p class="note" style="margin-top:10px">Updates install when you open the app, or when it has been idle for a few minutes. Your tasks, maps and Google connection are never touched.</p></div>
-    ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div><div class="lbl h">Mac app</div>
+    ${G.update && G.update.shell !== 'electron' && G.update.platform === 'darwin' ? `<div data-st="updates"><div class="lbl h">Mac app</div>
       <p class="note">${G.update.macApp ? 'Podium is in your Applications folder. Open it from there, Launchpad or the Dock — no Terminal needed.' : 'Put Podium in your Applications folder and Dock so it opens like any other app, with no Terminal window.'}</p>
       <div class="actions" style="margin-top:10px"><button class="btn ${G.update.macApp ? '' : 'solid'}" data-a="macapp">${G.update.macApp ? 'Rebuild the app' : 'Add to Applications'}</button></div>
       <p class="note" style="margin-top:14px">${G.update.pwa ? 'Podium is installed as its own app: its window has a Podium Dock icon that shows when it’s open, and opening Podium again brings that window back. It starts quietly when you log in.' : 'Install Podium as its own app so its window gets a Podium Dock icon (with the dot that shows it’s open) instead of Chrome’s, and opening it again brings the same window back.'}</p>
       ${G.update.pwa ? '' : '<div class="actions" style="margin-top:10px"><button class="btn" data-a="pwa">Install as app</button></div>'}</div>` : ''}
-    ${G.update && G.update.shell === 'electron' ? '' : `<div><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
+    ${G.update && G.update.shell === 'electron' ? '' : `<div data-st="updates"><div class="lbl h">Running</div><p class="note">Podium keeps running quietly after you close its window, so it opens instantly. Quit it here.</p>
       <div class="actions" style="margin-top:10px"><button class="btn" data-a="quit">Quit Podium</button></div></div>`}`, 'settings');
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
@@ -1165,6 +1199,10 @@ function openAppSettings() {
   segSet('calm', v => { S.settings.calm = v === 'on'; });
   segSet('hl', v => { S.settings.hl = v; });
   segSet('font', v => { S.settings.font = v; });
+  segSet('compact', v => { S.settings.compact = v === 'on'; });
+  const showTab = k => { ui.setTab = k; $$('[data-st]', drawer).forEach(el => { el.hidden = el.dataset.st !== k; }); };
+  $('[data-seg=settab]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.v); });
+  showTab(ui.setTab || 'look');
   segSet('cfont', v => { S.settings.cardFont = v; applyCardFont(); });
   const pickSwatch = (name, key) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings[key] = b.dataset.v; $$(`[data-seg=${name}] button`, drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   pickSwatch('accent', 'accent'); pickSwatch('bgc', 'bgc');
@@ -1205,9 +1243,16 @@ function bindStatic() {
     e.preventDefault(); f.requestSubmit();
   });
 
-  $('#calPrev').onclick = () => moveMonth(-1);
-  $('#calNext').onclick = () => moveMonth(1);
-  $('#calToday').onclick = () => { const n = new Date(); ui.calMonth = new Date(n.getFullYear(), n.getMonth(), 1); moveMonth(0); };
+  $('#calPrev').onclick = () => S.settings.calWeek ? moveWeek(-1) : moveMonth(-1);
+  $('#calNext').onclick = () => S.settings.calWeek ? moveWeek(1) : moveMonth(1);
+  $('#calToday').onclick = () => { const n = new Date(); ui.calDay = today(); ui.calMonth = new Date(n.getFullYear(), n.getMonth(), 1); moveMonth(0); };
+  $('#calMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.calWeek = b.dataset.v === 'week'; if (S.settings.calWeek) { const t = today(); ui.calDay = ymd(ui.calMonth) <= t && t < ymd(new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + 1, 1)) ? t : ymd(ui.calMonth); } save(); renderCalendar(); });
+  $('#calHint').addEventListener('click', e => {
+    const a = e.target.closest('[data-calhint]')?.dataset.calhint; if (!a) return;
+    if (a === 'google') return openGoogleSetup();
+    if (a === 'tab') { S.settings.calTab = true; save(); return renderCalendar(); }
+    if (a === 'off') { S.settings.calHintOff = true; save(); renderCalendar(); }
+  });
   $('#calGrid').addEventListener('click', e => {
     const tk = e.target.closest('[data-task]'); if (tk) return openTask(tk.dataset.task);
     const tm = e.target.closest('[data-tnid]'); if (tm) { tu.id = tm.dataset.tnid; return go('tourn'); }
@@ -1226,11 +1271,12 @@ function bindStatic() {
   $('#boardNew').onclick = openTemplates;
   $('#boardRen').onclick = () => { const b = curBoard(); const name = prompt('Rename board', b.name); if (name) { b.name = name; save(); renderMap(); } };
   $('#boardDel').onclick = () => {
-    const b = curBoard(); if (!confirm(`Delete board “${b.name}” and everything on it?`)) return;
+    const b = curBoard();
+    undoable(`Deleted the board ${b.name}`, ['nodes', 'edges', 'tasks', 'boards'], () => {
     const ids = new Set(S.nodes.filter(n => n.boardId === b.id).map(n => n.id));
     S.nodes = S.nodes.filter(n => !ids.has(n.id)); S.edges = S.edges.filter(e => e.boardId !== b.id);
     S.tasks.forEach(t => { if (ids.has(t.nodeId)) t.nodeId = ''; });
-    S.boards = S.boards.filter(x => x !== b); ui.boardId = null; closeDrawer(); save(); renderMap();
+    S.boards = S.boards.filter(x => x !== b); ui.boardId = null; closeDrawer(); save(); renderMap(); });
   };
   $('#nodeAdd').onclick = () => { const r = stageSize(), v = curBoard().view; addNode((r.width / 2 - v.x) / v.k - 70, (r.height / 2 - v.y) / v.k - 20); };
   $('#mapFit').onclick = fitMap;
@@ -1284,7 +1330,7 @@ function bindStatic() {
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {
       e.preventDefault();
-      if (ui.sel.kind === 'node' && confirm('Delete this box?')) deleteNode(ui.sel.id);
+      if (ui.sel.kind === 'node') { const id = ui.sel.id; undoable('Deleted the box', ['nodes', 'edges', 'tasks'], () => deleteNode(id)); }
       else if (ui.sel.kind === 'edge') deleteEdge(ui.sel.id);
     }
   });
@@ -1360,7 +1406,7 @@ async function showChangelog(all) {
   paintIcons(); applyTheme(); applyHl(); applyA11y(); fillCatSegs();
   bindStatic();
   const h = location.hash.slice(1);
-  go(VIEWS.includes(h) ? h : 'tasks');
+  go(VIEWS.includes(h) ? h : 'home');
   wasUser = HAD_TERMS();
   askTerms();
   const qs = new URLSearchParams(location.search);

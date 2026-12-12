@@ -214,6 +214,8 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 
 .toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,300%);visibility:hidden;background:var(--fg);color:var(--bg);font:12px var(--mono);padding:10px 16px;transition:transform .2s;z-index:20;max-width:80vw}
 .toast.on{transform:translate(-50%,0);visibility:visible}
+.toast.hasundo{display:flex;align-items:center;gap:16px;z-index:60}
+.toast .tundo{color:inherit;font:inherit;text-transform:uppercase;letter-spacing:.08em;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0}
 
 
 /* icons */
@@ -991,3 +993,100 @@ html[data-theme=dark] .it.tnm,html[data-theme=dark] .upcell .it.mine{color:#000}
 .tnupbar .lbl{margin-right:4px}
 .tnuptab{color:inherit;font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em}
 .calcd .lbl{margin-left:4px}
+/* ---- 2.1: empty states ---- */
+.emptyx{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:40px 0;max-width:560px}
+.emptyx b{font-size:18px}
+.emptyx span{opacity:.7}
+.emptyx .actions{margin-top:10px}
+.emptyx.sm{padding:10px 0}.emptyx.sm span{font:12px var(--mono)}
+.mapempty{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);background:var(--bg);border:1px solid var(--fg);padding:22px 26px;z-index:2;align-items:center;text-align:center}
+.fcempty{padding:6px 0 4px}
+.fcquick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+/* ---- Home ---- */
+.homegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px;align-items:start}
+.homep{border:1px solid var(--fg);padding:14px 16px 16px;min-width:0}
+.homep.homet{grid-row:span 2}
+.hph{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.hph b{font-size:15px}
+.hph .link,.homep .link{font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em;text-decoration:underline;text-underline-offset:3px;color:inherit}
+#homeAdd input{width:100%;margin-bottom:6px}
+.homep .lbl.h{margin-top:10px}
+.homelist{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:7px 0;border-bottom:1px dotted var(--fg);color:inherit;background:none}
+.homelist>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.homelist .fcbar{width:70px}
+.homestep{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px dotted var(--fg);cursor:pointer}
+.homestep>span{display:flex;flex-direction:column}
+.homestep.late .lbl{color:var(--drop)}
+.homecd{margin-bottom:18px}
+.vh .tools kbd{margin-left:6px}
+/* ---- tournament day + prep ---- */
+.tnday{border:2px solid var(--fg);padding:14px 16px;margin:0 0 16px}
+.tnday.over{border-width:1px}
+.tndayrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:18px;margin:6px 0}
+.tndayr{font:12px var(--mono);text-transform:uppercase;letter-spacing:.08em;border:1px solid var(--fg);padding:2px 6px}
+.tndayrow b.aff{color:var(--aff)}.tndayrow b.neg{color:var(--neg)}
+.tndayrow .lbl{width:100%}
+.tnprep{border:1px solid var(--fg);padding:8px 14px;margin:0 0 16px}
+.tnprep summary{cursor:pointer;margin:0}
+.tnpi{display:flex;align-items:center;gap:10px;padding:4px 0;border-bottom:1px dotted color-mix(in srgb,var(--fg) 40%,transparent)}
+.tnpi .tnpt{flex:1;min-width:0;border:none;background:transparent;font:inherit;color:inherit;padding:3px 0}
+.tnpi .tnpdue{width:140px;border:none;background:transparent;font:12px var(--mono);color:inherit}
+.tnpi.done .tnpt{text-decoration:line-through;opacity:.55}
+.tnpi.late .tnpdue{color:var(--drop)}
+.tnprep>.link{margin:8px 0 4px;display:inline-block}
+/* ---- calendar: week, steps, hint ---- */
+#calMode .seg{margin-right:10px}
+.calhint{display:flex;align-items:center;gap:14px;font:11px var(--mono);border:1px dashed var(--fg);padding:7px 12px;margin:0 0 10px}
+.calhint:empty{display:none}
+.calhint .link{text-decoration:underline;text-underline-offset:3px;color:inherit;font:inherit;text-transform:uppercase;letter-spacing:.06em}
+.calgrid.week .cell{min-height:420px}
+.calgrid.week .it{white-space:normal}
+.calgrid.week .dn{font-weight:600}
+.it.tnp{border-left:3px solid var(--accent);padding-left:5px}
+.it.tnp span{opacity:.6}
+.it.tnp.late{border-left-color:var(--drop)}
+.legend .bar.tnp{border:none;border-left:3px solid var(--accent)}
+/* ---- flow: strip on each sheet tab ---- */
+.sfill{display:inline-flex;gap:2px;margin-left:8px;vertical-align:middle}
+.sfill i{width:5px;height:9px;border:1px solid currentColor;opacity:.35}
+.sfill i.on{opacity:.9}
+.sfill i.on.a{background:var(--aff);border-color:var(--aff)}
+.sfill i.on.n{background:var(--neg);border-color:var(--neg)}
+.stab.on .sfill i.on.a,.stab.on .sfill i.on.n{border-color:var(--bg)}
+.sdrop{display:inline-block;margin-left:6px;min-width:16px;height:16px;line-height:16px;border-radius:8px;background:var(--drop);color:#fff;font:600 10px var(--mono);text-align:center;padding:0 4px}
+/* ---- settings tabs ---- */
+.settabs{margin:-4px 0 18px;position:sticky;top:-36px;background:var(--bg);padding:8px 0;z-index:1}
+/* ---- ⌘K ---- */
+.cmdk{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:80;display:flex;justify-content:center;align-items:flex-start;padding-top:12vh}
+.cmdkcard{width:min(640px,92vw);background:var(--bg);border:1px solid var(--fg);box-shadow:0 18px 50px rgba(0,0,0,.25)}
+#cmdkQ{width:100%;border:none;border-bottom:1px solid var(--fg);padding:16px 18px;font-size:17px;background:transparent;color:inherit;outline:none}
+.cmdkl{max-height:52vh;overflow:auto}
+.cmdki{display:flex;align-items:baseline;gap:12px;padding:9px 18px;cursor:pointer}
+.cmdki .tag{min-width:84px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.6}
+.cmdki b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmdki .lbl{margin-left:auto;white-space:nowrap}
+.cmdki.on{background:var(--fg);color:var(--bg)}
+.cmdki.on .tag{opacity:.8}
+.cmdkno{padding:16px 18px}
+.cmdkfoot{padding:8px 18px;border-top:1px solid color-mix(in srgb,var(--fg) 20%,transparent)}
+/* ---- compact ---- */
+html.compact .view{padding:24px 30px 40px}
+html.compact .vh{margin-bottom:16px}
+html.compact h1{font-size:28px}
+html.compact .task{padding:6px 0;gap:10px}
+html.compact .btn{padding:4px 9px}
+html.compact .seg button{padding:4px 8px}
+html.compact .cell{min-height:84px;padding:4px}
+html.compact .calgrid.week .cell{min-height:300px}
+html.compact .nav .v{padding-top:6px;padding-bottom:6px}
+html.compact .drawer{padding:24px 22px}
+html.compact .drawer>*+*{margin-top:12px}
+html.compact .homep{padding:10px 12px}
+html.compact .homegrid{gap:12px}
+html.compact .tnuptable td{padding:5px 8px}
+html.compact .emptyx{padding:22px 0}
+/* settings: the setting's name, then the control under it */
+.drawer div > label > .lbl,.drawer > label > .lbl{display:block;margin-bottom:2px}
+.drawer > label + label,.drawer > label + div{margin-top:14px}
+.settabs .seg{flex-wrap:nowrap}
+.settabs .seg button{padding:5px 8px}

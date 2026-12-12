@@ -254,6 +254,13 @@ function sheetDrops(f, sh, given = givenCols(f)) {
   }
   return res;
 }
+// The little strip on each sheet's tab: a tick per speech (filled once something is written there) and how many arguments are dropped.
+function sheetStrip(f, s) {
+  normSheet(s);
+  const cols = visCols(f, s), has = new Set(Object.keys(s.cells).filter(k => s.cells[k].trim()).map(k => +k.split(':')[1]));
+  const drops = Object.keys(sheetDrops(f, s, ui._given || givenCols(f))).length, F = fmt(f);
+  return `<span class="sfill" aria-hidden="true">${cols.map(c => `<i class="${has.has(c) ? 'on' : ''} ${F.cols[c][1] === 'A' ? 'a' : 'n'}" title="${esc(F.cols[c][0])}"></i>`).join('')}</span>${drops ? `<span class="sdrop" title="${drops} dropped" aria-label="${drops} dropped">${drops}</span>` : ''}`;
+}
 function sheetRows(sh) {
   let max = 0; for (const k of Object.keys(sh.cells)) if (sh.cells[k]) max = Math.max(max, +k.split(':')[0] + 1);
   return Math.max(sh.rows || 30, max + 1);
@@ -272,8 +279,8 @@ function renderFlow() {
   const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
   if (!f) {
     el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
-      <div class="empty">No rounds yet. Start one to flow every speech, time speeches and prep, and catch dropped arguments.</div>
-      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div>`;
+      <div class="emptyx"><b>Flow your first round.</b><span>Every speech gets a column; Podium times speeches and prep and catches dropped arguments.</span>
+      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
     return;
   }
   const F = fmt(f), sh = curSheet(f);
@@ -311,7 +318,7 @@ function renderFlow() {
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
     </div>
     <div class="sheettabs" role="tablist" aria-label="Sheets">
-      ${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
+      ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
       <span class="addsheet">${SHEET_KINDS.map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
       <span class="grow"></span>
       <button class="link" data-fa="sheetmenu">Sheet options</button>
@@ -786,9 +793,9 @@ async function openFolderSettings(msg) {
 
 /* ---------- rounds and sheets ---------- */
 const advInput = n => `<label class="advrow"><span class="advn">${n}</span><input name="adv${n}" placeholder="${n === 1 ? 'e.g. Economy' : n === 2 ? 'e.g. Pandemics' : 'Advantage ' + n}" aria-label="Advantage ${n}"></label>`;
-function openRoundForm(f) {
+function openRoundForm(f, pre) {
   const isNew = !f;
-  const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today() };
+  const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today(), ...(pre || {}) };
   openDrawer(`<div class="lbl">${isNew ? 'New round' : 'Round details'}</div><h2>${isNew ? 'Start a flow' : esc(flowTitle(f))}</h2>
     <form id="roundForm" autocomplete="off">
       <label><span class="lbl">Tournament</span><input name="tournament" value="${esc(d.tournament)}" placeholder="e.g. Glenbrooks"></label>
@@ -797,7 +804,7 @@ function openRoundForm(f) {
       <div class="row2"><label><span class="lbl">Opponent</span><input name="opp" value="${esc(d.opp)}" placeholder="School and team code"></label>
         <label><span class="lbl">Judge</span><input name="judge" value="${esc(d.judge)}"></label></div>
       ${isNew ? `<div class="advask"><span class="lbl">The 1AC’s advantages (or contentions)</span>
-        <p class="note">Each one gets its own sheet. Leave them empty to start with one Case sheet; you can add more later with + Advantage.</p>
+        <p class="note">Each one gets its own sheet. Leave them empty to start with one Advantage 1 sheet; you can add more later with + Advantage.</p>
         <div id="advList">${[1, 2].map(advInput).join('')}</div>
         <button type="button" class="link" data-a="addadv">+ Another advantage</button></div>` : ''}
       <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff / Pro / Gov'], ['N', 'Neg / Con / Opp']], d.side)}</label>
@@ -818,9 +825,9 @@ function openRoundForm(f) {
   if (isNew) setTimeout(() => { const i = $('#advList input'); if (i) i.focus(); }, 0);
   drawer.onclick = e => {
     if (e.target.closest('[data-a=addadv]')) { const l = $('#advList'), n = l.children.length + 1; l.insertAdjacentHTML('beforeend', advInput(n)); l.lastElementChild.querySelector('input').focus(); return; }
-    if (e.target.closest('[data-a=delround]') && confirm('Delete this round’s flow? Files already saved to Dropbox stay there.')) {
+    if (e.target.closest('[data-a=delround]')) undoable(`Deleted ${flowTitle(f)}`, ['flows'], () => {
       S.flows = flows().filter(x => x !== f); ui.flowId = null; ui.sheetId = null; save(); closeDrawer(); renderFlow();
-    }
+    });
   };
 }
 function openSheetMenu() {
@@ -842,10 +849,12 @@ function openSheetMenu() {
 function deleteSheet(f, sh) {
   if (!sh) return false;
   if (f.sheets.length === 1) { toast('A round needs at least one sheet'); return false; }
-  if (Object.values(sh.cells).some(t => t.trim()) && !confirm(`Delete the “${sh.name}” sheet and everything on it?`)) return false;
-  const i = f.sheets.indexOf(sh); f.sheets.splice(i, 1);
-  if (ui.sheetId === sh.id || !f.sheets.some(x => x.id === ui.sheetId)) ui.sheetId = f.sheets[Math.max(0, i - 1)].id;
-  save(); renderFlow(); toast(`Deleted ${sh.name}`); return true;
+  undoable(`Deleted the ${sh.name} sheet`, ['flows'], () => {
+    const i = f.sheets.indexOf(sh); f.sheets.splice(i, 1);
+    if (ui.sheetId === sh.id || !f.sheets.some(x => x.id === ui.sheetId)) ui.sheetId = f.sheets[Math.max(0, i - 1)].id;
+    save(); renderFlow();
+  });
+  return true;
 }
 
 // Extending an argument writes it again in the same team's next speech, on the same line

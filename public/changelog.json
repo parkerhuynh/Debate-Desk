@@ -1,4 +1,15 @@
 [
+  { "v": "2.1.0", "date": "2026-12-12", "items": [
+    "Home: Podium opens on a page with today's and overdue tasks (add one right there), tournament countdowns, prep steps coming due, file checklists and your last flow. Press H to come back.",
+    "⌘K (Ctrl+K) finds anything: pages, actions, tournaments, flows, checklists, boards and tasks.",
+    "Tournament day: your next round, side, opponent, room and judge sit on top of Home and the tournament, with Start the flow (filled in for you).",
+    "Before the tournament: each upcoming tournament gets a short checklist (register, judges, travel, files, pack) with due dates counted back from the first day. Due steps show on Calendar and Home.",
+    "Calendar has a week view (Month / Week), and a note with Connect it when Google isn't connected.",
+    "Flow: each sheet tab shows which speeches have something on them and how many arguments are dropped.",
+    "Settings are in tabs (Look, Cards, Tasks, Flow, Updates, About), each setting's name above its choices. New: Compact, for tighter spacing on small screens.",
+    "Undo instead of 'Are you sure?': deleting a task, round, sheet, tournament, checklist, board, box or chat can be undone from the toast.",
+    "Empty pages say what to do next, with buttons (Tasks, Flow, Research map, Tournaments, File checklist).",
+  ]},
   { "v": "2.0.4", "date": "2026-12-12", "items": [
     "Fixed: Upcoming tournaments said \"Couldn't read Tabroom's tournament list.\" Podium now reads the list the way Tabroom actually sends it, and says so plainly if Tabroom asks for a browser check."
   ]},

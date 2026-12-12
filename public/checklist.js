@@ -28,7 +28,7 @@ function renderFileCheck() {
       <button class="btn solid" data-fc="new">Start file</button>
     </div>
     ${S.fileLists.map(fcList).join('')}
-    ${S.fileLists.length ? '' : '<div class="empty fcempty">Pick what kind of file you’re making. You’ll get a checklist of its parts to check off as you hand each one in.</div>'}
+    ${S.fileLists.length ? '' : `<div class="fcempty"><span class="note">Making a file? Pick its kind for a checklist of its parts:</span><div class="fcquick">${FILE_TYPES.filter(([k]) => ['da', 'cp', 'k', 't', '1ac'].includes(k)).map(([k, n]) => `<button class="btn" data-fcquick="${k}">${esc(n.replace(/ \(.*\)/, ''))}</button>`).join('')}</div></div>`}
   </div>`;
 }
 function fcList(l) {
@@ -79,6 +79,7 @@ document.addEventListener('keydown', e => {
   if (e.target.dataset.fc === 'note' || e.target.dataset.fc === 'name' || e.target.dataset.fc === 'lname') { e.preventDefault(); e.target.blur(); }
 });
 document.addEventListener('click', e => {
+  const q = e.target.closest('[data-fcquick]'); if (q) { $('#fcType').value = q.dataset.fcquick; return fcNew(); }
   const t = e.target.closest('[data-fc]'); if (!t || !t.closest('#fileCheck')) return;
   const a = t.dataset.fc;
   if (a === 'new') return fcNew();
@@ -87,8 +88,6 @@ document.addEventListener('click', e => {
   if (a === 'add') fcAdd(l, $('[data-fc="addin"]', t.closest('.fcadd')));
   if (a === 'rmpart') { l.parts = l.parts.filter(p => p.id !== t.closest('[data-fp]').dataset.fp); save(); renderFileCheck(); }
   if (a === 'del') {
-    if (l.parts.some(p => p.done || p.note) && !confirm(`Delete the ${l.name} checklist and what you've checked off?`)) return;
-    const i = S.fileLists.indexOf(l); S.fileLists.splice(i, 1); save(); renderFileCheck();
-    toast(`Deleted ${l.name}.`, 5000);
+    undoable(`Deleted the ${l.name} checklist`, ['fileLists'], () => { const i = S.fileLists.indexOf(l); S.fileLists.splice(i, 1); renderFileCheck(); });
   }
 });

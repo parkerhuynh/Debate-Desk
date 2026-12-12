@@ -259,7 +259,7 @@ function egClick(ev) {
   if (cc) return egCopy(cc.parentElement.querySelector('code').textContent);
   const t = ev.target.closest('[data-ea],[data-ec],[data-ed],[data-en],[data-es],[data-eo],[data-er],[data-ex],[data-ee],[data-ecopy],[data-eretry],[data-ev],[data-esetup]'); if (!t) return;
   const e = eng(), d = t.dataset, c = egChat();
-  if (d.ed) { ev.stopPropagation(); if (!confirm('Delete this chat?')) return; e.chats = e.chats.filter(x => x.id !== d.ed); if (e.cur === d.ed) e.cur = null; save(); return renderEngine(); }
+  if (d.ed) { ev.stopPropagation(); return undoable('Deleted the chat', ['engine'], () => { e.chats = e.chats.filter(x => x.id !== d.ed); if (e.cur === d.ed) e.cur = null; renderEngine(); }); }
   if (d.en) { ev.stopPropagation(); ui.egRename = d.en; return renderEngine(); }
   if (d.ec) { if (EG.run) return toast('Wait for the reply to finish, or press Stop'); e.cur = d.ec; ui.egEdit = null; save(); return renderEngine(); }
   if (d.es != null) { const i = $('#egIn'); i.value = d.es; ui.egDraft = d.es; i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
