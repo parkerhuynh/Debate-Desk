@@ -1353,6 +1353,32 @@ function applyA11y() {
 // Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
 function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); applyA11y(); if (ui.view === 'map' || ui.view === 'flow') renderView(); }
 
+/* ================= settings file: export and import ================= */
+// Only preferences travel. These stay on this computer: who you are, what you agreed to, sign-ins and codes,
+// local folders and calendars, and what this install has already shown you.
+const SET_PRIVATE = ['userName', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
+  'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen'];
+function exportSettings() {
+  const out = {};
+  for (const [k, v] of Object.entries(S.settings || {})) if (!SET_PRIVATE.includes(k)) out[k] = v;
+  const file = { podium: 'settings', version: (G.update && G.update.current) || '', exported: new Date().toISOString(), theme: themeMode(), settings: out };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+  a.download = `Podium settings ${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Settings exported');
+}
+async function importSettings(f) {
+  if (!f) return;
+  let d; try { d = JSON.parse(await f.text()); } catch { return toast('That isn’t a Podium settings file'); }
+  if (!d || d.podium !== 'settings' || !d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) return toast('That isn’t a Podium settings file');
+  const keys = Object.keys(d.settings).filter(k => !SET_PRIVATE.includes(k) && Object.prototype.hasOwnProperty.call(d.settings, k) && !/^(__proto__|constructor|prototype)$/.test(k));
+  if (!keys.length) return toast('That file has no settings in it');
+  const oldTheme = themeMode();
+  undoable(`Imported ${keys.length} settings`, ['settings'], () => { for (const k of keys) S.settings[k] = d.settings[k]; });
+  if (['light', 'dark', 'system'].includes(d.theme) && d.theme !== oldTheme) { localStorage.setItem('dd-theme', d.theme); }
+  applyTheme(); applyHl(); applyA11y(); fillCatSegs(); renderView(); openAppSettings();
+}
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
@@ -1369,6 +1395,8 @@ function openAppSettings() {
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
     <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div></div>
+    <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Save your settings to a file to move them to another computer or share them with a teammate, then import that file. It holds your look, fonts, colors, card, Flow, tasks, prefs and RFD settings and your Flow macros. It never holds your name, sign-ins, team code, folders or calendars, and none of your tasks, flows or other work.</p>
+      <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
     <div data-st="look"><div class="lbl h">Layout</div>
       <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
@@ -1408,6 +1436,7 @@ function openAppSettings() {
   segSet('cfont', v => { S.settings.cardFont = v; applyCardFont(); });
   const pickSwatch = (name, key) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings[key] = b.dataset.v; $$(`[data-seg=${name}] button`, drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   pickSwatch('accent', 'accent'); pickSwatch('bgc', 'bgc');
+  $('#setImport', drawer)?.addEventListener('change', e => { importSettings(e.target.files[0]); e.target.value = ''; });
   segSet('full', v => { S.settings.full = v === 'on'; if (ui.view === 'map' || ui.view === 'flow') renderView(); });
   $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
@@ -1417,6 +1446,7 @@ function openAppSettings() {
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'tour') { closeDrawer(); return startTour(); }
     if (a === 'keys') return openKeys();
+    if (a === 'setexport') return exportSettings();
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
