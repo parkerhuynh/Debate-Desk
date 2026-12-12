@@ -1,4 +1,10 @@
 [
+  { "v": "2.0.1", "date": "2026-12-12", "items": [
+    "Tournaments sync with Tabroom: paste the tournament's Tabroom link, pick your event, and each round's pairings come in on their own as they're posted (checked every 5 minutes while the page is open, or press Sync from Tabroom). Results you've entered stay. Tabroom keeps results behind a login, so you still click who won.",
+    "Manage, on the Tournaments and Flow pages: every tournament and flow in one list, to delete one or several at once.",
+    "File checklist: rename a checklist (its off-case or advantage name) or any of its parts by clicking the name, and neg positions list just the basic parts (a DA's uniqueness, link, internal link and impact; a CP's text, solvency and net benefit; a K's link, impact, alternative and framework; T and theory's interpretation, violation, standards and voters).",
+    "Cut a card moved into Debate prep: its Cutting tab is now Cut a card, with the cutting tips folded underneath."
+  ] },
   { "v": "2.0.0", "date": "2026-12-12", "items": [
     "Cut a card, with no AI: paste a link (or open a PDF, Word or text file, or paste text) and Podium pulls out the article and writes the cite. Select words and press F9 to underline, F10 for emphasis, F11 to highlight and F12 to clear, as in Verbatim (or U, E, H, X). Unread text shrinks as on a real card. Then copy the card, send it to CardMirror, or save it into a Word file in your folders and check off a part of your file checklist.",
     "Tournaments: paste entries and pairings from Tabroom and click who won. See how many teams entered, every team's record round by round, the top teams and the break, the elim bracket, who you'll likely hit next and your elim path, and trends: aff and neg win rates by round, split panels, records needed to break, top schools, upsets and speaks. Season follows your team across tournaments: by side, judge, opponent and the positions on your flows.",

@@ -773,7 +773,9 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fchead{display:flex;align-items:center;gap:10px;padding:8px 10px}
 .fclist:not(.shut) .fchead{border-bottom:1px dotted var(--fg)}
 .fctoggle{width:18px;font-size:12px}
-.fcname{font-weight:600}
+.fcname{font-weight:600;font-size:inherit;border:1px solid transparent;background:transparent;color:var(--fg);padding:2px 6px;min-width:80px;width:clamp(120px,24ch,320px)}
+.fcname:hover{border-color:color-mix(in srgb,var(--fg) 20%,transparent)}
+.fcname:focus{border-color:var(--fg);outline:none;background:var(--bg)}
 .fchead .tag{border:1px solid var(--fg);padding:0 5px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.05em}
 .fcbar{flex:1;height:5px;border:1px solid var(--fg);min-width:60px}
 .fcbar i{display:block;height:100%;background:var(--fg)}
@@ -930,3 +932,15 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .tmopt input{width:auto!important;margin:0}
 .tmlog{max-height:260px;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:5px}
 .tmlog .lbl{margin-left:6px}
+.mgsec{margin-bottom:14px}
+.mgsec.second{order:2}
+.mgrow{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--fg) 10%,transparent)}
+.mgrow input{width:auto!important;margin:0}
+.mgrow>span{flex:1;display:flex;flex-direction:column}
+.mgrow .lbl{margin-top:2px}
+.fcmain{display:flex;align-items:center;gap:8px;min-width:0}
+.fcmain input[type=checkbox]{flex:none;cursor:pointer}
+.fcpname{flex:1;min-width:0;border:1px solid transparent;background:transparent;color:var(--fg);font:inherit;padding:3px 6px}
+.fcpname:hover{border-color:color-mix(in srgb,var(--fg) 20%,transparent)}
+.fcpname:focus{border-color:var(--fg);outline:none;background:var(--bg)}
+.fcpart.done .fcpname{text-decoration:line-through;opacity:.55}

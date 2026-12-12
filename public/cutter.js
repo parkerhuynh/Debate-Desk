@@ -2,7 +2,8 @@
 // Paste a link (or open a PDF, Word or text file, or paste the text). Podium pulls out the article and the cite
 // details, and you cut it the way you would in Verbatim: select words, then underline, emphasize or highlight them.
 // What you don't underline shrinks, as on a real card. Then copy it, send it to CardMirror or save it in a Word file.
-VIEWS.push('cut');
+// It lives in Debate prep's Cut a card tab (see renderPrep in app.js).
+const cutHere = () => ui.view === 'prep' && ui.prepTab === 'cutting' && !!$('#cutRoot');
 const cu = ui.cut = ui.cut || { busy: false, files: null, hist: [], details: false };
 // A paragraph's marks are a string with one digit per character: the card flags (1 underline, 2 bold, 4 highlight).
 const CUT_KEYS = { F9: 'u', F10: 'e', F11: 'h', F12: 'x', u: 'u', e: 'e', h: 'h', x: 'x' };
@@ -55,9 +56,8 @@ function cutStats(d) {
 }
 
 function renderCut() {
-  const v = $('#v-cut'), d = cutDraft();
-  v.innerHTML = `<header class="vh"><div><div class="lbl">No AI: runs on this computer</div><h1>Cut a card</h1></div></header>
-    <div class="cutsrc">
+  const v = $('#cutRoot'), d = cutDraft(); if (!v) return;
+  v.innerHTML = `<div class="cutsrc">
       <input id="cutUrl" type="url" placeholder="Paste a link to an article or PDF" value="${esc(d ? d.src.url : '')}" autocomplete="off" spellcheck="false" aria-label="Link to an article">
       <button class="btn solid" data-cut="fetch" ${cu.busy ? 'disabled' : ''}>${cu.busy ? 'Getting it…' : 'Get article'}</button>
       <span class="lbl">or</span>
@@ -166,9 +166,9 @@ function cutTrim() {
   cu.hist.push(JSON.stringify(d.paras)); d.paras = d.paras.slice(first, last + 1); save(); cutRepaint();
   toast('Took out the paragraphs before and after what you marked');
 }
-async function cutFiles() { try { cu.files = await api('GET', '/api/cut/files'); if (!cu.folder) cu.folder = cu.files.folders[0]; } catch { cu.files = { folders: [], files: [] }; } if (ui.view === 'cut' && cutDraft()) { const keep = cutKeep(); renderCut(); cutRestore(keep); } }
-const cutKeep = () => ({ y: $('#v-cut').scrollTop, a: document.activeElement && document.activeElement.id });
-const cutRestore = k => { $('#v-cut').scrollTop = k.y; if (k.a && $('#' + k.a)) $('#' + k.a).focus(); };
+async function cutFiles() { try { cu.files = await api('GET', '/api/cut/files'); if (!cu.folder) cu.folder = cu.files.folders[0]; } catch { cu.files = { folders: [], files: [] }; } if (cutHere() && cutDraft()) { const keep = cutKeep(); renderCut(); cutRestore(keep); } }
+const cutKeep = () => ({ y: $('#v-prep').scrollTop, a: document.activeElement && document.activeElement.id });
+const cutRestore = k => { $('#v-prep').scrollTop = k.y; if (k.a && $('#' + k.a)) $('#' + k.a).focus(); };
 
 async function cutFetch() {
   const url = $('#cutUrl').value.trim(); if (!url) return $('#cutUrl').focus();
@@ -240,7 +240,7 @@ async function cutSendCM() {
 }
 
 document.addEventListener('click', e => {
-  if (ui.view !== 'cut') return;
+  if (!cutHere()) return;
   const x = e.target.closest('[data-cx]');
   if (x) { const d = cutDraft(); cu.hist.push(JSON.stringify(d.paras)); d.paras.splice(+x.dataset.cx, 1); save(); return cutRepaint(); }
   const t = e.target.closest('[data-cut]'); if (!t) return;
@@ -264,9 +264,9 @@ document.addEventListener('click', e => {
   if (a === 'save') return cutSaveFile();
 });
 // keep mouse-down on the toolbar from dropping the selection in the card
-document.addEventListener('mousedown', e => { if (ui.view === 'cut' && e.target.closest('.cuttools [data-cut]')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (cutHere() && e.target.closest('.cuttools [data-cut]')) e.preventDefault(); });
 document.addEventListener('input', e => {
-  if (ui.view !== 'cut') return; const d = cutDraft(); if (!d) return;
+  if (!cutHere()) return; const d = cutDraft(); if (!d) return;
   if (e.target.id === 'cutTag') { d.tag = e.target.value; $('#cutBox .cm-tag').textContent = d.tag || 'Tag'; save(); }
   if (e.target.id === 'cutCB' || e.target.id === 'cutCR') { d.cite = { bold: $('#cutCB').value, rest: $('#cutCR').value }; $('#cutBox .cm-cite').textContent = d.cite.bold; $('#cutBox .cm-citerest').textContent = d.cite.rest; save(); }
   if (e.target.id === 'cutFile') { cu.file = e.target.value; const fo = $('#cutFolder'); if (fo) fo.hidden = !(cu.files && cu.files.folders.length && cu.file && !cu.files.files.includes(cu.file.trim())); }
@@ -277,7 +277,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'cutPart') cu.part = e.target.value;
 });
 document.addEventListener('keydown', e => {
-  if (ui.view !== 'cut' || drawer.classList.contains('on')) return;
+  if (!cutHere() || drawer.classList.contains('on')) return;
   if (e.key === 'Enter' && e.target.id === 'cutUrl') { e.preventDefault(); return cutFetch(); }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !e.target.closest('input,textarea')) { e.preventDefault(); e.stopImmediatePropagation(); return cutUndo(); }
   const op = CUT_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
@@ -286,4 +286,4 @@ document.addEventListener('keydown', e => {
   if (!cutDraft()) return;
   e.preventDefault(); e.stopImmediatePropagation(); cutMark(op);
 }, true);
-RENDERERS.cut = () => { renderCut(); cutFiles(); };
+

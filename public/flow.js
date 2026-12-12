@@ -274,6 +274,7 @@ function renderFlow() {
       <select id="flowSel">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
       <button class="btn" data-fa="new">${ic('plus')} Round</button>
       <button class="btn" data-fa="details">Details</button>
+      <button class="btn" data-fa="manage" title="Delete rounds and tournaments">Manage</button>
       <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
       <span class="grow"></span>
       <button class="btn" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">${ic('plus')} Flow a doc</button>
@@ -1025,6 +1026,7 @@ function bindGridPointer(v) {
     const fa = e.target.closest('[data-fa]')?.dataset.fa;
     if (fa === 'new') return openRoundForm();
     if (fa === 'details') return openRoundForm(curFlow());
+    if (fa === 'manage') return openManage('flows');
     if (fa === 'xlsx') return downloadXlsx();
     if (fa === 'dropbox') return saveFlowDropbox();
     if (fa === 'sheetmenu') return openSheetMenu();

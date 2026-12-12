@@ -110,7 +110,7 @@ function renderTourn() {
   if (!tu.id && list.length) tu.id = list[0].id;
   const t = tcur(), season = tu.id === 'season';
   v.innerHTML = `<header class="vh"><div><div class="lbl">Results, standings, bracket and trends</div><h1>Tournaments</h1></div>
-      <div class="row"><button class="btn solid" data-tn="new">New tournament</button></div></header>
+      <div class="row"><button class="btn" data-tn="manage">Manage</button><button class="btn solid" data-tn="new">New tournament</button></div></header>
     <div class="tnlist" role="tablist">${list.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}" data-tnopen="${x.id}">${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
       ${list.length ? `<button class="chip ${season ? 'on' : ''}" data-tnopen="season">Season</button>` : ''}</div>
     <div id="tnBody">${season ? tSeasonHTML() : t ? tBodyHTML(t) : `<div class="empty">Make a tournament, then paste its entries and pairings from Tabroom (select the table, copy, paste).
@@ -125,12 +125,14 @@ function tBodyHTML(t) {
       <div class="tnstat"><b>${done}</b><span>prelims</span></div>
       ${me ? `<div class="tnstat me"><b>${me.w}–${me.l}</b><span>${esc(t.me)} · ${ordinal(st.indexOf(me) + 1)}</span></div>` : ''}
       <span class="grow"></span>
+      ${t.tabroom ? `<span class="lbl">${t.syncing ? 'Syncing with Tabroom…' : t.tabroom.at ? 'Tabroom ' + tAgo(t.tabroom.at) : ''}</span><button class="btn" data-tn="tabsync" ${t.syncing ? 'disabled' : ''}>Sync from Tabroom</button>` : '<button class="link" data-tn="edit">Link Tabroom</button>'}
       <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
       <button class="link" data-tn="edit">Details</button>
     </div>
     ${seg('tntab', TTABS, tu.tab)}
     <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'matchups' ? tMatchHTML(t, st) : tu.tab === 'trends' ? tTrendHTML(t, st) : tRoundsHTML(t)}</div>`;
 }
+const tAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 const tTeam = (t, c) => `<span class="tnteam ${c === t.me ? 'me' : ''}">${esc(c)}</span>`;
 function tFlowFor(t, r, p) {
@@ -141,7 +143,7 @@ function tFlowFor(t, r, p) {
 function tRoundsHTML(t) {
   const rs = t.rounds || [];
   return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add a round by hand</button>
-      <span class="note">On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here.</span></div>
+      <span class="note">${t.tabroom ? 'Pairings come from Tabroom as they’re posted (every 5 minutes while this page is open, or press Sync from Tabroom). Tabroom keeps results behind a login, so click who won here.' : 'On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here. Or link the tournament in Details to pull pairings on their own.'}</span></div>
     ${rs.length ? '' : '<div class="empty">No rounds yet.</div>'}
     ${rs.slice().reverse().map(r => `<div class="tnround" data-tr="${r.id}">
       <div class="tnrh"><b>${esc(r.name)}</b>${r.elim ? '<span class="chip on">elim</span>' : ''}<span class="lbl">${r.pairs.filter(p => p.win).length}/${r.pairs.length} decided</span>
@@ -280,15 +282,30 @@ function tEdit(t) {
       <label><span class="lbl">Name</span><input name="name" value="${esc(d.name)}" placeholder="e.g. Glenbrooks" required></label>
       <label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label>
       <label><span class="lbl">Your team’s code (as Tabroom writes it)</span><input name="me" value="${esc(d.me || '')}" placeholder="e.g. Lincoln HP"></label>
+      <label><span class="lbl">Tabroom link (optional: pairings come in on their own)</span><input name="tab" value="${esc(d.tabroom ? 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + d.tabroom.id : '')}" placeholder="Paste the tournament’s Tabroom link"></label>
+      <div id="tnTabEv">${d.tabroom && d.tabroom.events ? tEventPick(d.tabroom.events, d.tabroom.event) : ''}</div>
       <div class="actions"><button class="btn solid">${isNew ? 'Add' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-tn="deltourn">Delete tournament</button>'}</div>
     </form>`, 'tourn');
+  // a Tabroom link: fill in the name and pick the event
+  $('#tnForm [name=tab]').addEventListener('change', async e => {
+    const link = e.target.value.trim(); if (!link) return;
+    $('#tnTabEv').innerHTML = '<p class="note">Looking it up on Tabroom…</p>';
+    const r = await api('POST', '/api/tabroom/rounds', { link }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }));
+    if (r.error && !r.rounds) { $('#tnTabEv').innerHTML = `<p class="note">${esc(r.error)}</p>`; return; }
+    const nm = $('#tnForm [name=name]'); if (!nm.value.trim() && r.name) nm.value = r.name;
+    ui.tabLook = r; $('#tnTabEv').innerHTML = tEventPick(r.events, (t && t.tabroom && t.tabroom.event) || (r.events.includes('CX') ? 'CX' : r.events[0]));
+  });
   $('#tnForm').onsubmit = e => {
     e.preventDefault(); const f = e.target, vals = { name: f.name.value.trim(), date: f.date.value, me: f.me.value.trim() };
     if (!vals.name) return;
+    const link = f.tab.value.trim(), tid = (link.match(/tourn_id=(\d+)/) || [])[1], ev = $('#tnEvent') && $('#tnEvent').value;
+    if (!link) vals.tabroom = null;
+    else if (tid) vals.tabroom = { ...((t && t.tabroom && t.tabroom.id === tid) ? t.tabroom : {}), id: tid, event: ev || (t && t.tabroom && t.tabroom.event) || '', events: (ui.tabLook && ui.tabLook.id === tid ? ui.tabLook.events : (t && t.tabroom && t.tabroom.events)) || [] };
     S.settings = S.settings || {}; if (vals.me) S.settings.myTeam = vals.me;
     if (isNew) { const nt = { id: uid(), teams: [], rounds: [], bracket: { wins: {} }, ...vals }; tourns().unshift(nt); tu.id = nt.id; tu.tab = 'rounds'; }
     else Object.assign(t, vals);
     save(); closeDrawer(); renderTourn();
+    const nt = tcur(); if (nt && nt.tabroom && nt.tabroom.event) tSync(nt);
   };
 }
 function tPasteEntries(t) {
@@ -327,6 +344,74 @@ function tAddPair(t, r) {
   for (const c of [aff.trim(), neg.trim()]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
   save(); renderTourn();
 }
+const tEventPick = (evs, sel) => `<label><span class="lbl">Event on Tabroom</span><select id="tnEvent">${(evs || []).map(e => `<option ${e === sel ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></label>`;
+// Pull every posted round of your event from Tabroom. Results you've entered stay; new debates and rounds come in.
+async function tSync(t, quiet) {
+  if (!t.tabroom || t.syncing) return;
+  t.syncing = true; if (ui.view === 'tourn') tRepaint();
+  try {
+    const r = await api('POST', '/api/tabroom/rounds', { link: t.tabroom.id });
+    if (r.error) { if (!quiet) toast(r.error, 6000); return; }
+    t.tabroom.events = r.events;
+    const ev = t.tabroom.event || (r.events.includes('CX') ? 'CX' : r.events[0]); t.tabroom.event = ev;
+    const mine = r.rounds.filter(x => x.event === ev);
+    let added = 0, rounds = 0;
+    for (const tr of mine) {
+      const g = await api('POST', '/api/tabroom/round', { tourn: t.tabroom.id, round: tr.id });
+      if (g.error || !g.pairs || !g.pairs.length) continue;
+      const name = tr.label.slice(ev.length).trim() || tr.label;
+      let rd = t.rounds.find(x => x.tab === tr.id) || t.rounds.find(x => !x.tab && x.name.toLowerCase() === name.toLowerCase());
+      if (!rd) { rd = { id: uid(), name, elim: g.elim || !/round\s*\d|^r\d/i.test(name), pairs: [] }; t.rounds.push(rd); rounds++; }
+      rd.tab = tr.id; rd.flip = g.flip;
+      for (const p of g.pairs) {
+        const have = rd.pairs.find(x => (x.aff === p.aff && x.neg === p.neg) || (g.flip && x.aff === p.neg && x.neg === p.aff));
+        if (have) { if (p.judge) have.judge = p.judge; if (p.room) have.room = p.room; continue; }
+        rd.pairs.push({ id: uid(), aff: p.aff, neg: p.neg, judge: p.judge, room: p.room, win: '', ballots: '', spk: {} }); added++;
+        for (const c of [p.aff, p.neg]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
+      }
+    }
+    // Tabroom's order: prelims, then elims
+    const order = mine.map(x => x.id); t.rounds.sort((a, b) => (a.tab ? order.indexOf(a.tab) : 999) - (b.tab ? order.indexOf(b.tab) : 999));
+    t.tabroom.at = Date.now(); save();
+    if (!quiet || added) toast(added || rounds ? `From Tabroom: ${rounds ? rounds + ' new round' + (rounds === 1 ? '' : 's') + ', ' : ''}${added} new debate${added === 1 ? '' : 's'}` : 'Up to date with Tabroom', 4000);
+  } catch { if (!quiet) toast('Couldn’t reach Tabroom'); }
+  finally { t.syncing = false; if (ui.view === 'tourn') tRepaint(); }
+}
+// While a linked tournament is open, check Tabroom for new pairings every 5 minutes.
+setInterval(() => { const t = ui.view === 'tourn' && tcur(); if (t && t.tabroom && t.tabroom.event && !document.hidden && Date.now() - (t.tabroom.at || 0) > 5 * 60000) tSync(t, true); }, 30000);
+
+// One place to delete tournaments and flows.
+function openManage(which) {
+  const ts = tourns(), fs = typeof flows === 'function' ? flows() : (S.flows || []);
+  const row = (kind, id, name, sub) => `<label class="mgrow"><input type="checkbox" data-mg="${kind}:${id}"><span><b>${esc(name)}</b><span class="lbl">${esc(sub)}</span></span><button type="button" class="link" data-mgdel="${kind}:${id}">Delete</button></label>`;
+  openDrawer(`<div class="lbl">Manage</div><h2>Delete tournaments and flows</h2>
+    <p class="note">Tick the ones to delete, or press Delete on one. Flows saved to Dropbox stay there.</p>
+    <div class="mgsec ${which === 'flows' ? 'second' : ''}"><div class="lbl h">Tournaments (${ts.length}) <button class="link" data-mgall="t">select all</button></div>
+      ${ts.map(t => row('t', t.id, t.name, [t.date, (t.rounds || []).length + ' rounds', t.me].filter(Boolean).join(' · '))).join('') || '<p class="note">None.</p>'}</div>
+    <div class="mgsec"><div class="lbl h">Flows (${fs.length}) <button class="link" data-mgall="f">select all</button></div>
+      ${fs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0)).map(f => row('f', f.id, typeof flowTitle === 'function' ? flowTitle(f) : f.tournament || 'Round', [f.date, f.side === 'N' ? 'Neg' : 'Aff', f.share ? 'shared' : ''].filter(Boolean).join(' · '))).join('') || '<p class="note">None.</p>'}</div>
+    <div class="actions"><button class="btn solid" data-mgdo>Delete selected</button></div>`, 'manage');
+  const del = keys => {
+    if (!keys.length) return toast('Tick what to delete first');
+    const nt = keys.filter(k => k[0] === 't').length, nf = keys.length - nt;
+    if (!confirm(`Delete ${[nt ? nt + ' tournament' + (nt === 1 ? '' : 's') : '', nf ? nf + ' flow' + (nf === 1 ? '' : 's') : ''].filter(Boolean).join(' and ')}? This can’t be undone.`)) return;
+    const ids = new Set(keys.map(k => k.slice(2)));
+    S.tourns = tourns().filter(t => !ids.has(t.id));
+    if (nf) {
+      for (const f of (S.flows || []).filter(f => ids.has(f.id) && f.share)) try { stopShare(f); } catch { }
+      S.flows = (S.flows || []).filter(f => !ids.has(f.id));
+      if (ids.has(ui.flowId)) { ui.flowId = null; ui.sheetId = null; }
+    }
+    if (ids.has(tu.id)) tu.id = '';
+    save(); toast(`Deleted ${keys.length}`); openManage(which);
+    if (ui.view === 'tourn') renderTourn(); if (ui.view === 'flow' && typeof renderFlow === 'function') renderFlow();
+  };
+  drawer.onclick = e => {
+    const one = e.target.closest('[data-mgdel]'); if (one) { e.preventDefault(); return del([one.dataset.mgdel]); }
+    const all = e.target.closest('[data-mgall]'); if (all) { const boxes = $$(`[data-mg^="${all.dataset.mgall}:"]`, drawer), on = !boxes.every(b => b.checked); boxes.forEach(b => b.checked = on); return; }
+    if (e.target.closest('[data-mgdo]')) del($$('[data-mg]:checked', drawer).map(b => b.dataset.mg));
+  };
+}
 const tKeep = () => ({ y: $('#v-tourn').scrollTop });
 function tRepaint() { const k = tKeep(); renderTourn(); $('#v-tourn').scrollTop = k.y; }
 
@@ -346,8 +431,10 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-tn]'); if (!a) return;
   const act = a.dataset.tn;
   if (act === 'new') return tEdit();
+  if (act === 'manage') return openManage('tourns');
   if (!t) return;
   if (act === 'edit') return tEdit(t);
+  if (act === 'tabsync') return tSync(t);
   if (act === 'deltourn') { if (!confirm(`Delete ${t.name} and its results?`)) return; S.tourns = tourns().filter(x => x !== t); tu.id = ''; save(); closeDrawer(); return renderTourn(); }
   if (act === 'entries') return tPasteEntries(t);
   if (act === 'paste') return tPastePairings(t, false);

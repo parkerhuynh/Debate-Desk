@@ -3,14 +3,14 @@
 // hand it in, add a note or link to where it is, and add parts of your own.
 const FILE_TYPES = [
   ['1ac', '1AC', ['Plan text', 'Inherency', 'Advantage 1: uniqueness', 'Advantage 1: internal link', 'Advantage 1: impact', 'Advantage 2', 'Solvency', 'Framing']],
-  ['da', 'Disad (DA)', ['1NC shell: uniqueness', '1NC shell: link', '1NC shell: internal link', '1NC shell: impact', '2NC overview / impact calculus', 'Uniqueness extensions', 'Link extensions', 'Impact extensions', 'AT: Non-unique', 'AT: No link', 'AT: Link turn', 'AT: Impact defense', '1NR / 2NR extension']],
-  ['cp', 'Counterplan (CP)', ['CP text', 'Solvency advocate', 'Net benefit', '2NC overview', 'AT: Perm do both', 'AT: Perm do the CP', 'AT: Solvency deficit', 'AT: Theory (condo, PICs, process)', '2NR extension']],
-  ['k', 'Kritik (K)', ['1NC shell: link', '1NC shell: impact', '1NC shell: alternative', 'Framework', 'Link extensions', 'Root cause', 'AT: Perm', 'AT: Case outweighs', 'AT: Alt fails', 'AT: Framework', '2NR extension']],
-  ['t', 'Topicality (T)', ['Interpretation', 'Violation', 'Standards: limits', 'Standards: ground', 'Voters', 'AT: We meet', 'AT: Counter-interpretation', 'AT: Reasonability', 'Caselist of topical affs']],
-  ['theory', 'Theory', ['Interpretation', 'Violation', 'Standards', 'Voters', 'Short 2AC version', '1AR / 2AR extension', 'AT: their counter-interpretation']],
-  ['case', 'Case neg', ['Inherency', 'Solvency takeouts', 'Circumvention', 'Advantage 1 defense', 'Advantage 2 defense', 'Impact defense', 'Case turns']],
+  ['da', 'Disad (DA)', ['Uniqueness', 'Link', 'Internal link', 'Impact']],
+  ['cp', 'Counterplan (CP)', ['CP text', 'Solvency', 'Net benefit']],
+  ['k', 'Kritik (K)', ['Link', 'Impact', 'Alternative', 'Framework']],
+  ['t', 'Topicality (T)', ['Interpretation', 'Violation', 'Standards', 'Voters']],
+  ['theory', 'Theory', ['Interpretation', 'Violation', 'Standards', 'Voters']],
+  ['case', 'Case neg', ['Solvency', 'Advantage answers', 'Impact defense', 'Case turns']],
   ['aff', 'Aff answers (2AC)', ['2AC vs. DAs', '2AC vs. CPs', '2AC vs. Ks', '2AC vs. T', 'Add-ons', '1AR extensions', '2AR overview']],
-  ['impact', 'Impact turn', ['Turn evidence', 'Uniqueness', 'Internal link', 'Impact', 'AT: their defense', 'Impact calculus']],
+  ['impact', 'Impact turn', ['Uniqueness', 'Link', 'Impact']],
   ['custom', 'Something else', []],
 ];
 const ftype = k => FILE_TYPES.find(t => t[0] === k) || FILE_TYPES[FILE_TYPES.length - 1];
@@ -35,13 +35,13 @@ function fcList(l) {
   return `<div class="fclist ${l.shut ? 'shut' : ''}" data-fl="${l.id}">
     <div class="fchead">
       <button class="fctoggle" data-fc="shut" aria-expanded="${!l.shut}" title="${l.shut ? 'Show' : 'Hide'} parts">${l.shut ? '▸' : '▾'}</button>
-      <span class="fcname">${esc(l.name)}</span><span class="tag">${esc(ftype(l.type)[1])}</span>
+      <input class="fcname" data-fc="lname" value="${esc(l.name)}" aria-label="Checklist name" title="Click to rename" spellcheck="false"><span class="tag">${esc(ftype(l.type)[1])}</span>
       <span class="fcbar" aria-hidden="true"><i style="width:${all ? Math.round(done / all * 100) : 0}%"></i></span>
       <span class="fccount">${done}/${all}${all && done === all ? ' · done' : ''}</span>
       <button class="iconbtn sm" data-fc="del" aria-label="Delete the ${esc(l.name)} checklist" title="Delete this checklist">×</button>
     </div>
     ${l.shut ? '' : `<div class="fcparts">${l.parts.map(p => `<div class="fcpart ${p.done ? 'done' : ''}" data-fp="${p.id}">
-        <label><input type="checkbox" data-fc="tick" ${p.done ? 'checked' : ''}><span>${esc(p.text)}</span>${typeof teamWho === 'function' ? teamWho(p, p.done ? 'checked by' : 'by') : ''}</label>
+        <div class="fcmain"><input type="checkbox" data-fc="tick" ${p.done ? 'checked' : ''} aria-label="Done: ${esc(p.text)}"><input class="fcpname" data-fc="name" value="${esc(p.text)}" aria-label="Part name" spellcheck="false">${typeof teamWho === 'function' ? teamWho(p, p.done ? 'checked by' : 'by') : ''}</div>
         <input class="fcnote" data-fc="note" value="${esc(p.note || '')}" placeholder="${p.done ? 'Where is it? Link or note' : 'Note'}" aria-label="Note for ${esc(p.text)}">
         <button class="link fcx" data-fc="rmpart" aria-label="Remove ${esc(p.text)}" title="Remove this part">×</button>
       </div>`).join('')}
@@ -67,13 +67,15 @@ document.addEventListener('change', e => {
   const p = l.parts.find(x => x.id === t.closest('[data-fp]')?.dataset.fp);
   if (t.dataset.fc === 'tick' && p) { p.done = t.checked; p.doneAt = t.checked ? Date.now() : null; save(); renderFileCheck(); if (l.parts.every(x => x.done)) toast(l.name + ': every part is in.'); }
   if (t.dataset.fc === 'note' && p) { p.note = t.value.trim(); save(); }
+  if (t.dataset.fc === 'lname') { const v = t.value.trim(); if (v) { l.name = v; save(); } else t.value = l.name; }
+  if (t.dataset.fc === 'name' && p) { const v = t.value.trim(); if (v) { p.text = v; save(); } else t.value = p.text; }
 });
 document.addEventListener('keydown', e => {
   if (!e.target.closest || !e.target.closest('#fileCheck') || e.key !== 'Enter') return;
   if (e.target.id === 'fcName') { e.preventDefault(); return fcNew(); }
   const l = (S.fileLists || []).find(x => x.id === e.target.closest('[data-fl]')?.dataset.fl); if (!l) return;
   if (e.target.dataset.fc === 'addin') { e.preventDefault(); fcAdd(l, e.target); }
-  if (e.target.dataset.fc === 'note') { e.preventDefault(); e.target.blur(); }
+  if (e.target.dataset.fc === 'note' || e.target.dataset.fc === 'name' || e.target.dataset.fc === 'lname') { e.preventDefault(); e.target.blur(); }
 });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-fc]'); if (!t || !t.closest('#fileCheck')) return;

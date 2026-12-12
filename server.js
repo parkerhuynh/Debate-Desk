@@ -473,6 +473,8 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true });
   }
 
+  if (p === '/api/tabroom/rounds' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRounds(b.link)); }
+  if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
   if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
@@ -937,6 +939,58 @@ async function cardToCM(card) {
   if (r.ok) return { ok: true, title: doc.title || '' };
   if (r.error === 'bad-request') return { ok: false, error: 'old-cardmirror' };
   return r;
+}
+
+/* ---------------- Tabroom: a tournament's rounds and pairings from its public postings ---------------- */
+// Tabroom's pairings pages are public; entries and results need a login, so winners are still clicked in Podium.
+async function tabGet(p) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+  try {
+    let at = new URL(p, 'https://www.tabroom.com/'), r;
+    for (let hop = 0; hop < 5; hop++) {
+      r = await fetch(at, { signal: ac.signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36 Podium', 'Accept': 'text/html' } });
+      const loc = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!loc) break;
+      at = new URL(loc, at); if (at.hostname !== 'www.tabroom.com' && at.hostname !== 'tabroom.com') return { error: 'Tabroom sent Podium somewhere else.' };
+      if (/\/user\/login/.test(at.pathname)) return { error: 'Tabroom needs a login for that page.' };
+    }
+    if (!r.ok) return { error: `Tabroom answered ${r.status}.` };
+    return { html: await r.text(), url: at.href };
+  } catch (e) { return { error: e.name === 'AbortError' ? 'Tabroom took too long to answer.' : 'Couldn’t reach Tabroom.' }; }
+  finally { clearTimeout(t); }
+}
+const tabId = s => { const m = String(s || '').match(/tourn_id=(\d+)/) || String(s || '').match(/^\s*(\d{3,9})\s*$/); return m ? m[1] : ''; };
+// The tournament's name and every round it has posted, as "CX Round 1" and so on.
+async function tabRounds(link) {
+  const id = tabId(link); if (!id) return { error: 'Paste the tournament’s Tabroom link (it has tourn_id= in it).' };
+  const g = await tabGet(`/index/tourn/postings/index.mhtml?tourn_id=${id}`); if (g.error) return g;
+  const h = g.html, seen = new Set(), rounds = [];
+  for (const m of h.matchAll(/<a\b[^>]*round_id=(\d+)[^>]*>([\s\S]*?)<\/a>/g)) {
+    const label = stripTags(m[2]); if (!label || seen.has(m[1])) continue; seen.add(m[1]);
+    rounds.push({ id: m[1], label, event: label.split(' ')[0] });
+  }
+  const name = stripTags((h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [])[1]) || '';
+  if (!rounds.length) return { error: 'No rounds are posted on Tabroom for that tournament yet.', id, name };
+  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))] };
+}
+async function tabRound(tid, rid) {
+  if (!/^\d+$/.test(String(tid)) || !/^\d+$/.test(String(rid))) return { error: 'Bad round.' };
+  const g = await tabGet(`/index/tourn/postings/round.mhtml?tourn_id=${tid}&round_id=${rid}`); if (g.error) return g;
+  const h = g.html, tb = (h.match(/<table\b[\s\S]*?<\/table>/) || [''])[0];
+  const head = [...tb.matchAll(/<th\b[\s\S]*?<\/th>/g)].map(m => stripTags(m[0]).toLowerCase());
+  const col = re => head.findIndex(c => re.test(c));
+  let ai = col(/^(aff|pro|gov|prop)/), ni = col(/^(neg|con|opp)/); const ri = col(/^room/), ji = col(/judg/);
+  const flip = ai < 0 || ni < 0; // sides decided by a coin flip: the two entry columns have no names
+  if (flip) { const e = head.map((c, i) => i).filter(i => i !== ri && i !== ji && !/bracket|seed/.test(head[i])); ai = e[0]; ni = e[1]; }
+  const pairs = [];
+  for (const tr of (tb.match(/<tbody[\s\S]*?<\/tbody>/) || [''])[0].match(/<tr\b[\s\S]*?<\/tr>/g) || []) {
+    const td = [...tr.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1]);
+    const cell = i => i >= 0 && td[i] != null ? stripTags(td[i]) : '';
+    const aff = cell(ai), neg = cell(ni), room = cell(ri);
+    if (!aff || !neg || /^bye$/i.test(room)) continue;
+    const judges = ji >= 0 && td[ji] ? [...td[ji].matchAll(/<(?:div|span|a)\b[^>]*>([^<]+)</g)].map(m => m[1].replace(/\s+/g, ' ').trim()).filter(x => x && !/^no code$/i.test(x)) : [];
+    pairs.push({ aff, neg, room, judge: [...new Set(judges)].join(', ') || (cell(ji) === 'No Code' ? '' : cell(ji)) });
+  }
+  return { pairs, flip, elim: /elimination round|this round is the final/i.test(h) };
 }
 
 /* ---------------- Engine: talk to Claude Code with the debate-engine skill ---------------- */

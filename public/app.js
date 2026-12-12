@@ -921,10 +921,12 @@ function renderPrep() {
       <div class="lbl h">By speech</div>${list(THEORY.bySpeech.map(esc))}</div>
       <div class="pcard"><div class="lbl h">Standards bank</div>${dl(THEORY.standards)}</div>`;
   } else {
-    h = `<div class="pcard"><div class="lbl h">Cutting cards</div>${list(CUTTING.map(esc))}
-      <div class="actions"><button class="btn solid" onclick="go('cards')">${ic('search')} Search for cards</button></div></div>`;
+    h = `<div id="cutRoot"></div>
+      <details class="pcard cuttips"><summary class="lbl h">How to cut a card</summary>${list(CUTTING.map(esc))}
+      <div class="actions"><button class="btn" onclick="go('cards')">${ic('search')} Search for cards</button></div></details>`;
   }
   $('#prepBody').innerHTML = h;
+  if (ui.prepTab === 'cutting' && typeof renderCut === 'function') { renderCut(); cutFiles(); }
 }
 
 /* ================= card search (Logos) ================= */
