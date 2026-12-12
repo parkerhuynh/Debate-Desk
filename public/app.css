@@ -1522,3 +1522,8 @@ body.full .fullbtn{display:block;opacity:.8}
 /* sidebar bottom: the version line and the buttons under it sit centered */
 .nav .ver{text-align:center;margin-left:16px;margin-right:16px}
 .nav .navfoot{justify-content:center}
+/* a partner's cell in a shared round */
+.fgrid td.fcell.peer{box-shadow:inset 0 0 0 2px var(--pc)}
+.pcur{position:absolute;right:-1px;top:-15px;z-index:3;padding:0 5px;font:600 10px/15px var(--sans,inherit);color:#fff;background:var(--pc);white-space:nowrap;pointer-events:none;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.fgrid tr:first-child td.fcell .pcur{top:auto;bottom:-15px}
+.ptab{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc);margin-left:6px;vertical-align:1px}
