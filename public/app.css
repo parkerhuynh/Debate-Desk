@@ -1488,3 +1488,6 @@ body.full .fullbtn{display:block;opacity:.8}
 .recfilter{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .recstage:not(.on) .recclock i{display:none}
 .recsteps{margin:6px 0 0 18px}.recsteps li{margin:2px 0}
+.reclist.recteam{max-height:30vh}
+.recteam + .recdir{margin-bottom:18px}
+.recitem.miss .recth{opacity:.45}

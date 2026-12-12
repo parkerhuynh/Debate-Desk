@@ -108,7 +108,7 @@ function renderRfds() {
     ${ru.word ? `<div class="rfdword">Rounds that mention <b>${esc(ru.word)}</b> (${list.length}) <button class="link" data-rf="clearword">Show every round</button></div>` : ''}
     <div class="rfdlist">${rfdGroups(list).map(g => `<section class="rfdgrp"><div class="rfdgh"><b>${esc(g.name || 'No tournament')}</b><span class="lbl">${g.rs.filter(r => r.result === 'W').length}–${g.rs.filter(r => r.result === 'L').length}</span></div>
       ${g.rs.map(r => `<article class="rfdrow ${r.result === 'W' ? 'w' : r.result === 'L' ? 'l' : ''}" data-rfid="${r.id}" tabindex="0" role="button" aria-label="Edit ${esc(rfdHead(r))}">
-        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${esc(rfdHead(r))}</b>${r.judge ? `<span class="lbl">${esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}</div>
+        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${esc(rfdHead(r))}</b>${r.judge ? `<span class="lbl">${esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
         <div class="rfdtext">${rfdMark(rfdBody(r).trim()) || '<span class="lbl">No reasons written down.</span>'}</div></div></article>`).join('')}</section>`).join('') || '<p class="lbl">No rounds match.</p>'}</div>`}`;
 }
 function rfdCol(name, cls, list) {
