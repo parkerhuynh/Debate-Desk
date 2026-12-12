@@ -1,7 +1,7 @@
 {
   "name": "podium-desktop",
   "productName": "Podium",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Podium as a desktop app: a debate workspace with tasks, calendar, research maps, flows and the Engine.",
   "author": "Parker Huynh",
   "license": "UNLICENSED",
@@ -57,7 +57,13 @@
           ]
         }
       ],
-      "artifactName": "Podium-mac-${arch}.${ext}"
+      "artifactName": "Podium-mac-${arch}.${ext}",
+      "entitlements": "entitlements.mac.plist",
+      "entitlementsInherit": "entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Podium uses your camera to record your practice speeches. Recordings are saved only on this computer.",
+        "NSMicrophoneUsageDescription": "Podium uses your microphone to record your practice speeches. Recordings are saved only on this computer."
+      }
     },
     "dmg": {
       "title": "Podium"
