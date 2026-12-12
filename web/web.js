@@ -107,6 +107,8 @@ async function route(url, init) {
       catch (e) { return fail(e.message, 400); }
     }
     case '/api/rfds/docx': return file(PodiumOffice.rfdDocx(await bodyJSON(init)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    case '/api/notes/docx': return file(PodiumOffice.notesDocx(await bodyJSON(init)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    case '/api/notes/import': { try { return json(await PodiumOffice.notesImport(await bodyJSON(init))); } catch { return json({ error: 'Couldn’t read that Word file.' }); } }
     case '/api/drill/doc': { const b = await bodyJSON(init); try { return json(await PodiumOffice.drillDoc(String(b.name || ''), String(b.data || ''))); } catch { return json({ error: 'Couldn’t read that file.' }); } }
     case '/api/prefs/import': {
       const b = await bodyJSON(init);

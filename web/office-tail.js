@@ -19,6 +19,14 @@ window.PodiumOffice = {
   flowXlsx: flow => flowXlsx(flow),
   safeFileName: n => safeFileName(n),
   rfdDocx: b => rfdDocx(b),
+  notesDocx: b => notesDocx(b),
+  // Notes import: a Word file works here; a Google Docs link needs the desktop app (Google doesn't let pages fetch it).
+  async notesImport(b) {
+    if (!b || !b.data) return { error: 'In the browser, open the doc in Google Docs, use File → Download → Microsoft Word, then pick that file here. Importing by link needs the Podium desktop app.' };
+    if (typeof DecompressionStream === 'undefined') return { error: 'This browser can’t open Word files. Update it, or copy and paste the text.' };
+    PRE = await unzipText(Buffer.from(String(b.data), 'base64'), ['word/document.xml', 'word/styles.xml', 'word/numbering.xml']);
+    try { return await notesImport(b); } finally { PRE = {}; }
+  },
   async drillDoc(name, b64) {
     if (/\.docx$/i.test(name)) {
       if (typeof DecompressionStream === 'undefined') return { error: 'This browser can’t open Word files. Update it, or use Paste text.' };
