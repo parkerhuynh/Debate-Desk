@@ -481,6 +481,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/status' && m === 'GET') return send(res, 200, tabStatus());
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
+  if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
   if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
@@ -830,6 +831,27 @@ function cutFile(name, b64) {
   if (ext === '.docx') { const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' }; return { title: base, paras: ps.filter(p => !p.level && p.text).map(p => p.text), runs: ps.filter(p => !p.level && p.text).map(p => p.runs) }; }
   if (ext === '.html' || ext === '.htm') return extractArticle(buf.toString('utf8'), '');
   return { title: base, paras: textParas(buf.toString('utf8')) };
+}
+
+// Drills: a file as text to read aloud. A Word file comes in read mode: tags, then only the highlighted words.
+function drillDoc(name, b64) {
+  const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), title = path.basename(String(name || ''), ext);
+  if (ext === '.docx') {
+    const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
+    const read = [], all = []; let anyHl = false;
+    for (const p of ps) {
+      if (!p.text) continue;
+      if (p.level >= 1 && p.level <= 3) continue; // pockets, hats, blocks: not read aloud
+      if (p.level === 4) { read.push({ k: 'tag', t: p.text }); all.push({ k: 'tag', t: p.text }); continue; }
+      all.push({ k: 'read', t: p.text });
+      const hl = (p.runs || []).filter(r => r[0] & 4).map(r => r[1]).join(' ').replace(/\s+/g, ' ').trim();
+      if (hl) { anyHl = true; read.push({ k: 'read', t: hl }); }
+    }
+    const items = (anyHl ? read : all).slice(0, 5000);
+    return { title, items, mode: anyHl ? 'read mode' : 'every word (nothing was highlighted)' };
+  }
+  const c = cutFile(name, b64); if (c.error) return c;
+  return { title: c.title || title, items: (c.paras || []).map(t => ({ k: 'read', t: String(t) })).filter(x => x.t.trim()).slice(0, 5000), mode: '' };
 }
 
 /* --- writing .docx files: a small zip writer, and Word XML for a card --- */

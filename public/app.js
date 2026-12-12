@@ -105,6 +105,9 @@ function seedBoard() {
 
 /* ================= icons ================= */
 const ICONS = {
+  online: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>',
+  inperson: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  hybrid: '<rect x="2" y="5" width="11" height="8" rx="1"/><path d="M5 17h5M7.5 13v4"/><path d="M17.5 20s-4-3.7-4-7a4 4 0 0 1 8 0c0 3.3-4 7-4 7z"/>',
   cut: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 19M8.6 15.4 20 5"/>',
   trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 21h8M9 18h6"/>',
   files: '<path d="M3 6h7l2 2h9v12H3z"/><circle cx="12" cy="14" r="2.6"/><path d="M14 16l2.5 2.5"/>',
@@ -173,7 +176,7 @@ function go(v) {
 const RENDERERS = {};
 function renderView() {
   Object.assign(RENDERERS, { tasks: renderTasks, calendar: renderCalendar, map: renderMap, tracker: renderTracker, prep: renderPrep, cards: renderCards }, RENDERERS);
-  RENDERERS[ui.view]();
+  if (RENDERERS[ui.view]) RENDERERS[ui.view]();
   renderNav();
 }
 
@@ -973,17 +976,65 @@ function renderPrep() {
 function renderCards() {
   $$('#cardSide button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.cardSide));
   $('#hakuLink').href = 'https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+');
-  const r = ui.cardRes, el = $('#cardResults');
+  const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
   if (!r) { el.innerHTML = `<div class="empty">Search for a claim, an author or a topic word. Results show the card’s tag, cite and who read it.</div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   const items = r.items.filter(c => !ui.cardSide || c.side === ui.cardSide);
+  ui.cardOpen = ui.cardOpen || {};
   el.innerHTML = `<div class="lbl rescount">${items.length} result${items.length === 1 ? '' : 's'}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}</div>` +
-    items.map(c => `<div class="cres" data-card="${esc(c.id)}" role="button" tabindex="0"><div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
-      <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
-      ${(c.highlighted_text || '').trim() ? `<div class="cread"><span class="sr">Read-through: </span><mark>${esc(c.highlighted_text.trim().slice(0, 220))}${c.highlighted_text.trim().length > 220 ? '…' : ''}</mark></div>` : ''}
-      <div class="cmeta"><span class="tag ${c.side === 'A' ? 'aff' : c.side === 'N' ? 'neg' : ''}">${c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—'}</span><span>${esc(c.school || '')}</span><span>’${esc(c.year || '')}</span><span>${esc(c.division || '')}</span></div></div>`).join('') +
+    items.map(logosRow).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
+}
+// A Logos card in the house format cards.js draws (the same white Calibri box as Files).
+function logosHouse(c) {
+  const runs = [];
+  cardRuns(c).forEach((para, pi) => {
+    if (pi) runs.push([0, '\n']);
+    para.forEach(([t, v]) => { let f = 0; if (v & 1) f |= 1; if (v & 4) f |= 3; if (v & 2) f |= 5; runs.push([f, t]); });
+  });
+  const cite = c.cite || '', citeRuns = [], fl = new Uint8Array(cite.length); let i = 0;
+  (c.cite_emphasis || []).forEach(([a, b]) => { for (let k = Math.max(0, a); k < Math.min(b, cite.length); k++) fl[k] = 1; });
+  while (i < cite.length) { let j = i; while (j < cite.length && fl[j] === fl[i]) j++; citeRuns.push([fl[i] ? 2 : 0, cite.slice(i, j)]); i = j; }
+  return { tag: (c.tag || '').trim(), cite, citeRuns, runs };
+}
+function logosRow(c) {
+  const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—';
+  const crumbs = [c.school, c.team, c.year ? '’' + c.year : '', c.division].filter(Boolean).map(esc).join(' · ');
+  const read = (c.highlighted_text || '').trim();
+  let body = '';
+  if (o === 1) body = 'Loading…';
+  else if (o && o.error) body = `<span role="alert">${esc(o.error)}</span>`;
+  else if (o) {
+    const words = readWords(o), src = urlIn(o.cite);
+    body = `<div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
+      <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(logosHouse(o))}</div>
+      <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button><button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
+      <p class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</p>`;
+  }
+  return `<div class="fsr card ${o ? 'open' : ''}">
+    <div class="fshead" role="button" tabindex="0" data-card="${esc(c.id)}" aria-expanded="${!!o}">
+      <span class="tag pos ${c.side === 'A' ? 'aff' : c.side === 'N' ? 'neg' : ''}">${side}</span>
+      <div class="fsmain">${o ? `<div class="fscrumb open">${esc((c.tag || '').trim().slice(0, 120))} <span class="fsclose">· close</span></div>` : `<div class="ctag">${esc((c.tag || '').trim() || '(no tag)')}</div>
+        <div class="ccite">${esc((c.cite || '').slice(0, 170))}${(c.cite || '').length > 170 ? '…' : ''}</div>
+        <div class="fscrumb">${crumbs}</div>
+        ${read ? `<div class="fssnip"><span class="sr">Read mode: </span>${esc(read.slice(0, 220))}${read.length > 220 ? '…' : ''}</div>` : ''}`}</div>
+    </div>${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
+}
+async function toggleLogos(id) {
+  ui.cardOpen = ui.cardOpen || {};
+  if (ui.cardOpen[id]) { delete ui.cardOpen[id]; return renderCards(); }
+  ui.cardOpen[id] = cardCache[id] || 1; renderCards();
+  if (cardCache[id]) return;
+  try { const c = await api('GET', '/api/cards/card?id=' + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
+  catch (e) { if (ui.cardOpen[id]) ui.cardOpen[id] = { error: 'Couldn’t load this card (' + e.message + ').' }; }
+  renderCards();
+}
+function logosToMap(c) {
+  const b = curBoard(), r = stageSize(), v = b.view, src = urlIn(c.cite), credit = [c.school, c.team].filter(Boolean).join(' ');
+  const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
+  S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
+  save(); toast('Added to “' + b.name + '”');
 }
 async function searchCards(more) {
   const q = more ? ui.cardQ : $('#cardQ').value.trim(); if (!q) return;
@@ -997,6 +1048,7 @@ async function searchCards(more) {
   } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search is unavailable right now (' + e.message + '). Logos is a small volunteer server — try again in a minute, or use Haku.' }; }
   renderCards();
 }
+const cardCache = {};
 const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
 // Card text as runs: each paragraph is a list of [text, bits] (1 underline, 2 highlight, 4 emphasis).
 // Logos counts paragraphs from 2 (the tag and cite come first), so spans are shifted when they fit that way.
@@ -1044,7 +1096,6 @@ function cardRich(c) {
 <p style="font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:0 0 6pt">${citeHtml(c)}</p>${body}`;
 }
 const readWords = c => ((c.highlighted_text || '').trim().match(/\S+/g) || []).length;
-const cardCache = {};
 async function openCard(id) {
   openDrawer('<div class="lbl">Card</div><p>Loading…</p>', 'card:' + id);
   let c;
@@ -1055,7 +1106,7 @@ async function openCard(id) {
   openDrawer(`<div class="lbl">Card · ${c.side === 'A' ? 'Aff' : 'Neg'} · ${esc(credit)} ’${esc(c.year || '')}</div>
     <h2 class="ctagbig">${esc((c.tag || '').trim())}</h2>
     <div class="ccite">${citeHtml(c)}</div>
-    <div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read-through only']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
+    <div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
     <div class="cardtext ${ui.cardView === 'read' ? 'ro' : ''}" id="cardText">${cardHtml(c)}</div>
     <div class="cardkey lbl" aria-hidden="true"><span class="hl">highlighted</span> read aloud · <span class="u">underlined</span> · <span class="em">emphasis</span> · <span class="sm">small = not read</span></div>
     <div class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</div>
@@ -1075,7 +1126,7 @@ async function openCard(id) {
     if (a === 'map') {
       const b = curBoard(), r = stageSize(), v = b.view;
       const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
-      S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead-through: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
+      S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
       save(); toast('Added to “' + b.name + '”');
     }
   };
@@ -1157,6 +1208,7 @@ function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
     <div class="settabs">${seg('settab', [['look', 'Look'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
+    <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="cards"><div class="lbl h">Cards</div>
@@ -1200,6 +1252,7 @@ function openAppSettings() {
   segSet('hl', v => { S.settings.hl = v; });
   segSet('font', v => { S.settings.font = v; });
   segSet('compact', v => { S.settings.compact = v === 'on'; });
+  $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
   const showTab = k => { ui.setTab = k; $$('[data-st]', drawer).forEach(el => { el.hidden = el.dataset.st !== k; }); };
   $('[data-seg=settab]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.v); });
   showTab(ui.setTab || 'look');
@@ -1291,8 +1344,12 @@ function bindStatic() {
   $('#cardSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSide = b.dataset.v; renderCards(); } });
   $('#cardResults').addEventListener('click', e => {
     if (e.target.closest('[data-more]')) return searchCards(true);
-    const r = e.target.closest('[data-card]'); if (r) openCard(r.dataset.card);
+    const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
+    const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(logosHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
+    const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) logosToMap(c); return; }
+    const r = e.target.closest('[data-card]'); if (r) toggleLogos(r.dataset.card);
   });
+  $('#cardResults').addEventListener('keydown', e => { const r = e.target.closest('[data-card]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleLogos(r.dataset.card); } });
   $('#themeBtn').onclick = () => setTheme(isDark() ? 'light' : 'dark');
   $('#appSettings').onclick = openAppSettings;
   $('#mapSearch').oninput = e => { ui.mapQuery = e.target.value.trim(); renderMap(); };

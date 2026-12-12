@@ -7,7 +7,8 @@ ICONS.cmd = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>';
 
 function renderHome() {
   const v = $('#v-home'), td = today(), wk = ymd(new Date(Date.now() + 7 * 86400000));
-  const hr = new Date().getHours(), hi = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const hr = new Date().getHours(), nm = ((S.settings || {}).userName || '').trim();
+  const hi = (hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + nm : '');
   const ts = typeof tourns === 'function' ? tourns() : [];
   const live = ts.filter(tLive), ahead = upAhead().filter(t => !tLive(t)).slice(0, 3);
   const open = S.tasks.filter(t => !t.done && t.date && t.date <= wk).sort(taskSort);
@@ -16,8 +17,10 @@ function renderHome() {
   const lists = (S.fileLists || []).filter(l => l.parts.length && l.parts.some(p => !p.done));
   const fl = (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0];
   const grp = (name, l) => l.length ? `<div class="lbl h">${name} · ${l.length}</div><div class="list">${l.map(taskRow).join('')}</div>` : '';
-  v.innerHTML = `<header class="vh"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${hi}</h1></div>
+  v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${esc(hi)}</h1>
+      <p class="hometip"><span class="lbl">Tip</span> ${esc(HOME_TIPS[Math.floor(Date.now() / 86400000) % HOME_TIPS.length])}</p></div>
       <div class="tools"><button class="btn" data-h="cmdk" title="Find anything (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K)">${ic('cmd')} Find anything <kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K</kbd></button></div></header>
+    ${homeStats()}
     ${live.map(t => tDayHTML(t, true)).join('')}
     ${ahead.length ? `<div class="calcount homecd">${ahead.map(t => `<button class="calcd" data-tnid="${t.id}"><b>${upDays(t) > 0 ? upDays(t) : '●'}</b><span>${upDays(t) > 1 ? 'days to ' : upDays(t) === 1 ? 'day to ' : ''}${esc(t.name)}</span><span class="lbl">${esc(upDays(t) > 1 ? upFmt(t.date, t.end) : upCountText(t))}</span></button>`).join('')}</div>` : ''}
     <div class="homegrid">
@@ -33,12 +36,70 @@ function renderHome() {
       <section class="homep"><div class="hph"><b>Flow</b><button class="link" data-h="flow">Open</button></div>
         ${fl ? `<button class="homelist" data-hflow="${fl.id}"><span>${esc(flowTitle(fl))}</span><span class="lbl">${esc(fl.date || '')}</span></button>` : '<p class="note">No rounds yet.</p>'}
         <div class="actions"><button class="btn" data-h="newround">${ic('plus')} New round</button></div></section>
+      ${homeSpeak()}
       <section class="homep homeq"><div class="hph"><b>Jump to</b></div>
         <div class="actions"><button class="btn" data-h="cut">Cut a card</button><button class="btn" data-h="cards">Card search</button><button class="btn" data-h="files">Files</button><button class="btn" data-h="map">Research map</button></div></section>
     </div>`;
   paintIcons(v);
+  if (!S.settings.userName && !S.settings.nameAsked && !document.querySelector('.terms-gate')) setTimeout(askName, 400);
 }
 RENDERERS.home = renderHome;
+const HOME_TIPS = [
+  'Extend the warrant, then the author: say why it’s true before you say who said it.',
+  'Flow the 2AC on its own sheet per off-case so nothing gets lost in the block.',
+  'Ten minutes of speed drills a day beats an hour the night before a tournament.',
+  'Before every speech, write your first sentence: it’s the hardest one to start.',
+  'Judge adaptation starts with their paradigm: read it before the round, not during.',
+  'If you can’t explain your counterplan’s net benefit in one sentence, the judge can’t either.',
+  'Number your arguments. It makes the next speech easy to answer, and easy to extend.',
+  'Cross-ex is for setting up the next speech, not for winning the argument right there.',
+  'Impact calculus is comparison: magnitude, probability, timeframe — and why yours outweighs.',
+  'Read your rebuttal blocks out loud once. Words that look fine on paper trip you up at speed.',
+  'Mark where you stop reading a card, every time. It saves arguments about what was read.',
+  'After the round, write down the one argument that decided it. Prep that one first.',
+];
+// The strip under the greeting: debate hours against your goal, tasks done, a streak, your speaking speed.
+function homeStats() {
+  const ws = weekStart().getTime(), goal = S.settings.weeklyGoal || 0;
+  const dWeek = totals(s => s.start >= ws && s.cat === 'debate') / 3600000, pct = goal ? Math.min(1, dWeek / goal) : 0;
+  const doneWk = S.tasks.filter(t => t.done && t.doneAt >= ws).length;
+  // a day counts toward the streak if you finished a task, timed work or ran a drill
+  const days = new Set();
+  S.tasks.forEach(t => { if (t.done && t.doneAt) days.add(ymd(new Date(t.doneAt))); });
+  (S.sessions || []).forEach(x => days.add(ymd(new Date(x.start))));
+  ((S.drill || {}).tests || []).forEach(x => days.add(ymd(new Date(x.at))));
+  let streak = 0; const d = new Date(); if (!days.has(ymd(d))) d.setDate(d.getDate() - 1);
+  while (days.has(ymd(d))) { streak++; d.setDate(d.getDate() - 1); }
+  const tests = ((S.drill || {}).tests || []).slice(-10), wpm = tests.length ? Math.round(tests.reduce((a, x) => a + x.wpm, 0) / tests.length) : 0;
+  const R = 22, C = 2 * Math.PI * R;
+  return `<div class="homestats">
+    <button class="hstat" data-h="tracker"><svg class="hring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="${R}"/><circle class="on" cx="27" cy="27" r="${R}" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
+      <span><b>${dWeek >= 10 ? Math.round(dWeek) : dWeek.toFixed(1)}h</b><span class="lbl">${goal ? `of ${goal}h debate this week` : 'debate this week · set a goal'}</span></span></button>
+    <button class="hstat" data-h="tasks"><span class="hbig">${doneWk}</span><span><b>done</b><span class="lbl">task${doneWk === 1 ? '' : 's'} this week</span></span></button>
+    <div class="hstat"><span class="hbig ${streak ? 'fire' : ''}">${streak}</span><span><b>day${streak === 1 ? '' : 's'}</b><span class="lbl">${streak ? 'in a row' : 'start a streak today'}</span></span></div>
+    <button class="hstat" data-h="drills"><span class="hbig">${wpm || '—'}</span><span><b>wpm</b><span class="lbl">${wpm ? 'your average speed' : 'take a speed test'}</span></span></button>
+  </div>`;
+}
+function homeSpeak() {
+  const d = S.drill || {}, tests = (d.tests || []).slice(-14), max = Math.max(100, ...tests.map(x => x.wpm));
+  return `<section class="homep"><div class="hph"><b>Speaking</b><button class="link" data-h="drills">Drills</button></div>
+    ${tests.length ? `<div class="drbars homebars">${tests.map(x => `<i style="height:${Math.round(x.wpm / max * 100)}%" title="${x.wpm} wpm"></i>`).join('')}</div><p class="note">Your last ${tests.length} speed test${tests.length === 1 ? '' : 's'}.</p>` : '<p class="note">15 minutes of drills a day builds speed and clarity. Take a speed test to see where you are.</p>'}
+    <div class="actions"><button class="btn solid" data-h="drillroutine">Start the 15-min routine</button><button class="btn" data-h="drillspeed">Speed words</button></div></section>`;
+}
+// Once, the first time Home opens: what to call you.
+function askName() {
+  if ($('#nameAsk') || S.settings.userName || S.settings.nameAsked || ui.view !== 'home') return;
+  const box = document.createElement('div'); box.id = 'nameAsk'; box.className = 'cmdk nameask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'nameAskH');
+  box.innerHTML = `<form class="cmdkcard nameaskcard" autocomplete="off"><div class="lbl">Welcome to Podium</div><h2 id="nameAskH">What should we call you?</h2>
+    <input id="nameAskQ" placeholder="Your first name" maxlength="40" spellcheck="false">
+    <div class="actions"><button class="btn solid">Save</button><button type="button" class="link" data-skip>Skip</button></div>
+    <p class="note">It stays on this computer. Change it any time in Settings → Look.</p></form>`;
+  document.body.appendChild(box); $('#nameAskQ').focus();
+  const done = name => { S.settings.nameAsked = true; if (name) S.settings.userName = name; save(); box.remove(); if (ui.view === 'home') renderHome(); };
+  $('form', box).onsubmit = e => { e.preventDefault(); done($('#nameAskQ').value.trim().slice(0, 40)); };
+  $('[data-skip]', box).onclick = () => done('');
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(''); } });
+}
 
 (function bindHome() {
   const v = $('#v-home');
@@ -49,6 +110,9 @@ RENDERERS.home = renderHome;
     if (h === 'upcoming') { tu.id = 'upcoming'; return go('tourn'); }
     if (h === 'newround') { go('flow'); return openRoundForm(); }
     if (h === 'cut') { ui.prepTab = 'cutting'; return go('prep'); }
+    if (h === 'drillroutine') { DR.tab = 'drills'; go('drills'); DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); return drTimerGo(true); }
+    if (h === 'drillspeed') { DR.tab = 'speed'; return go('drills'); }
+    if (h === 'drills') { DR.tab = (S.drill && S.drill.tests && S.drill.tests.length) ? DR.tab : 'test'; return go('drills'); }
     if (h) return go(h);
     const tn = e.target.closest('[data-tnid]'); if (tn) { tu.id = tn.dataset.tnid; return go('tourn'); }
     const hf = e.target.closest('[data-hflow],[data-tnflow]'); if (hf) { ui.flowId = hf.dataset.hflow || hf.dataset.tnflow; ui.sheetId = null; return go('flow'); }
@@ -69,7 +133,7 @@ RENDERERS.home = renderHome;
 /* ---------- ⌘K: find any page, tournament, flow, checklist or action ---------- */
 function cmdkItems() {
   const out = [], add = (kind, name, sub, run) => out.push({ kind, name, sub, run });
-  const pages = [['home', 'Home'], ['tasks', 'Tasks'], ['calendar', 'Calendar'], ['map', 'Research map'], ['tracker', 'Tracker'], ['prep', 'Debate prep'], ['cards', 'Card search'], ['flow', 'Flow'], ['engine', 'Engine'], ['files', 'Files'], ['tourn', 'Tournaments']];
+  const pages = [['home', 'Home'], ['tasks', 'Tasks'], ['calendar', 'Calendar'], ['map', 'Research map'], ['tracker', 'Tracker'], ['prep', 'Debate prep'], ['cards', 'Card search'], ['flow', 'Flow'], ['engine', 'Engine'], ['files', 'Files'], ['tourn', 'Tournaments'], ['drills', 'Drills']];
   for (const [v, n] of pages) add('Page', n, '', () => go(v));
   add('Do', 'New task', '', () => { go('tasks'); setTimeout(() => $('#addTitle')?.focus(), 30); });
   add('Do', 'New round', 'Start a flow', () => { go('flow'); openRoundForm(); });

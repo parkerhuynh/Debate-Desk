@@ -1,4 +1,13 @@
 [
+  { "v": "2.2.0", "date": "2026-12-12", "items": [
+    "Drills (page 11): speaking drills in focus mode. Load a doc and it comes in read mode (tags and highlighted words). Speed words flashes it one word at a time at the pace you set; Drills has overenunciation, pen drill, filler word, backwards, normal, tongue twisters and stamina, each timed, plus a 15-minute daily routine; WPM test tracks your average speed; a drill-only timer.",
+    "Home says good morning (afternoon, evening) with your name, asked once. New strip on top: debate hours against your goal, tasks done this week, your streak and your speaking speed, plus a Speaking panel and a daily tip.",
+    "⌘F (Ctrl+F) finds words on the page you're on, with every match marked.",
+    "Card search looks like Files: the white card box in your card font (Calibri by default), opened right in the list.",
+    "Read-through is now called Read mode.",
+    "Tournaments: online and in-person icons by each name, and the state and circuit filters are boxed.",
+    "Flow: the selected cell covers the bar of a set of responses.",
+  ]},
   { "v": "2.1.0", "date": "2026-12-12", "items": [
     "Home: Podium opens on a page with today's and overdue tasks (add one right there), tournament countdowns, prep steps coming due, file checklists and your last flow. Press H to come back.",
     "⌘K (Ctrl+K) finds anything: pages, actions, tournaments, flows, checklists, boards and tasks.",
