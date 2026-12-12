@@ -1339,6 +1339,22 @@ async function doUpdate() {
 const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], readable: ['Readable'], mono: ['Mono'] };
 const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
 const BGS = { plain: ['White / black', '#ffffff', '#111112'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
+/* ================= logo (Settings > Look > Logo) ================= */
+// Black (today's) or blue: the sidebar, start screen, tab icon and, in the desktop app, the Dock or taskbar icon.
+// Also kept in localStorage so index.html can show the right one before the app loads.
+const logoKey = () => S.settings.logo === 'blue' ? 'blue' : 'classic';
+const logoUrl = () => logoKey() === 'blue' ? '/icon-blue.svg' : '/icon.svg';
+let logoShown = null;
+function applyLogo() {
+  const k = logoKey(), h = document.documentElement;
+  if (k === 'blue') h.dataset.logo = 'blue'; else delete h.dataset.logo;
+  try { localStorage.setItem('dd-logo', k); } catch { }
+  const l = document.querySelector('link[rel=icon]'); if (l) l.href = logoUrl();
+  if (logoShown === k) return;
+  // The desktop app's own icon: only ask once the choice changes, or on start if it isn't the default.
+  if ((logoShown !== null || k !== 'classic') && window.podiumApp && window.podiumApp.icon) window.podiumApp.icon.set(k).catch(() => { });
+  logoShown = k;
+}
 /* ================= accessibility ================= */
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
@@ -1347,7 +1363,7 @@ function applyA11y() {
   h.classList.toggle('calm', !!st.calm);
   h.classList.toggle('compact', !!st.compact);
   document.body.classList.toggle('full', !!st.full);
-  h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
+  applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
 }
 // Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
@@ -1385,6 +1401,7 @@ function openAppSettings() {
     <div class="settabs">${seg('settab', [['look', 'Look'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
     <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+    <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="cards"><div class="lbl h">Cards</div>
       <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
@@ -1423,6 +1440,7 @@ function openAppSettings() {
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
+  segSet('logo', v => { S.settings.logo = v === 'blue' ? 'blue' : 'classic'; });
   segSet('tsize', v => { S.settings.textSize = Number(v); });
   segSet('hc', v => { S.settings.contrast = v === 'on'; });
   segSet('calm', v => { S.settings.calm = v === 'on'; });
@@ -1614,7 +1632,7 @@ function askBeta() {
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'betaH');
   box.innerHTML = `<div class="terms-card">
-    <img src="/icon.svg" alt="" width="56" height="56">
+    <img src="${logoUrl()}" alt="" width="56" height="56">
     <div class="lbl">Beta</div>
     <h2 id="betaH">Podium is in beta</h2>
     <p>Podium is still being built, so some things may not work right, change between updates, or break. Keep your own copies of anything important, like speech docs and backfiles, and don't count on Podium alone in a round.</p>
@@ -1635,7 +1653,7 @@ function askTerms() {
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'termsH');
   box.innerHTML = `<div class="terms-card">
-    <img src="/icon.svg" alt="" width="56" height="56">
+    <img src="${logoUrl()}" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
     <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
