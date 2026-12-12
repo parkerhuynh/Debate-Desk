@@ -3,6 +3,7 @@
     "First launch: a card about Podium cuts itself (underlined, shrunk, highlighted, emphasized) before you press Start.",
     "Settings > About: export your settings to a file and import them on another computer or from a teammate. The file never holds your name, sign-ins, team code, folders or calendars.",
     "New blue logo option in Settings > Look. In the desktop app it changes the Dock or taskbar icon too.",
+    "When you share a round, you see which cell your partner is on, with their name and color.",
     "The version line and the buttons at the bottom of the sidebar are centered."
   ]},
   { "v": "3.0.0", "date": "2026-12-12", "items": [
