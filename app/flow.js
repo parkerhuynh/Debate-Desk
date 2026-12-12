@@ -290,16 +290,20 @@ function renderFlow() {
     <div class="ftop">
       <label class="sr" for="flowSel">Round</label>
       <select id="flowSel">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
-      <button class="btn" data-fa="new">${ic('plus')} Round</button>
-      <button class="btn" data-fa="details">Details</button>
-      <button class="btn" data-fa="manage" title="Delete rounds and tournaments">Manage</button>
+      <button class="btn" data-fa="new" title="Start a new round">${ic('plus')} Round</button>
       <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
       <span class="grow"></span>
-      <button class="btn" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">${ic('plus')} Flow a doc</button>
-      <button class="btn" data-fa="xlsx" title="Download this round as an Excel file">Download .xlsx</button>
-      <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save to Dropbox</button>
       <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')} Share<span class="shstat"></span></button>
-      <button class="iconbtn" data-fa="fsettings" title="Flow settings" aria-label="Flow settings">${ic('settings')}</button>
+      <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save</button>
+      <details class="fmenu"><summary class="btn" title="Round details, Flow a doc, download, manage and settings">More ▾</summary>
+        <div class="fmenul" role="menu">
+          <button role="menuitem" data-fa="details">Round details…</button>
+          <button role="menuitem" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">Flow a doc…</button>
+          <button role="menuitem" data-fa="xlsx">Download .xlsx</button>
+          <button role="menuitem" data-fa="manage" title="Delete rounds and tournaments">Manage rounds…</button>
+          <hr>
+          <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
+        </div></details>
     </div>
     <div class="speechbar" role="group" aria-label="Speech timer">
       <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
@@ -319,7 +323,8 @@ function renderFlow() {
     </div>
     <div class="sheettabs" role="tablist" aria-label="Sheets">
       ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
-      <span class="addsheet">${SHEET_KINDS.map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
+      <details class="fmenu addmenu"><summary class="link" title="Add a sheet: Advantage, T, DA, CP, K, Theory, Off-case">+ Add sheet</summary>
+        <div class="fmenul" role="menu">${SHEET_KINDS.map(([n, st]) => `<button role="menuitem" data-addsheet="${esc(n)}" data-start="${st}">${esc(n)}<span class="fmside">${st === 'A' ? 'aff' : 'neg'}</span></button>`).join('')}</div></details>
       <span class="grow"></span>
       <button class="link" data-fa="sheetmenu">Sheet options</button>
     </div>
@@ -1049,6 +1054,9 @@ function bindGridPointer(v) {
 
 (function bindFlow() {
   const v = $('#v-flow');
+  // the More and Add sheet menus close when you pick something, click elsewhere or press Esc
+  document.addEventListener('click', e => { const keep = e.target.closest('details.fmenu'); const picked = e.target.closest('.fmenul button'); $$('details.fmenu[open]').forEach(d => { if (d !== keep || picked) d.open = false; }); }, true);
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const d = $('details.fmenu[open]'); if (d) { e.stopPropagation(); d.open = false; d.querySelector('summary').focus(); } }, true);
   v.addEventListener('click', e => {
     const fa = e.target.closest('[data-fa]')?.dataset.fa;
     if (fa === 'new') return openRoundForm();

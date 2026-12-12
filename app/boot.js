@@ -105,7 +105,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
 #boot .bt-steps span::after{content:"";position:absolute;left:0;right:.24em;bottom:-6px;height:1.5px;background:#0a84ff;transform:scaleX(0);transform-origin:left;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 #boot .bt-steps span.on::after{transform:scaleX(1)}
 #boot .bt-card{width:min(580px,90vw);box-sizing:border-box;padding:18px 24px 20px;background:#fff;color:#111;border-radius:3px;text-align:left;cursor:pointer;font-family:var(--cardfont,Calibri,Carlito,Arial,sans-serif);box-shadow:0 30px 90px rgba(255,255,255,.07),0 0 0 1px rgba(255,255,255,.2);opacity:0;animation:btCard .8s .5s cubic-bezier(.2,.8,.2,1) forwards;outline:none}
-#boot .bt-card:focus-visible{box-shadow:0 0 0 3px #0a84ff}
+#boot.kb .bt-card:focus-visible{box-shadow:0 0 0 3px #0a84ff}
 @keyframes btCard{from{opacity:0;transform:translateY(24px) rotateX(12deg)}to{opacity:1;transform:none}}
 #boot .bt-tag{font-weight:700;font-size:15.5px;line-height:1.3}
 #boot .bt-cite{margin:6px 0 8px;font-size:11.5px;color:#444}
@@ -221,7 +221,7 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
     // keep the app's page keys (H, 1-9, Cmd+K) quiet while this is up
     const keys = e => {
       if (!box.isConnected) return;
-      if (e.key === 'Tab') { e.preventDefault(); (going ? skip : ready && document.activeElement !== start ? start : card).focus(); return; }
+      if (e.key === 'Tab') { e.preventDefault(); box.classList.add('kb'); (going ? skip : ready && document.activeElement !== start ? start : card).focus(); return; }
       e.stopPropagation();
       if (e.key === 'Escape' && going) { e.preventDefault(); end(true); }
       else if (e.key === 'Escape' && !ready) { e.preventDefault(); cut(true); }
@@ -296,8 +296,10 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
         document.body.classList.remove('boothold');
         if (held && typeof window.pdIntro === 'function') window.pdIntro();
       };
-      const seen = (typeof S !== 'undefined' && S.settings && S.settings.booted) || wasUser;
-      if (seen) { release(); return resolve(); }
+      const st = (typeof S !== 'undefined' && S.settings) || {};
+      try { st.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { }
+      const seen = st.booted || wasUser;
+      if (seen && !(st.introAlways && held)) { release(); return resolve(); }
       if (!held) return resolve(); // opening animation already ran (another window, or a reload): don't interrupt
       let version = '';
       fetch('./changelog.json', { cache: 'no-store' }).then(r => r.json()).then(l => { version = (l && l[0] && l[0].v) || ''; }).catch(() => { }).finally(() => {
@@ -308,6 +310,22 @@ html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac
           // the opening animation runs about two seconds; bring the beta notice in as it ends
           setTimeout(resolve, RM() ? 0 : 1500);
         });
+      });
+    });
+  };
+
+  // Settings > About > Replay first-launch intro. Plays it again, then the opening animation; no beta notice or terms.
+  const INTRO = `<div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></div>`;
+  window.pdBootReplay = function () {
+    if (document.getElementById('boot')) return;
+    let version = '';
+    fetch('./changelog.json', { cache: 'no-store' }).then(r => r.json()).then(l => { version = (l && l[0] && l[0].v) || ''; }).catch(() => { }).finally(() => {
+      show(version, seamless => {
+        if (!seamless || RM()) return;
+        document.getElementById('intro')?.remove();
+        document.body.insertAdjacentHTML('afterbegin', INTRO);
+        document.body.classList.add('intro', 'fromboot');
+        setTimeout(() => { document.getElementById('intro')?.remove(); document.body.classList.remove('intro'); }, 2000);
       });
     });
   };
