@@ -1,5 +1,5 @@
 /* ================= Team sync: share more than flows with your partner =================
-   One team code keeps your debate tasks, file checklists, research maps, tournaments and judge prefs the same on your
+   One team code keeps your debate tasks, file checklists, research maps, tournaments, judge prefs and RFDs the same on your
    computer and your partner's. It uses the same encrypted relay as shared flows (see share.js): the relay only
    sees scrambled bytes. Each change carries who made it, so you can see who checked off what. */
 const TEAM_COLS = [
@@ -14,9 +14,14 @@ const TEAM_COLS = [
   { k: 'tourns', name: 'Tournaments', get: () => S.tourns || (S.tourns = []), set: a => S.tourns = a, keep: () => true, local: [], label: t => t.name, group: 'tourns',
     what: (n, o) => { const w = x => (x.rounds || []).flatMap(r => r.pairs).filter(p => p.win).length; return w(n) > w(o) ? `entered ${w(n) - w(o)} result${w(n) - w(o) === 1 ? '' : 's'} at ${n.name}` : (n.rounds || []).length > (o.rounds || []).length ? `added ${n.rounds[n.rounds.length - 1].name} at ${n.name}` : ''; } },
   { k: 'prefSheets', name: 'Pref sheets', get: () => S.prefSheets || (S.prefSheets = []), set: a => S.prefSheets = a, keep: () => true, local: [], label: s => s.name || 'a pref sheet', group: 'prefs' },
+  { k: 'rfds', name: 'RFDs', get: () => S.rfds || (S.rfds = []), set: a => S.rfds = a, keep: () => true, local: [], label: r => [r.tourn, r.round].filter(Boolean).join(' ') || 'an RFD', group: 'rfds', logName: 'RFDs',
+    what: (n, o) => n.result && n.result !== o.result ? `marked ${[n.tourn, n.round].filter(Boolean).join(' ') || 'a round'} as a ${n.result === 'W' ? 'win' : 'loss'}` : (n.rfd || '') !== (o.rfd || '') ? `edited the RFD for ${[n.tourn, n.round].filter(Boolean).join(' ') || 'a round'}` : '' },
+  // Recordings are too big for the relay: only what a shared recording is goes through it. The file itself goes in a
+  // folder you both share in Dropbox, Google Drive or OneDrive (see "team folder" in recorder.js).
+  { k: 'teamRecs', name: 'Shared recordings', get: () => S.teamRecs || (S.teamRecs = []), set: a => S.teamRecs = a, keep: () => true, local: [], label: r => r.title || 'a recording', group: 'recs' },
   { k: 'judges', name: 'Judge notes', get: () => S.judges || (S.judges = []), set: a => S.judges = a, keep: () => true, local: [], label: p => `${p.first || ''} ${p.last || ''}`.trim() || 'a judge', group: 'prefs' },
 ];
-const TEAM_GROUPS = [['tasks', 'Debate tasks'], ['files', 'File checklists'], ['maps', 'Research maps'], ['tourns', 'Tournaments'], ['prefs', 'Judge prefs']];
+const TEAM_GROUPS = [['tasks', 'Debate tasks'], ['files', 'File checklists'], ['maps', 'Research maps'], ['tourns', 'Tournaments'], ['prefs', 'Judge prefs'], ['rfds', 'RFDs'], ['recs', 'Shared recordings']];
 const TM = { code: '', shadow: null, pend: false, last: 0 };
 const teamCode = () => shareNorm((S.settings || {}).teamCode || '');
 const teamKey = () => 'team:' + teamCode();
@@ -86,7 +91,7 @@ function tmMerge(col, items, from) {
     const next = { ...it }; if (mine) for (const k of c.local) if (k in mine) next[k] = mine[k];
     if (mine) list[i] = next; else list.push(next);
     sh[it.id] = tmSig(c, next); tmPrev[col + it.id] = JSON.parse(JSON.stringify(next)); n++;
-    if (!c.quiet && from) tmLog(it.by || from, (mine && c.what && c.what(next, mine)) || `${mine ? 'changed' : 'added'} ${c.label(next)} (${c.name.toLowerCase()})`);
+    if (!c.quiet && from) tmLog(it.by || from, (mine && c.what && c.what(next, mine)) || `${mine ? 'changed' : 'added'} ${c.label(next)} (${c.logName || c.name.toLowerCase()})`);
   }
   return n;
 }
@@ -97,7 +102,7 @@ function tmDel(col, ids, from) {
   for (const [id, at] of Object.entries(ids || {})) {
     td[id] = Math.max(td[id] || 0, at); delete sh[id];
     const it = c.get().find(x => x.id === id);
-    if (it && (it.u || 0) <= at) { c.set(c.get().filter(x => x !== it)); n++; if (!c.quiet) tmLog(from, `removed ${c.label(it)} (${c.name.toLowerCase()})`); }
+    if (it && (it.u || 0) <= at) { c.set(c.get().filter(x => x !== it)); n++; if (!c.quiet) tmLog(from, `removed ${c.label(it)} (${c.logName || c.name.toLowerCase()})`); }
   }
   return n;
 }
@@ -122,6 +127,8 @@ function teamRepaint() {
   if (typing) { TM.pend = true; return; }
   TM.pend = false;
   if (ui.view === 'tasks') renderTasks(); else if (ui.view === 'map') renderMap(); else if (ui.view === 'tourn') renderTourn();
+  else if (ui.view === 'rfds' && typeof renderRfds === 'function') renderRfds();
+  else if (ui.view === 'drills' && typeof recTeamRepaint === 'function') recTeamRepaint();
   paintTeam();
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (TM.pend) teamRepaint(); }, 50));
@@ -141,7 +148,7 @@ function openTeam() {
   const st = S.settings, code = teamCode();
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   openDrawer(`<div class="lbl">Partner</div><h2>Team sync</h2>
-    <p class="note">Keep your debate tasks, file checklists, research maps, tournaments and judge prefs the same on your computer and your partner’s. Changes go through an encrypted relay; anyone with the code can read and edit what you share, so only give it to your partner. (Flows are shared one round at a time from the Flow page.)</p>
+    <p class="note">Keep your debate tasks, file checklists, research maps, tournaments, judge prefs, RFDs and shared recordings the same on your computer and your partner’s (or your coach’s). Changes go through an encrypted relay; anyone with the code can read and edit what you share, so only give it to your partner. (Flows are shared one round at a time from the Flow page.)</p>
     <label><span class="lbl">Your name (your partner sees it next to what you change)</span><input id="tmName" value="${esc(st.shareName || '')}" placeholder="Partner"></label>
     ${code ? `<div class="sharecode" aria-label="Team code">${esc(shareFmt(code))}</div><p class="note" id="teamStatus" aria-live="polite"></p>
       <div class="actions"><button class="btn solid" data-team="copy">Copy code</button><button class="btn" data-team="stop">Stop syncing</button></div>`

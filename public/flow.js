@@ -339,6 +339,7 @@ function renderFlow() {
       <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
+      <button class="tb" data-ft="resetsize" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
 
     </div>
     <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
@@ -587,6 +588,11 @@ function tool(name) {
   if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
   if (name === 'macros') return openMacros();
   if (name === 'help') return openFlowHelp();
+  if (name === 'resetsize') {
+    if (!Object.keys(sh.widths || {}).length) return toast('The columns are already their original size');
+    undoable('Columns back to their original size', ['flows'], () => { sh.widths = {}; });
+    return rerenderGrid();
+  }
   if (name === 'number') {
     S.settings.flowNumber = !S.settings.flowNumber; save();
     const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', S.settings.flowNumber); b.setAttribute('aria-pressed', S.settings.flowNumber); }

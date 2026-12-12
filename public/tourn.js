@@ -129,6 +129,7 @@ function tBodyHTML(t) {
       ${t.tabroom ? `<span class="lbl">${t.syncing ? 'Syncing with Tabroom…' : t.tabroom.at ? 'Tabroom ' + tAgo(t.tabroom.at) : ''}</span><button class="btn" data-tn="tabsync" ${t.syncing ? 'disabled' : ''}>Sync from Tabroom</button>` : '<button class="link" data-tn="edit">Link Tabroom</button>'}
       ${t.tabroom ? `<button class="link" data-tn="tablogin">${ui.tabAuth && ui.tabAuth.signedIn ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
       <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
+      ${typeof rpGo === 'function' && t.me ? (() => { const nx = tNext4Me(t); return `<button class="link" ${rpGo(nx && !nx.done ? { tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' } : { tourn: t.name })}>Prep sheet</button>`; })() : ''}
       <button class="link" data-tn="edit">Details</button>
     </div>
     ${tDayHTML(t)}${tPrepHTML(t)}
@@ -153,7 +154,7 @@ function tRoundsHTML(t) {
         <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link" data-tn="rmround">Delete round</button></div>
       <table class="tntab"><thead><tr><th>Aff</th><th>Neg</th><th>Judge</th><th>Room</th><th>Winner</th><th>Ballots</th><th>Speaks A / N</th><th></th></tr></thead><tbody>
       ${r.pairs.map(p => { const fl = tFlowFor(t, r, p); return `<tr data-tp="${p.id}" class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}">
-        <td>${tTeam(t, p.aff)}</td><td>${tTeam(t, p.neg)}</td><td>${esc(p.judge)}</td><td>${esc(p.room)}</td>
+        <td>${tTeam(t, p.aff)}</td><td>${tTeam(t, p.neg)}</td><td>${typeof jdLinks === 'function' ? jdLinks(p.judge) : esc(p.judge)}</td><td>${esc(p.room)}</td>
         <td><div class="tnwin"><button class="${p.win === 'A' ? 'on' : ''}" data-tw="A" title="${esc(p.aff)} won">Aff</button><button class="${p.win === 'N' ? 'on' : ''}" data-tw="N" title="${esc(p.neg)} won">Neg</button></div>${typeof teamWho === 'function' ? teamWho(p) : ''}</td>
         <td><input class="tnin" data-tf="ballots" value="${esc(p.ballots || '')}" placeholder="2-1" aria-label="Ballots"></td>
         <td><input class="tnin" data-tf="sa" value="${esc((p.spk || {}).aff || '')}" placeholder="–" aria-label="Aff speaks"> <input class="tnin" data-tf="sn" value="${esc((p.spk || {}).neg || '')}" placeholder="–" aria-label="Neg speaks"></td>
@@ -203,13 +204,13 @@ function tMatchHTML(t, st) {
     <div class="tngrid">
     <div class="tncardx"><div class="lbl">Likely next prelim opponents</div>
       <p class="note">Power-matched: same record, not debated yet, not from ${esc(me.school)}${nx[0] && nx[0].side ? `. You’re likely <b>${nx[0].side === 'A' ? 'aff' : 'neg'}</b> (you’ve had more ${nx[0].side === 'A' ? 'neg' : 'aff'} rounds)` : ''}.</p>
-      ${nx.length ? `<table class="tntab"><tbody>${nx.map(x => `<tr><td>${tTeam(t, x.code)}</td><td>${x.w}–${x.l}</td><td class="tnseq">${x.seq.split('').map(c => `<i class="${c}">${c}</i>`).join('')}</td><td>${x.spkN ? Math.round(x.spk / x.spkN * 10) / 10 + ' avg' : ''}</td><td>${x.fits ? '' : '<span class="lbl">side clash</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No one left on that record.</div>'}</div>
+      ${nx.length ? `<table class="tntab"><tbody>${nx.map(x => `<tr><td>${tTeam(t, x.code)}</td><td>${x.w}–${x.l}</td><td class="tnseq">${x.seq.split('').map(c => `<i class="${c}">${c}</i>`).join('')}</td><td>${x.spkN ? Math.round(x.spk / x.spkN * 10) / 10 + ' avg' : ''}</td><td>${x.fits ? '' : '<span class="lbl">side clash</span>'}</td><td>${typeof rpGo === 'function' && who === t.me ? `<button class="link" ${rpGo({ tourn: t.name, side: x.side === 'A' ? 'aff' : x.side === 'N' ? 'neg' : '', opp: x.code })}>Prep</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No one left on that record.</div>'}</div>
     <div class="tncardx"><div class="lbl">Elim path</div>
       ${seed ? `<p class="note">${esc(who)} would be the ${ordinal(seed)} seed of ${b.size}. If the higher seed wins every round:</p>
         <table class="tntab"><tbody>${path.map(([n, s, c]) => `<tr><td>${n}</td><td>${s}</td><td>${c ? tTeam(t, c) : 'bye'}</td><td>${c ? (() => { const x = st.find(y => y.code === c); return x ? x.w + '–' + x.l : ''; })() : ''}</td></tr>`).join('')}</tbody></table>`
         : `<p class="note">${esc(who)} isn’t in the break right now${b ? ` (top ${b.size}; the last team in is ${b.seeds[b.size - 1] ? esc(b.seeds[b.size - 1]) + ' at ' + (st[b.size - 1].w + '–' + st[b.size - 1].l) : '–'})` : ''}.</p>`}</div>
     <div class="tncardx wide"><div class="lbl">${esc(who)}’s rounds</div>
-      ${h2h.length ? `<table class="tntab"><thead><tr><th>Round</th><th>Side</th><th>Opponent</th><th></th><th>Judge</th><th>Ballots</th></tr></thead><tbody>${h2h.map(([r, s, o, w, j, bl]) => `<tr><td>${esc(r)}</td><td>${s}</td><td>${tTeam(t, o)}</td><td class="tnseq"><i class="${w}">${w}</i></td><td>${esc(j)}</td><td>${esc(bl || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No rounds yet.</div>'}</div>
+      ${h2h.length ? `<table class="tntab"><thead><tr><th>Round</th><th>Side</th><th>Opponent</th><th></th><th>Judge</th><th>Ballots</th></tr></thead><tbody>${h2h.map(([r, s, o, w, j, bl]) => `<tr><td>${esc(r)}</td><td>${s}</td><td>${tTeam(t, o)}</td><td class="tnseq"><i class="${w}">${w}</i></td><td>${typeof jdLinks === 'function' ? jdLinks(j) : esc(j)}</td><td>${esc(bl || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No rounds yet.</div>'}</div>
     </div>`;
 }
 const tBar = (label, val, max, txt) => `<div class="tnbar"><span>${label}</span><i style="width:${max ? Math.round(100 * val / max) : 0}%"></i><b>${txt != null ? txt : val}</b></div>`;
@@ -458,7 +459,7 @@ function tDayHTML(t, home) {
     <div class="tndayrow"><span class="tndayr">${esc(nx.r.name)}</span><b class="${nx.side === 'A' ? 'aff' : 'neg'}">${esc(nx.side === 'A' ? sn[0] : sn[1])}</b> vs <b>${esc(nx.opp)}</b>
       <span class="lbl">${esc([tschool(t, nx.opp), nx.p.room ? 'Room ' + nx.p.room : '', nx.p.judge ? 'Judge ' + nx.p.judge : ''].filter(Boolean).join(' · '))}</span></div>
     ${nx.done ? `<p>${nx.won ? 'You won' : 'You lost'}${nx.p.ballots ? ' ' + esc(nx.p.ballots) : ''}. The next pairing shows here once it’s out.</p>` : ''}
-    <div class="actions">${fl ? `<button class="btn ${nx.done ? '' : 'solid'}" data-tnflow="${fl.id}">Open the flow</button>` : nx.done ? '' : `<button class="btn solid" data-tn="dayflow" data-tid="${t.id}">Start the flow</button>`}</div></div>`;
+    <div class="actions">${fl ? `<button class="btn ${nx.done ? '' : 'solid'}" data-tnflow="${fl.id}">Open the flow</button>` : nx.done ? '' : `<button class="btn solid" data-tn="dayflow" data-tid="${t.id}">Start the flow</button>`}${!nx.done && typeof rpGo === 'function' ? `<button class="btn" ${rpGo({ tourn: t.name, round: nx.r.name, side: nx.side === 'A' ? 'aff' : 'neg', opp: nx.opp, judge: nx.p.judge || '' })}>Prep sheet</button>` : ''}</div></div>`;
 }
 function tDayFlow(t) {
   const nx = tNext4Me(t); if (!nx) return;

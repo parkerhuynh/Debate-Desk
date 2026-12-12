@@ -1,4 +1,15 @@
 [
+  { "v": "2.4.0", "date": "2026-12-12", "items": [
+    "Judge profiles: everything on one judge on one page: your rounds in front of them, what they said, how they vote, where you've preffed them and your notes. Click a judge's name in Tournaments, Judge prefs or RFDs.",
+    "Round prep sheet: an opponent and a judge on one printable page, with your history against both and your blocks for what they run.",
+    "Season stats (the Stats tab on RFDs): your win rate by side, argument, judge and tournament.",
+    "RFDs: common judging words like dropped, winning and read are left out of the counts (you can edit the list), and each word shows a percentage next to its count.",
+    "Drills > Record: speech review. Mark moments in a recording with notes (M, or one tap for Dropped arg, Unclear and more), see them on a timeline, and track words a minute for each speech next to your WPM tests.",
+    "Team sync now shares RFDs, and you can share a recording with your team through a folder you both have in Dropbox, Google Drive or OneDrive.",
+    "Card search: Opponent disclosures shows what schools at your upcoming tournaments just disclosed on openCaselist. The openCaselist sign-in explains a wrong password, and the desktop app can sign in on the openCaselist website in a popup.",
+    "Flow: Reset size puts a sheet's columns back to their original width (Undo works).",
+    "The introduction tour covers every part of Podium, including the new pages, Record and the shortcut keys."
+  ]},
   { "v": "2.3.5", "date": "2026-12-12", "items": [
     "First launch: the Podium logo, a Start button and a boot-up sequence.",
     "RFDs (page 6): keep the reasons judges gave for each round, see what keeps coming up in your wins and losses, and export them to Word. The page keys after it move down one: Research map 7, Debate prep 8, Card search 9, Files 0, Engine -, Flow =, Drills [.",

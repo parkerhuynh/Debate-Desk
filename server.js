@@ -699,6 +699,9 @@ const HF_DATASET = process.env.CASELIST_HF || 'https://huggingface.co/datasets/Y
 const HF_TREE = process.env.CASELIST_HF_TREE || 'https://huggingface.co/api/datasets/Yusuf5/OpenCaselist/tree/main/data';
 const CL_API = process.env.CASELIST_API || 'https://api.opencaselist.com/v1';
 const CL_UA = () => 'Podium/' + PKG.version;
+// openCaselist's API sits behind its website's own front door: ask the way its site does (Origin, Referer and a
+// browser's User-Agent), or the request can be turned away before it reaches the sign-in.
+const CL_WEB = { Origin: 'https://opencaselist.com', Referer: 'https://opencaselist.com/', 'User-Agent': `Mozilla/5.0 (${process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : 'X11; Linux x86_64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Podium/${PKG.version}` };
 const clSafe = s => /^[a-z0-9_-]{1,64}$/i.test(String(s || ''));
 
 let hypLib = null;
@@ -955,7 +958,7 @@ function clMarkupCard(c) {
 const clSession = () => readJSON(CL_SESSION, null);
 async function clApi(route, opt = {}) {
   const s = clSession(); if (!s || !s.token) return { status: 401 };
-  const r = await fetch(CL_API + route, { ...opt, headers: { Accept: 'application/json', 'User-Agent': CL_UA(), Cookie: `caselist_token=${s.token}`, ...(opt.headers || {}) }, signal: AbortSignal.timeout(opt.timeout || 30000) });
+  const r = await fetch(CL_API + route, { ...opt, headers: { Accept: 'application/json', ...CL_WEB, Cookie: `caselist_token=${s.token}`, ...(opt.headers || {}) }, signal: AbortSignal.timeout(opt.timeout || 30000) });
   if (r.status === 401) { try { fs.unlinkSync(CL_SESSION); } catch { } }
   return r;
 }
@@ -963,9 +966,10 @@ async function clSignIn(user, pass) {
   user = String(user || '').trim(); pass = String(pass || '');
   if (!user || !pass) return { error: 'Enter your Tabroom email and password.' };
   let r;
-  try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': CL_UA() }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
+  try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...CL_WEB }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
   catch (e) { return { error: `Couldn’t reach openCaselist (${(e.cause && e.cause.code) || e.message}). Check your internet connection.` }; }
   const txt = await r.text().catch(() => ''); let j = {}; try { j = JSON.parse(txt); } catch { }
+  if (r.status === 401) return { error: 'openCaselist (through Tabroom) didn’t accept that email and password. Use the ones that sign you in on tabroom.com. If you sign in to Tabroom with Google or a link, set a Tabroom password first (tabroom.com › Profile › Change password), then try again. (openCaselist answered 401)' };
   if (!r.ok) return { error: (j.message || txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'no reason given') + ` (openCaselist answered ${r.status})` };
   const cookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
   const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1];
@@ -973,6 +977,30 @@ async function clSignIn(user, pass) {
   fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
   writeJSON(CL_SESSION, { token: tok, user, at: Date.now() });
   return { ok: true, user };
+}
+// Recent disclosures on one caselist (who uploaded which round when), for the opponent alerts.
+const clRecentCache = new Map();
+async function clRecent(list) {
+  if (!clSafe(list)) return { error: 'Bad caselist' };
+  const hit = clRecentCache.get(list); if (hit && Date.now() - hit.t < 10 * 60_000) return hit.v;
+  let r; try { r = await clApi(`/caselists/${encodeURIComponent(list)}/recent`); } catch { return { error: 'Couldn’t reach openCaselist.' }; }
+  if (r.status === 401) return { signedOut: true };
+  if (!r.ok) return { error: 'openCaselist answered ' + r.status };
+  const j = await r.json().catch(() => []);
+  const v = { list, recent: (Array.isArray(j) ? j : []).slice(0, 1000).map(x => ({ school: x.school_name || '', schoolDisplay: x.school_display_name || x.school_name || '', team: x.team_name || '', teamDisplay: x.team_display_name || x.team_name || '', side: x.side || '', tournament: x.tournament || '', round: x.round || '', opponent: x.opponent || '', file: x.opensource || '', at: x.updated_at || '' })) };
+  clRecentCache.set(list, { t: Date.now(), v });
+  return v;
+}
+// A sign-in made on openCaselist's own website (the desktop app's sign-in window hands over the token).
+async function clUseToken(tok) {
+  tok = String(tok || '').trim();
+  if (!/^[A-Za-z0-9._~-]{16,256}$/.test(tok)) return { error: 'That isn’t an openCaselist sign-in.' };
+  fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
+  writeJSON(CL_SESSION, { token: tok, user: '', at: Date.now(), web: true });
+  let r; try { r = await clApi('/caselists'); } catch { return { error: 'Couldn’t reach openCaselist to check the sign-in.' }; }
+  if (r.status === 401) return { error: 'openCaselist didn’t accept that sign-in. Try again.' };
+  clListsCache = null;
+  return { ok: true };
 }
 let clListsCache = null;
 async function clLiveLists() {
@@ -1038,8 +1066,10 @@ async function clRoute(p, m, u, req, res) {
   }
   if (p === '/api/caselist/status' && m === 'GET') { const s = clSession(); return send(res, 200, { signedIn: !!(s && s.token), user: s ? s.user : '' }); }
   if (p === '/api/caselist/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clSignIn(b.user, b.pass)); }
+  if (p === '/api/caselist/token' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clUseToken(b.token)); }
   if (p === '/api/caselist/signout' && m === 'POST') { try { fs.unlinkSync(CL_SESSION); } catch { } clListsCache = null; return send(res, 200, { ok: true }); }
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
+  if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));
   if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
   if (p === '/api/caselist/file' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clDownloadFile(b.path)); }
   return false;
@@ -1940,14 +1970,19 @@ const REC_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp
 const recDefault = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
 const recDir = () => { const d = (readJSON(REC_CONF, {}) || {}).dir; return d && path.isAbsolute(d) ? d : recDefault(); };
 const recSafe = n => path.basename(String(n || '')).replace(/[^\w .,()'\-]+/g, '_').replace(/^\.+/, '').slice(0, 140).trim();
-function recFile(name) {
-  const dir = recDir(), n = recSafe(name);
+// The team folder: a folder you and your partner share through Dropbox, Google Drive or OneDrive. Recordings you
+// share are copied into it; your cloud app moves the file, team sync (team.js) tells your partner what it is.
+const recTeamDir = () => { const d = (readJSON(REC_CONF, {}) || {}).teamDir; return d && path.isAbsolute(d) ? d : ''; };
+function recFile(name, team) {
+  const dir = team ? recTeamDir() : recDir(), n = recSafe(name);
+  if (!dir) return null;
   if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return null;
   const f = path.join(dir, n);
   return path.dirname(f) === dir ? f : null;
 }
-function recList() {
-  const dir = recDir(); let items = [];
+function recList(team) {
+  const dir = team ? recTeamDir() : recDir(); let items = [];
+  if (!dir) return { dir: '', items };
   // deleted recordings wait a day in .deleted (for Undo), then go for good
   try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
   try {
@@ -1955,7 +1990,7 @@ function recList() {
       .map(n => { try { const st = fs.statSync(path.join(dir, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n) } : null; } catch { return null; } })
       .filter(Boolean).sort((a, b) => b.at - a.at);
   } catch { }
-  return { dir, custom: dir !== recDefault(), items };
+  return team ? { dir, same: path.resolve(dir) === path.resolve(recDir()), items } : { dir, custom: dir !== recDefault(), items };
 }
 function recReveal(f, isDir) {
   if (process.platform === 'darwin') execFile('open', isDir ? [f] : ['-R', f]);
@@ -1964,8 +1999,41 @@ function recReveal(f, isDir) {
 }
 async function recApi(req, res, u, p, m) {
   if (p === '/api/rec/list' && m === 'GET') return send(res, 200, recList());
+  if (p === '/api/rec/team' && m === 'GET') return send(res, 200, recList(true));
+  if (p === '/api/rec/team-folder' && m === 'POST') {
+    const b = await readBody(req), conf = readJSON(REC_CONF, {}) || {};
+    if (b.reset) { delete conf.teamDir; writeJSON(REC_CONF, conf); return send(res, 200, recList(true)); }
+    const d = await pickFolder('Choose the folder you share with your partner (in Dropbox, Google Drive or OneDrive)');
+    if (!d) return send(res, 200, { cancelled: true });
+    writeJSON(REC_CONF, { ...conf, teamDir: path.resolve(d) });
+    return send(res, 200, recList(true));
+  }
+  if (p === '/api/rec/team-share' && m === 'POST') {
+    // copy one of your recordings into the team folder (nothing to copy if your recordings already save there)
+    const b = await readBody(req), from = recFile(b.name), dir = recTeamDir();
+    if (!dir) return send(res, 200, { error: 'Choose a team folder first' });
+    if (!from || !fs.existsSync(from)) return send(res, 200, { error: 'That recording isn’t there any more' });
+    if (path.dirname(from) === path.resolve(dir)) return send(res, 200, { ok: true, name: path.basename(from) });
+    let n = path.basename(from); const ext = path.extname(n), base = n.slice(0, -ext.length);
+    for (let i = 2; fs.existsSync(path.join(dir, n)); i++) {
+      try { if (fs.statSync(path.join(dir, n)).size === fs.statSync(from).size) return send(res, 200, { ok: true, name: n }); } catch { } // already copied
+      n = `${base} (${i})${ext}`;
+    }
+    const tmp = path.join(dir, '.' + n + '.part');
+    try { await fs.promises.mkdir(dir, { recursive: true }); await fs.promises.copyFile(from, tmp); await fs.promises.rename(tmp, path.join(dir, n)); }
+    catch (e) { fs.rm(tmp, { force: true }, () => { }); return send(res, 200, { error: 'Couldn’t copy it to the team folder: ' + e.message }); }
+    return send(res, 200, { ok: true, name: n });
+  }
+  if (p === '/api/rec/team-unshare' && m === 'POST') {
+    // take the copy out of the team folder (into its hidden .deleted folder); your own recording stays where it is
+    const dir = recTeamDir(), f = recFile((await readBody(req)).name, true);
+    if (!dir || !f || !fs.existsSync(f)) return send(res, 200, { ok: true });
+    if (path.resolve(dir) === path.resolve(recDir())) return send(res, 200, { ok: true }); // the team folder is your recordings folder: leave the file alone
+    try { const bin = path.join(dir, '.deleted'); fs.mkdirSync(bin, { recursive: true }); const to = path.join(bin, path.basename(f)); fs.rmSync(to, { force: true }); fs.renameSync(f, to); } catch (e) { return send(res, 200, { error: e.message }); }
+    return send(res, 200, { ok: true });
+  }
   if (p === '/api/rec/file' && m === 'GET') {
-    const f = recFile(u.searchParams.get('name'));
+    const f = recFile(u.searchParams.get('name'), u.searchParams.get('team') === '1');
     let st; try { st = f && fs.statSync(f); } catch { }
     if (!st || !st.isFile()) return send(res, 404, { error: 'Not found' });
     // Range requests, so the player can seek
@@ -2033,6 +2101,7 @@ async function recApi(req, res, u, p, m) {
   }
   if (p === '/api/rec/reveal' && m === 'POST') {
     const b = await readBody(req), dir = recDir();
+    if (b.team) { const td = recTeamDir(); if (!td) return send(res, 200, { error: 'No team folder yet' }); const f = b.name && recFile(b.name, true); if (f && fs.existsSync(f)) recReveal(f); else recReveal(td, true); return send(res, 200, { ok: true }); }
     if (b.name) { const f = recFile(b.name); if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' }); recReveal(f); }
     else { try { fs.mkdirSync(dir, { recursive: true }); } catch { } recReveal(dir, true); }
     return send(res, 200, { ok: true });
@@ -2046,10 +2115,11 @@ async function recApi(req, res, u, p, m) {
   }
   if (p === '/api/rec/folder' && m === 'POST') {
     const b = await readBody(req);
-    if (b.reset) { try { fs.rmSync(REC_CONF, { force: true }); } catch { } return send(res, 200, recList()); }
+    const conf = readJSON(REC_CONF, {}) || {};
+    if (b.reset) { delete conf.dir; writeJSON(REC_CONF, conf); return send(res, 200, recList()); }
     const d = await pickFolder('Choose a folder for your speech recordings');
     if (!d) return send(res, 200, { cancelled: true });
-    writeJSON(REC_CONF, { dir: path.resolve(d) });
+    writeJSON(REC_CONF, { ...conf, dir: path.resolve(d) });
     return send(res, 200, recList());
   }
   return send(res, 404, { error: 'Not found' });

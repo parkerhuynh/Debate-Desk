@@ -1040,15 +1040,74 @@ function clBar() {
       <span>Sign in with your Tabroom account to search openCaselist live.</span>
       <input name="user" type="text" placeholder="Tabroom email" autocomplete="username" aria-label="Tabroom email" autocapitalize="off" spellcheck="false" required>
       <input name="pass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Tabroom password" required>
-      <button class="btn">Sign in</button><span class="clmsg" role="alert"></span>
+      <button class="btn">Sign in</button>${window.podiumApp && window.podiumApp.caselist ? '<button class="btn" type="button" data-clweb>Sign in on the openCaselist website</button>' : ''}<span class="clmsg" role="alert"></span>
       <div class="note">Your password goes to openCaselist and nowhere else. Podium keeps only the sign-in it gets back, on this computer.</div></form>`;
     return;
   }
+  ui.clShard = ui.clShard || (S.settings || {}).clList || '';
+  const al = CL.alerts, nNew = al && al.items ? al.items.filter(x => x.isNew).length : 0;
   const opts = (CL.lists || []).map(c => `<option value="${esc(c.name)}" ${c.name === ui.clShard ? 'selected' : ''}>${esc(c.display)}</option>`).join('');
   el.innerHTML = `Live from <a href="https://opencaselist.com" target="_blank" rel="noopener">openCaselist</a> as ${esc(s.user || 'you')}. Caselist <select id="clShard" aria-label="Caselist">${opts || '<option value="">All</option>'}</select>
-    · openCaselist allows 4 searches a minute. <button class="lnk" type="button" data-clsignout>Sign out</button>`;
+    · openCaselist allows 4 searches a minute. <button class="lnk" type="button" data-clalerts>Opponent disclosures${nNew ? ` (${nNew} new)` : ''}</button> · <button class="lnk" type="button" data-clsignout>Sign out</button>`;
   if (!ui.clShard && CL.lists && CL.lists[0]) ui.clShard = $('#clShard').value;
+  if (ui.clShard && !S.settings.clList) { S.settings.clList = ui.clShard; save(); }
+  if (!al || al.list !== ui.clShard) clAlertCheck();
 }
+/* Opponent disclosure alerts: new rounds on openCaselist from schools entered at your upcoming tournaments.
+   One request per check (the caselist's recent changes), matched by school name here. No Claude. */
+const clNorm = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/\b(high school|senior high|school|hs|the)\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+function clWatched() {
+  const out = new Map();
+  for (const t of (typeof upAhead === 'function' ? upAhead() : [])) for (const e of t.teams || []) {
+    const sch = e.school || String(e.code || '').replace(/\s+\S+$/, ''); const k = clNorm(sch); if (!k || k.length < 3) continue;
+    if (!out.has(k)) out.set(k, { school: sch, tourns: new Set() }); out.get(k).tourns.add(t.name + (t.date ? ' (' + t.date.slice(5).replace('-', '/') + ')' : ''));
+  }
+  return out;
+}
+async function clAlertCheck(quiet) {
+  const list = ui.clShard || (S.settings || {}).clList; if (!list || clAlertCheck.busy) return;
+  const w = clWatched(); clAlertCheck.busy = true;
+  try {
+    const r = await api('GET', '/api/caselist/recent?list=' + encodeURIComponent(list));
+    if (r.signedOut) { CL.live = { signedIn: false }; return; }
+    if (r.error) { CL.alerts = { list, error: r.error, items: [] }; return; }
+    const iso = v => String(v || '').replace(' ', 'T'), seen = iso(((S.settings || {}).clSeen || {})[list]) || new Date(Date.now() - 7 * 864e5).toISOString(); // first time: the last week counts as new
+    const items = [];
+    for (const x of r.recent) {
+      const k1 = clNorm(x.schoolDisplay), k2 = clNorm(x.school);
+      const hit = w.get(k1) || w.get(k2) || [...w.entries()].find(([k]) => k.length >= 5 && (k1.startsWith(k) || k.startsWith(k1)))?.[1];
+      if (hit) items.push({ ...x, tourns: [...hit.tourns], isNew: iso(x.at) > seen });
+    }
+    CL.alerts = { list, items, watched: w.size, at: Date.now() };
+    const n = items.filter(x => x.isNew).length;
+    if (quiet && n) toast(`${n} new disclosure${n === 1 ? '' : 's'} on openCaselist from teams at your upcoming tournaments. See Card search › openCaselist.`, 7000);
+  } catch { } finally { clAlertCheck.busy = false; if (ui.view === 'cards') clBar(); if (ui.drawer === 'clalerts') clAlertsDrawer(); }
+}
+function clAlertsDrawer() {
+  const a = CL.alerts || { items: [] }, list = a.list || ui.clShard;
+  const site = x => 'https://opencaselist.com/' + [list, x.school, x.team].map(encodeURIComponent).join('/');
+  const rows = (a.items || []).slice().sort((p, q) => (q.at || '').localeCompare(p.at || '')).map(x => `<div class="clal ${x.isNew ? 'new' : ''}">
+      <div><b>${esc(x.teamDisplay || x.schoolDisplay)}</b> ${x.isNew ? '<span class="tag pos">New</span>' : ''} <span class="lbl">${esc((x.at || '').slice(0, 10))}</span></div>
+      <div class="lbl">${esc([x.side === 'A' ? 'Aff' : x.side === 'N' ? 'Neg' : x.side, x.tournament, x.round ? 'round ' + x.round : '', x.opponent ? 'vs ' + x.opponent : ''].filter(Boolean).join(' · '))}</div>
+      <div class="note">At your ${esc(x.tourns.join(', '))}</div>
+      <div class="actions"><a class="btn" href="${esc(site(x))}" target="_blank" rel="noopener">Open on openCaselist ↗</a>${x.file ? `<button class="btn" data-clfile="${esc(x.file)}">Download file</button>` : ''}</div></div>`).join('');
+  openDrawer(`<div class="lbl">Card search</div><h2>Opponent disclosures</h2>
+    <p class="note">New rounds disclosed on openCaselist (${esc(list || 'no caselist picked')}) by schools entered at your upcoming tournaments. Add entries to a tournament in Tournaments to watch its schools. Podium checks when you open Card search and every half hour while it's open.</p>
+    ${a.error ? `<p role="alert">${esc(a.error)}</p>` : ''}
+    ${!a.watched && !a.error ? '<p>No upcoming tournament has entries yet.</p>' : rows || `<p>Nothing recent from the ${a.watched} schools you'll face.</p>`}
+    <div class="actions"><button class="btn solid" data-clseen>Mark all as seen</button><button class="btn" data-clrecheck>Check now</button></div>`, 'clalerts');
+  drawer.onclick = async e => {
+    if (e.target.closest('[data-clseen]')) { S.settings.clSeen = { ...(S.settings.clSeen || {}), [list]: new Date().toISOString() }; (a.items || []).forEach(x => x.isNew = false); save(); clAlertsDrawer(); clBar(); }
+    if (e.target.closest('[data-clrecheck]')) clAlertCheck();
+    const fl = e.target.closest('[data-clfile]'); if (fl) { toast('Downloading…'); try { const r = await api('POST', '/api/caselist/file', { path: fl.dataset.clfile }); toast(r.error || (r.signedOut ? 'Sign in to openCaselist again' : 'Saved in Downloads › Podium caselist')); } catch (err) { toast(err.message); } }
+  };
+}
+// in the background: a check soon after Podium opens and every half hour, only when signed in to openCaselist
+setTimeout(async function clAlertTick() {
+  setTimeout(clAlertTick, 30 * 60_000);
+  if (!(S.settings || {}).clList) return;
+  try { const st = await api('GET', '/api/caselist/status'); if (st.signedIn) { CL.live = CL.live || st; clAlertCheck(true); } } catch { }
+}, 20000);
 function clArchDrawer(refresh) {
   const a = CL.arch || {}, cat = a.catalog, have = a.have || {}, j = a.job, busy = j && j.running;
   const keep = refresh && ui.drawer === 'clarch' ? new Set($$('[data-cl]:checked', drawer).map(x => x.value)) : null;
@@ -1438,10 +1497,18 @@ function bindStatic() {
   $('#cardSrc').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSrc = b.dataset.v; renderCards(); } });
   $('#cardSrcBar').addEventListener('click', async e => {
     if (e.target.closest('[data-clmanage]')) return clArchDrawer();
+    if (e.target.closest('[data-clweb]')) {
+      const msg = $('#clSignin .clmsg'); if (msg) msg.textContent = 'Sign in in the window that opened…';
+      let tok = null; try { tok = await window.podiumApp.caselist.signIn(); } catch { }
+      if (!tok) { if (msg) msg.textContent = 'The sign-in window closed before signing in.'; return; }
+      try { const r = await api('POST', '/api/caselist/token', { token: tok }); if (r.error) { if (msg) msg.textContent = r.error; return; } CL.lists = null; await clLiveRefresh(); toast('Signed in to openCaselist'); } catch (err) { if (msg) msg.textContent = err.message; }
+      return;
+    }
+    if (e.target.closest('[data-clalerts]')) { clAlertsDrawer(); return clAlertCheck(); }
     if (e.target.closest('[data-clstop]')) { await api('POST', '/api/caselist/stop').catch(() => { }); return clRefresh(); }
     if (e.target.closest('[data-clsignout]')) { await api('POST', '/api/caselist/signout').catch(() => { }); CL.lists = null; CL.live = { signedIn: false }; return renderCards(); }
   });
-  $('#cardSrcBar').addEventListener('change', e => { if (e.target.id === 'clShard') ui.clShard = e.target.value; });
+  $('#cardSrcBar').addEventListener('change', e => { if (e.target.id === 'clShard') { ui.clShard = S.settings.clList = e.target.value; save(); clAlertCheck(); } });
   $('#cardSrcBar').addEventListener('submit', async e => {
     if (e.target.id !== 'clSignin') return; e.preventDefault();
     const f = e.target, msg = $('.clmsg', f); msg.textContent = 'Signing in…';

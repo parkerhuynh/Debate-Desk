@@ -25,8 +25,72 @@ const REC_IC = {
 };
 const recSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const recWhen = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return (today ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
-const recUrl = n => '/api/rec/file?name=' + encodeURIComponent(n);
+const recUrl = n => { if (n.startsWith('team:')) { const t = teamRecs().find(x => 'team:' + x.id === n); return t ? recTeamUrl(t.file) : ''; } return '/api/rec/file?name=' + encodeURIComponent(n); };
 const recBase = n => n.replace(/\.[^.]+$/, '');
+
+/* --- sharing recordings with your team --- */
+// A recording is tens of megabytes, too much for the team sync relay. So sharing one copies the file into a "team
+// folder", a folder you and your partner share in Dropbox, Google Drive or OneDrive, which your cloud app keeps the same
+// on both computers. Team sync carries only what the recording is (name, speech, round, who shared it). Nothing is
+// uploaded by Podium itself and you choose each recording you share.
+const recTeamOn = () => typeof teamCode === 'function' && !!teamCode() && teamOn('recs');
+const teamRecs = () => (S.teamRecs = S.teamRecs || []);
+const recTeamSel = () => REC.sel && REC.sel.startsWith('team:') ? teamRecs().find(x => x.id === REC.sel.slice(5)) || null : null;
+const recTeamUrl = f => '/api/rec/file?team=1&name=' + encodeURIComponent(f);
+const recTeamHas = r => !!(REC.team && REC.team.items.some(x => x.name === r.file));
+const recSharedAs = n => { const id = (recMeta()[n] || {}).team; return id && teamRecs().find(x => x.id === id); };
+async function recTeamLoad() {
+  if (!recTeamOn() && !teamRecs().length) return;
+  try { REC.team = await api('GET', '/api/rec/team'); } catch { REC.team = { dir: '', items: [] }; }
+}
+// Team sync changed the shared list: look in the team folder again, then redraw.
+async function recTeamRepaint() {
+  await recTeamLoad();
+  if (ui.view !== 'drills' || DR.tab !== 'rec' || (REC.mr && REC.mr.state === 'recording')) return;
+  if (REC.sel && REC.sel.startsWith('team:')) { const t = recTeamSel(); if (!t || !recTeamHas(t)) return drBody(); }
+  recSideRepaint();
+}
+// Only the list on the side, so a video that's playing keeps playing.
+function recSideRepaint() {
+  const side = $('.recside'); if (!side) return;
+  const tmp = document.createElement('div'); tmp.innerHTML = recHTML(); const ns = $('.recside', tmp); if (ns) side.replaceWith(ns);
+}
+function recTeamPick(then) {
+  openDrawer(`<div class="lbl">Shared recordings</div><h2>Choose a team folder</h2>
+    <p class="note">Recordings are too big to send through team sync, so Podium copies the ones you share into a folder you and your partner both have: a shared folder in Dropbox, Google Drive or OneDrive. Your cloud app moves the file. Team sync tells your partner what it is and who shared it.</p>
+    <ol class="recsteps"><li>Make a folder in Dropbox, Google Drive or OneDrive and share it with your partner (or coach).</li><li>Make sure it’s on this computer (Dropbox and Google Drive for desktop do this).</li><li>Choose it here. Your partner chooses the same shared folder in their Podium.</li></ol>
+    <div class="actions"><button class="btn solid" data-rtf="pick">Choose the folder…</button></div>`, 'rec');
+  drawer.onclick = async e => {
+    if (!e.target.closest('[data-rtf=pick]')) return;
+    toast('Choose a folder in the window that opens…');
+    const r = await api('POST', '/api/rec/team-folder', {}).catch(e => ({ error: e.message }));
+    if (r.cancelled) return; if (r.error) return toast(r.error);
+    REC.team = r; closeDrawer(); toast('Team folder: ' + r.dir); if (then) then(); else if (DR.tab === 'rec') drBody();
+  };
+}
+async function recShare(n) {
+  if (!recTeamOn()) return toast('Turn on Team sync first (bottom of the sidebar)');
+  if (!REC.team) await recTeamLoad();
+  if (!REC.team || !REC.team.dir) return recTeamPick(() => recShare(n));
+  if (recSharedAs(n)) return toast('Already shared');
+  toast('Copying to the team folder…');
+  const r = await api('POST', '/api/rec/team-share', { name: n }).catch(e => ({ error: e.message }));
+  if (r.error) return toast(r.error);
+  const it = (REC.list && REC.list.items.find(x => x.name === n)) || {}, m = recMeta()[n] || {};
+  const tr = { id: uid(), file: r.name, title: recBase(n), sp: m.sp || '', forLabel: recTargetLabel(m.for), size: it.size || 0, at: it.at || Date.now(), owner: shareName(), shared: Date.now() };
+  teamRecs().unshift(tr); recMeta()[n] = { ...m, team: tr.id }; save();
+  toast('Shared with your team. Your partner sees it once their cloud app has the file.');
+  await recTeamLoad(); drBody();
+}
+async function recUnshare(tr) {
+  if (!confirm(`Stop sharing “${tr.title}”? It comes out of the team folder for everyone. ${tr.owner === shareName() ? 'Your own copy stays in your recordings.' : 'The copy on ' + tr.owner + '’s computer stays.'}`)) return;
+  const r = await api('POST', '/api/rec/team-unshare', { name: tr.file }).catch(e => ({ error: e.message }));
+  if (r.error) toast(r.error);
+  S.teamRecs = teamRecs().filter(x => x !== tr);
+  for (const v of Object.values(recMeta())) if (v.team === tr.id) delete v.team;
+  save(); if (recTeamSel() === null && REC.sel && REC.sel.startsWith('team:')) REC.sel = null;
+  await recTeamLoad(); drBody(); toast('No longer shared');
+}
 
 /* --- speech timer: the speech lengths of each format (the same ones the Flow uses), each one editable --- */
 const recFmts = () => (typeof FLOW_FORMATS !== 'undefined' ? FLOW_FORMATS : { hs: { name: 'Policy', speeches: [['1AC', 8], ['CX', 3, 'cx'], ['1NC', 8], ['2AC', 8], ['2NC', 8], ['1NR', 5], ['1AR', 5], ['2NR', 5], ['2AR', 5]] } });
@@ -87,7 +151,7 @@ function recType(video) {
 
 /* --- the page --- */
 function recHTML() {
-  const r = recS(), sel = REC.sel, rec = REC.mr && REC.mr.state === 'recording';
+  const r = recS(), sel = REC.sel, rec = REC.mr && REC.mr.state === 'recording', tsel = recTeamSel(), tmiss = sel && sel.startsWith('team:') && (!tsel || !recTeamHas(tsel));
   const list = REC.list ? REC.list.items.filter(x => !REC.filter || (recMeta()[x.name] || {}).for === REC.filter) : null;
   return `<div class="rec">
     <div class="recmain">
@@ -95,19 +159,27 @@ function recHTML() {
         <video id="recLive" class="${r.mirror ? 'mirror' : ''}" muted playsinline autoplay></video>
         <div class="recaudio" aria-hidden="true">${recIc(REC_IC.mic)}<div class="recmeter"><i id="recLvl"></i></div></div>
         <video id="recPlay" controls playsinline preload="metadata"></video>
-        <div class="recmsg" id="recMsg" ${REC.err ? '' : 'hidden'}>${REC.err || ''}</div>
+        <div class="recmsg" id="recMsg" ${REC.err || tmiss ? '' : 'hidden'}>${!tmiss ? REC.err || '' : (!tsel ? 'This recording isn’t shared any more.' : !REC.team || !REC.team.dir ? `<b>${esc(tsel.owner || 'Your partner')} shared this recording.</b> To watch it, choose the folder you share with them in Dropbox, Google Drive or OneDrive. <br><button class="btn solid" data-rec="teampick">Choose the team folder…</button>` : `<b>${esc(tsel.file)}</b> isn’t in your team folder yet. If ${esc(tsel.owner || 'your partner')} just shared it, your cloud app may still be downloading it. <br><button class="btn" data-rec="teamrefresh">Check again</button><button class="btn" data-rec="teamfolder">Open the team folder</button>`)}</div>
         <div class="reccount" id="recCount" hidden></div>
         <div class="recclock" id="recClock" ${rec || (!sel && recSpeech()) ? '' : 'hidden'}><i></i><b>${!rec && recSpeech() ? drFmt(recSpeech().secs) : '0:00'}</b><span id="recClockOf">${recSpeech() ? esc(recSpeech().name || 'Speech') : ''}</span></div>
       </div>
-      ${sel ? `<div class="recbar">
+      ${sel && sel.startsWith('team:') ? `<div class="recbar">
+          <button class="btn" data-rec="live">‹ Back to recording</button>
+          <b class="recname" title="${esc(tsel ? tsel.file : '')}">${esc(tsel ? tsel.title : 'Shared recording')}</b>
+          ${tsel ? `<span class="lbl">Shared by ${esc(tsel.owner || 'your partner')}${tsel.forLabel ? ' · ' + esc(tsel.forLabel) : ''}</span>` : ''}
+          <span class="grow"></span>
+          ${tsel && recTeamHas(tsel) ? `<button class="btn" data-rec="teamreveal">${recMac ? 'Show in Finder' : recWin ? 'Show in Explorer' : 'Show in folder'}</button>` : ''}
+          ${tsel ? '<button class="btn" data-rec="unshare">Stop sharing</button>' : ''}
+        </div>` : sel ? `<div class="recbar">
           <button class="btn" data-rec="live">‹ Back to recording</button>
           <b class="recname" title="${esc(sel)}">${esc(recBase(sel))}</b>
           <label class="recfor"><span class="lbl">For</span>${recTargetSelect('data-recfor="sel"', (recMeta()[sel] || {}).for)}</label>
           <span class="grow"></span>
+          ${recTeamOn() || recSharedAs(sel) ? (recSharedAs(sel) ? '<button class="btn" data-rec="unshare">Shared ✓ · Stop sharing</button>' : '<button class="btn" data-rec="share" title="Copy it to the folder you share with your team">Share with team</button>') : ''}
           <button class="btn" data-rec="rename">Rename</button>
           <button class="btn" data-rec="reveal">${recMac ? 'Show in Finder' : recWin ? 'Show in Explorer' : 'Show in folder'}</button>
           <button class="btn" data-rec="del">Delete</button>
-        </div>` : `<div class="recbar">
+        </div>${recReviewHTML(sel)}` : `<div class="recbar">
           ${seg('recmode', [['video', recIc(REC_IC.cam) + ' Camera + mic'], ['audio', recIc(REC_IC.mic) + ' Mic only']], r.mode)}
           <span class="grow"></span>
           <button class="recbtn ${rec ? 'on' : ''}" data-rec="go" ${REC.saving || recOldApp ? 'disabled' : ''} title="${rec ? 'Stop' : 'Record'} (Space)" aria-label="${rec ? 'Stop recording' : 'Start recording'}"><i></i></button>
@@ -128,27 +200,93 @@ function recHTML() {
           ${r.mode === 'video' && REC.devs.cams.length > 1 ? `<label><span class="lbl">Camera</span><select data-recdev="cam">${REC.devs.cams.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.cam ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}</select></label>` : ''}
           ${REC.devs.mics.length > 1 ? `<label><span class="lbl">Microphone</span><select data-recdev="mic">${REC.devs.mics.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.mic ? 'selected' : ''}>${esc(d.label || 'Microphone')}</option>`).join('')}</select></label>` : ''}
         </div>`}
-      <p class="note">${REC.saving ? 'Saving…' : sel ? 'Space plays and pauses. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
+      <p class="note">${REC.saving ? 'Saving…' : sel ? 'Space plays and pauses, M marks the moment. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
     </div>
     <aside class="recside">
+      ${recTeamOn() || teamRecs().length ? `<div class="lbl h">Shared with your team${teamRecs().length ? ' · ' + teamRecs().length : ''}</div>
+      <div class="reclist recteam">${!teamRecs().length ? '<p class="note">Nothing shared yet. Pick one of your recordings and press Share with team.</p>'
+        : teamRecs().slice(0, 100).map(x => `<button class="recitem ${'team:' + x.id === sel ? 'on' : ''} ${recTeamHas(x) ? '' : 'miss'}" data-recsel="team:${esc(x.id)}">
+            <span class="recth">${recIc(/\.(m4a|ogg)$/i.test(x.file) ? REC_IC.mic : REC_IC.cam)}</span>
+            <span class="recmeta"><b>${esc(x.title)}</b><span class="rectag">${[x.owner ? 'by ' + x.owner : '', x.sp, x.forLabel].filter(Boolean).map(esc).join(' · ')}</span><span class="lbl">${recWhen(x.at)}${x.size ? ' · ' + recSize(x.size) : ''}${REC.team && REC.team.dir && !recTeamHas(x) ? ' · not here yet' : ''}</span></span></button>`).join('')}</div>
+      <div class="recdir"><span class="lbl">Team folder</span>${REC.team && REC.team.dir ? `<code title="${esc(REC.team.dir)}">${esc(REC.team.dir)}</code>
+        <div class="actions"><button class="link" data-rec="teamfolder">Open folder</button><button class="link" data-rec="teampick">Change…</button></div>` : '<div class="actions"><button class="link" data-rec="teampick">Choose a shared folder…</button></div>'}</div>` : ''}
       <div class="lbl h">Recordings${list ? ' · ' + (REC.filter ? list.filter(x => (recMeta()[x.name] || {}).for === REC.filter).length + ' of ' : '') + REC.list.items.length : ''}</div>
       ${REC.list && REC.list.items.some(x => (recMeta()[x.name] || {}).for) ? `<label class="recfilter"><span class="lbl">Show</span><select data-recfilter>${['', ...new Set(REC.list.items.map(x => (recMeta()[x.name] || {}).for).filter(Boolean))].map(v => `<option value="${esc(v)}" ${v === (REC.filter || '') ? 'selected' : ''}>${v ? esc(recTargetLabel(v)) : 'All recordings'}</option>`).join('')}</select></label>` : ''}
       <div class="reclist">${!list ? '<p class="note">Loading…</p>' : !list.length ? '<p class="note">Nothing yet. Your recordings show up here.</p>'
         : list.slice(0, 200).map((x, i) => `<button class="recitem ${x.name === sel ? 'on' : ''} ${x.audio ? 'aud' : ''}" data-recsel="${esc(x.name)}">
             <span class="recth">${x.audio || i >= 40 ? recIc(x.audio ? REC_IC.mic : REC_IC.cam) : `<video src="${recUrl(x.name)}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video>${recIc(REC_IC.mic, 'ifaud')}`}</span>
-            <span class="recmeta"><b>${esc(recBase(x.name))}</b>${recTags(x.name) ? `<span class="rectag">${recTags(x.name)}</span>` : ''}<span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
+            <span class="recmeta"><b>${esc(recBase(x.name))}</b>${recSharedAs(x.name) ? '<span class="rectag">Shared with team</span>' : ''}${recTags(x.name) ? `<span class="rectag">${recTags(x.name)}</span>` : ''}<span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
       ${REC.list ? `<div class="recdir"><span class="lbl">Saved in</span><code title="${esc(REC.list.dir)}">${esc(REC.list.dir)}</code>
         <div class="actions"><button class="link" data-rec="folder">Open folder</button><button class="link" data-rec="pick">Change…</button>${REC.list.custom ? '<button class="link" data-rec="unpick">Use the default</button>' : ''}</div></div>` : ''}
+      ${recWpmChart()}
     </aside>
   </div>`;
+}
+
+/* --- speech review: notes at moments in a recording, and words per minute --- */
+const REC_QUICK = ['Dropped arg', 'Unclear', 'Filler words', 'Too slow', 'Lost my place', 'Good'];
+const recFmtT = t => drFmt(Math.floor(t || 0));
+const recDurOf = n => { const m = recMeta()[n]; return (m && m.dur) || 0; };
+// the length of a recording, kept once the player knows it (WebM files only learn it at the end)
+function recDur(play) {
+  const d = play.duration; if (!REC.sel || !isFinite(d) || !d) return;
+  const m = recMeta(), cur = m[REC.sel] || {};
+  if (Math.abs((cur.dur || 0) - d) > 0.5) { cur.dur = Math.round(d * 10) / 10; m[REC.sel] = cur; save(); recPaintReview(); }
+}
+function recReviewHTML(n) {
+  const m = recMeta()[n] || {}, marks = (m.marks || []).slice().sort((a, b) => a.t - b.t), dur = m.dur || 0;
+  const wpm = m.words && dur ? Math.round(m.words / (dur / 60)) : m.wpm || 0;
+  return `<div class="recreview" id="recReview">
+    <div class="rectl" aria-label="Marks on the timeline"><i id="recHead"></i>${dur ? marks.map(x => `<button class="rectick" style="left:${Math.min(100, x.t / dur * 100)}%" data-recseek="${x.t}" title="${recFmtT(x.t)} ${esc(x.note || '')}"></button>`).join('') : ''}</div>
+    <div class="recmarkbar">
+      <button class="btn solid" data-rec="mark" title="Mark this moment (M)">+ Mark <kbd>M</kbd></button>
+      ${REC_QUICK.map(q => `<button class="btn" data-recquick="${esc(q)}">${esc(q)}</button>`).join('')}
+    </div>
+    ${marks.length ? `<ol class="recmarks">${marks.map(x => { const i = (m.marks || []).indexOf(x); return `<li><button class="link" data-recseek="${x.t}">${recFmtT(x.t)}</button><input data-recnote="${i}" value="${esc(x.note || '')}" placeholder="What happened here?" aria-label="Note at ${recFmtT(x.t)}"><button class="link" data-recunmark="${i}" aria-label="Remove this mark">×</button></li>`; }).join('')}</ol>` : '<p class="note">Mark moments to look at again: press M (or a button above) while it plays. M while recording marks the moment too.</p>'}
+    <div class="recwpm"><label><span class="lbl">Words in this speech</span><input data-recwords value="${m.words || ''}" inputmode="numeric" placeholder="e.g. 1450" size="7"></label>
+      <label><span class="lbl">or words a minute</span><input data-recwpm value="${!m.words && m.wpm ? m.wpm : ''}" inputmode="numeric" placeholder="e.g. 290" size="5"></label>
+      <span class="recwpmv">${wpm ? `<b>${wpm}</b> wpm${dur ? ' over ' + recFmtT(dur) : ''}` : dur ? 'Length ' + recFmtT(dur) : ''}</span></div>
+  </div>`;
+}
+function recPaintReview() { const el = $('#recReview'); if (el && REC.sel) { const t = document.createElement('div'); t.innerHTML = recReviewHTML(REC.sel); el.replaceWith(t.firstElementChild); } }
+function recMark(note) {
+  if (REC.mr && REC.mr.state === 'recording') { REC.liveMarks.push({ t: Math.round((Date.now() - REC.t0) / 100) / 10, note: note || '' }); toast('Marked ' + drFmt((Date.now() - REC.t0) / 1000)); return; }
+  const p = $('#recPlay'); if (!REC.sel || !p) return;
+  const m = recMeta(), cur = m[REC.sel] || {}; cur.marks = cur.marks || [];
+  cur.marks.push({ t: Math.round(p.currentTime * 10) / 10, note: note || '' }); m[REC.sel] = cur; save();
+  recPaintReview();
+  if (!note) { const ins = $$('#recReview [data-recnote]'), last = ins.find(x => +x.dataset.recnote === cur.marks.length - 1); if (last) last.focus(); }
+}
+// words a minute over time: your WPM tests and the speeches you've given a word count
+function recWpmChart() {
+  const tests = (drS().tests || []).map(x => ({ at: x.at, wpm: x.wpm, k: 't' }));
+  const items = REC.list ? REC.list.items : [];
+  const sp = Object.entries(recMeta()).map(([n, m]) => { const w = m.words && m.dur ? Math.round(m.words / (m.dur / 60)) : m.wpm; const it = items.find(x => x.name === n); return w && it ? { at: it.at, wpm: w, k: 's', n } : null; }).filter(Boolean);
+  const pts = [...tests, ...sp].sort((a, b) => a.at - b.at).slice(-40);
+  if (pts.length < 2) return pts.length ? '' : '';
+  const W = 280, H = 120, P = 22, t0 = pts[0].at, t1 = pts[pts.length - 1].at || t0 + 1, lo = Math.min(...pts.map(x => x.wpm)), hi = Math.max(...pts.map(x => x.wpm));
+  const y0 = Math.max(0, Math.floor((lo - 20) / 50) * 50), y1 = Math.ceil((hi + 20) / 50) * 50;
+  const X = a => P + (t1 === t0 ? 0.5 : (a - t0) / (t1 - t0)) * (W - P - 6), Y = w => 6 + (1 - (w - y0) / (y1 - y0)) * (H - 24);
+  const line = k => { const s = pts.filter(x => x.k === k); return s.length > 1 ? `<polyline points="${s.map(x => X(x.at).toFixed(1) + ',' + Y(x.wpm).toFixed(1)).join(' ')}"/>` : ''; };
+  return `<div class="recchart"><div class="lbl h">Words a minute</div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Words a minute over time">
+      <line class="ax" x1="${P}" x2="${W - 4}" y1="${Y(y0)}" y2="${Y(y0)}"/><text x="${P - 4}" y="${Y(y1) + 4}" text-anchor="end">${y1}</text><text x="${P - 4}" y="${Y(y0)}" text-anchor="end">${y0}</text>
+      <g class="ln t">${line('t')}</g><g class="ln s">${line('s')}</g>
+      ${pts.map(x => x.k === 't' ? `<circle class="t" cx="${X(x.at).toFixed(1)}" cy="${Y(x.wpm).toFixed(1)}" r="2.5"><title>WPM test · ${x.wpm} · ${new Date(x.at).toLocaleDateString()}</title></circle>` : `<rect class="s" x="${(X(x.at) - 3).toFixed(1)}" y="${(Y(x.wpm) - 3).toFixed(1)}" width="6" height="6"><title>${esc(recBase(x.n))} · ${x.wpm} wpm</title></rect>`).join('')}
+    </svg><div class="reckey"><span><i class="t"></i>WPM tests</span><span><i class="s"></i>Speeches</span></div></div>`;
 }
 
 // After the page is drawn (or redrawn): hook the camera and the player back up.
 function recMount() {
   const live = $('#recLive'), play = $('#recPlay'); if (!live) return;
-  if (REC.sel) { play.src = recUrl(REC.sel); play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); }, { once: true }); }
+  if (REC.sel) {
+    play.src = recUrl(REC.sel);
+    play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); recDur(play); }, { once: true });
+    play.addEventListener('durationchange', () => recDur(play));
+    play.addEventListener('timeupdate', () => { const h = $('#recHead'), d = recDurOf(REC.sel); if (h && d) h.style.left = Math.min(100, play.currentTime / d * 100) + '%'; });
+  }
   if (REC.stream) live.srcObject = REC.stream;
-  if (!REC.list) recLoad();
+  if (!REC.list) recLoad(); else if (!REC.team && recTeamOn()) recTeamLoad().then(recSideRepaint);
   // a thumbnail with no picture is an audio recording
   $$('.recth video').forEach(v => v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) v.closest('.recitem').classList.add('aud'); }, { once: true }));
   // Usually the new app is installed but the old one is still running: on a Mac, closing the window doesn't quit it.
@@ -165,6 +303,7 @@ function recMsg(html) { REC.err = html || null; const m = $('#recMsg'); if (m) {
 
 async function recLoad() {
   try { REC.list = await api('GET', '/api/rec/list'); } catch (e) { REC.list = { dir: '', items: [] }; toast('Couldn’t list your recordings: ' + e.message); }
+  await recTeamLoad();
   if (DR.tab === 'rec') drBody();
 }
 
@@ -271,10 +410,10 @@ function recStart() {
   try { mr = new MediaRecorder(REC.stream, { ...(t.type ? { mimeType: t.type } : {}), ...(video ? { videoBitsPerSecond: 2.5e6 } : {}), audioBitsPerSecond: 128000 }); }
   catch (e) { return recMsg('Couldn’t start recording: ' + esc(e.message)); }
   REC.mr = mr; REC.chunks = []; REC.ext = t.ext; REC.t0 = Date.now(); REC.at = new Date();
-  REC.speech = recSpeech(); REC.autoStopped = false; REC.for = recS().for || '';
+  REC.speech = recSpeech(); REC.autoStopped = false; REC.for = recS().for || ''; REC.liveMarks = [];
   mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
-  const speech = REC.speech, target = REC.for;
-  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target);
+  const speech = REC.speech, target = REC.for, marks = REC.liveMarks;
+  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target, marks);
   mr.start(1000);
   drBody();
 }
@@ -292,7 +431,7 @@ function recClock() {
   };
   if (REC.mr && REC.mr.state === 'recording') { paint(); REC.civ = setInterval(paint, 250); }
 }
-async function recSave(blob, ext, at, speech, target) {
+async function recSave(blob, ext, at, speech, target, marks) {
   REC.mr = null; REC.chunks = [];
   const pad = n => String(n).padStart(2, '0'), h = at.getHours() % 12 || 12;
   const lead = String((speech && speech.name) || 'Speech').replace(/[^\w ]+/g, '').trim() || 'Speech';
@@ -309,16 +448,16 @@ async function recSave(blob, ext, at, speech, target) {
     return;
   }
   toast('Saved: ' + recBase(r.name));
-  if ((speech && speech.name) || target) { recMeta()[r.name] = { ...(speech && speech.name ? { sp: speech.name } : {}), ...(target ? { for: target } : {}) }; save(); }
+  if ((speech && speech.name) || target || (marks && marks.length)) { recMeta()[r.name] = { ...(speech && speech.name ? { sp: speech.name } : {}), ...(target ? { for: target } : {}), ...(marks && marks.length ? { marks } : {}) }; save(); }
   REC.list = null; REC.sel = r.name;
   if (DR.tab === 'rec' && ui.view === 'drills') { drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
   await recLoad();
 }
 
 /* --- saved recordings --- */
-function recSel(name) { REC.sel = name; drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
+function recSel(name) { REC.sel = name; REC.err = null; drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
 async function recRename() {
-  const n = REC.sel; if (!n) return;
+  const n = REC.sel; if (!n || n.startsWith('team:')) return;
   openDrawer(`<div class="lbl">Recording</div><h2>Rename</h2>
     <form id="recRenF"><label><span class="lbl">Name</span><input name="to" value="${esc(recBase(n))}" autocomplete="off"></label>
     <div class="actions"><button class="btn solid">Rename</button></div></form>`, 'rec');
@@ -332,7 +471,7 @@ async function recRename() {
   };
 }
 async function recDel() {
-  const n = REC.sel; if (!n) return;
+  const n = REC.sel; if (!n || n.startsWith('team:')) return;
   const r = await api('POST', '/api/rec/delete', { name: n }).catch(e => ({ error: e.message }));
   if (r.error) return toast(r.error);
   REC.sel = null; REC.list = null; drBody(); recLoad();
@@ -350,13 +489,22 @@ async function recDel() {
     if (DR.tab !== 'rec') return;
     const sb = e.target.closest('[data-seg=recmode] button');
     if (sb) { if (REC.mr && REC.mr.state === 'recording') return; recS().mode = sb.dataset.v; save(); recOff(); return drBody(); }
+    const sk = e.target.closest('[data-recseek]'); if (sk) { const p = $('#recPlay'); if (p) { p.currentTime = +sk.dataset.recseek; p.play().catch(() => { }); } return; }
+    const qk = e.target.closest('[data-recquick]'); if (qk) return recMark(qk.dataset.recquick);
+    const um = e.target.closest('[data-recunmark]'); if (um && REC.sel) { const cur = recMeta()[REC.sel]; if (cur && cur.marks) { cur.marks.splice(+um.dataset.recunmark, 1); save(); recPaintReview(); } return; }
     const it = e.target.closest('[data-recsel]'); if (it) return REC.mr && REC.mr.state === 'recording' ? toast('Stop recording first') : recSel(it.dataset.recsel);
     const u = e.target.closest('[data-recurl]'); if (u) return window.open(u.dataset.recurl);
     const a = e.target.closest('[data-rec]')?.dataset.rec; if (!a) return;
     if (a === 'go') return recGo();
+    if (a === 'mark') return recMark();
     if (a === 'live') { REC.sel = null; return drBody(); }
     if (a === 'retry') { recMsg(''); recOff(); return recPreview(); }
     if (a === 'resetperm') return api('POST', '/api/rec/reset-permission', {}).then(r => { if (r.error) return toast(r.error); recMsg(''); recOff(); return recPreview(); }).catch(e => toast(e.message));
+    if (a === 'share') return recShare(REC.sel);
+    if (a === 'unshare') { const tr = recTeamSel() || recSharedAs(REC.sel); return tr && recUnshare(tr); }
+    if (a === 'teampick') return recTeamPick();
+    if (a === 'teamrefresh') return recTeamLoad().then(drBody);
+    if (a === 'teamfolder' || a === 'teamreveal') { const tr = a === 'teamreveal' && recTeamSel(); return api('POST', '/api/rec/reveal', { team: true, name: tr ? tr.file : '' }).then(r => r.error && toast(r.error)).catch(e => toast(e.message)); }
     if (a === 'rename') return recRename();
     if (a === 'del') return recDel();
     if (a === 'reveal') return api('POST', '/api/rec/reveal', { name: REC.sel }).then(r => r.error && toast(r.error)).catch(e => toast(e.message));
@@ -368,6 +516,12 @@ async function recDel() {
   });
   v.addEventListener('change', e => {
     if (DR.tab !== 'rec') return;
+    const nt = e.target.dataset.recnote; if (nt !== undefined && REC.sel) { const cur = recMeta()[REC.sel]; if (cur && cur.marks && cur.marks[+nt]) { cur.marks[+nt].note = e.target.value.trim().slice(0, 300); save(); } return; }
+    if (e.target.hasAttribute('data-recwords') || e.target.hasAttribute('data-recwpm')) {
+      if (!REC.sel) return; const m = recMeta(), cur = m[REC.sel] || {}, n = parseInt(String(e.target.value).replace(/[^\d]/g, ''), 10) || 0;
+      if (e.target.hasAttribute('data-recwords')) { if (n) cur.words = n; else delete cur.words; } else { if (n) { cur.wpm = n; delete cur.words; } else delete cur.wpm; }
+      m[REC.sel] = cur; save(); recPaintReview(); const ch = $('.recchart'), t = document.createElement('div'); t.innerHTML = recWpmChart(); if (ch) ch.replaceWith(...t.childNodes); else drBody(); return;
+    }
     const o = e.target.dataset.recopt; if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } return; }
     const d = e.target.dataset.recdev; if (d) { recS()[d] = e.target.value; save(); recOff(); return recPreview(); }
     const st = e.target.dataset.recset, r = recS();
@@ -381,11 +535,16 @@ async function recDel() {
     }
     const fr = e.target.dataset.recfor;
     if (fr === 'next') { r.for = e.target.value; save(); return; }
-    if (fr === 'sel' && REC.sel) { const m = recMeta(), cur = m[REC.sel] || {}; if (e.target.value) cur.for = e.target.value; else delete cur.for; if (Object.keys(cur).length) m[REC.sel] = cur; else delete m[REC.sel]; save(); return drBody(); }
+    if (fr === 'sel' && REC.sel) { const m = recMeta(), cur = m[REC.sel] || {}; if (e.target.value) cur.for = e.target.value; else delete cur.for; if (Object.keys(cur).length) m[REC.sel] = cur; else delete m[REC.sel]; const tr = recSharedAs(REC.sel); if (tr) tr.forLabel = recTargetLabel(cur.for); save(); return drBody(); }
     if (e.target.hasAttribute('data-recfilter')) { REC.filter = e.target.value; return drBody(); }
   });
   // a safety net: the camera is never on outside Drills › Record unless you're recording
   setInterval(() => { if ((REC.stream || REC.req) && !(REC.mr && REC.mr.state === 'recording') && (ui.view !== 'drills' || DR.tab !== 'rec' || document.hidden)) recOff(); }, 1500);
+  document.addEventListener('keydown', e => {
+    if (ui.view !== 'drills' || DR.tab !== 'rec' || e.metaKey || e.ctrlKey || e.altKey || (e.key !== 'm' && e.key !== 'M')) return;
+    if (e.target.closest('input,textarea,select,[contenteditable]') || drawer.classList.contains('on')) return;
+    if (REC.sel || (REC.mr && REC.mr.state === 'recording')) { e.preventDefault(); recMark(); }
+  });
   window.addEventListener('beforeunload', e => { if (REC.mr && REC.mr.state === 'recording') { e.preventDefault(); e.returnValue = ''; } });
   // the camera goes off when the window is hidden and back on when you return, unless you're recording
   document.addEventListener('visibilitychange', () => {

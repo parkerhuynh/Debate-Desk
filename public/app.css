@@ -1474,6 +1474,9 @@ body.full .fullbtn{display:block;opacity:.8}
 .recmeta b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recdir{margin-top:12px;display:flex;flex-direction:column;gap:4px}
 .recdir code{font:11px var(--mono);word-break:break-all}
+.reclist.recteam{max-height:30vh}
+.recteam + .recdir{margin-bottom:18px}
+.recitem.miss .recth{opacity:.45}
 @media (max-width:1000px){.rec{grid-template-columns:1fr}}
 .recstage.paud .recaudio{display:flex}.recstage.paud .recmeter{display:none}
 .recstage.paud #recPlay{position:absolute;inset:0;background:transparent}
@@ -1488,3 +1491,28 @@ body.full .fullbtn{display:block;opacity:.8}
 .recfilter{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .recstage:not(.on) .recclock i{display:none}
 .recsteps{margin:6px 0 0 18px}.recsteps li{margin:2px 0}
+.clal{padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+.clal.new b{text-decoration:underline}
+.clal .note{margin:4px 0}
+/* speech review */
+.recreview{border:1px solid var(--fg);padding:12px 14px;margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.rectl{position:relative;height:14px;background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.rectl #recHead{position:absolute;top:0;bottom:0;width:2px;background:var(--fg);left:0}
+.rectick{position:absolute;top:-3px;width:10px;height:20px;margin-left:-5px;background:var(--accent);border:2px solid var(--bg);cursor:pointer}
+.recmarkbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.recmarks{list-style:none;display:flex;flex-direction:column;gap:4px;max-height:200px;overflow:auto}
+.recmarks li{display:flex;gap:8px;align-items:center}
+.recmarks .link{font:600 13px var(--mono);min-width:44px;text-align:left}
+.recmarks input{flex:1;border:0;border-bottom:1px solid color-mix(in srgb,var(--fg) 25%,transparent);padding:3px 2px;background:transparent}
+.recwpm{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+.recwpm label{display:flex;flex-direction:column;gap:4px}
+.recwpm input{border:1px solid var(--fg);padding:5px 8px;background:var(--bg);font:13px var(--mono);width:96px}
+.recwpmv{font-size:14px;padding-bottom:6px}.recwpmv b{font-size:20px;color:var(--accent)}
+.recchart{margin-top:16px}.recchart svg{width:100%;height:auto;display:block;overflow:visible}
+.recchart text{font:9px var(--mono);fill:currentColor;opacity:.6}
+.recchart .ax{stroke:currentColor;opacity:.3}
+.recchart .ln polyline{fill:none;stroke-width:1.5}
+.recchart .ln.t polyline{stroke:var(--accent);opacity:.55}.recchart .ln.s polyline{stroke:var(--c2)}
+.recchart circle.t{fill:var(--accent)}.recchart rect.s{fill:var(--c2)}
+.reckey{display:flex;gap:14px;font-size:11.5px;margin-top:4px}.reckey i{display:inline-block;width:8px;height:8px;margin-right:5px;vertical-align:0}
+.reckey i.t{background:var(--accent);border-radius:50%}.reckey i.s{background:var(--c2)}
