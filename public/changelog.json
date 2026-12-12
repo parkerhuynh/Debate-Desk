@@ -1,4 +1,9 @@
 [
+  { "v": "3.0.1", "date": "2026-12-12", "items": [
+    "First launch: a card about Podium cuts itself (underlined, shrunk, highlighted, emphasized) before you press Start.",
+    "Settings > About: export your settings to a file and import them on another computer or from a teammate. The file never holds your name, sign-ins, team code, folders or calendars.",
+    "New blue logo option in Settings > Look. In the desktop app it changes the Dock or taskbar icon too."
+  ]},
   { "v": "3.0.0", "date": "2026-12-12", "items": [
     "Podium 3.0: the first public version. Everything from the 2.x updates is in it: judge prefs and profiles, round prep sheets, RFDs and season stats, openCaselist card search with disclosure alerts, Drills with recording and speech review, team sync, and keys for every page.",
     "The Terms of Service and Privacy Policy cover all of it: Tabroom and openCaselist sign-in, disclosure alerts, Google Sheets import, team sync, and where recordings are saved and shared."
