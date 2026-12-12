@@ -195,11 +195,11 @@ function cutOpenFile(file) {
   fr.readAsDataURL(file);
 }
 function cutPaste() {
-  openDrawer(`<h2>Paste the article</h2>
+  openDrawer(`<div class="lbl">Cut a card</div><h2>Paste the article</h2>
     <p class="note">Copy the article’s text from your browser or a PDF and paste it here. Blank lines split paragraphs.</p>
-    <textarea id="cutPasteT" rows="16" style="width:100%" placeholder="Paste here"></textarea>
-    <label class="lbl">Link (for the cite)<input id="cutPasteU" placeholder="https://…" style="width:100%"></label>
-    <div class="row" style="margin-top:10px"><button class="btn solid" id="cutPasteGo">Use this text</button></div>`, 'cut');
+    <label><span class="lbl">Article text</span><textarea id="cutPasteT" rows="16" placeholder="Paste here"></textarea></label>
+    <label><span class="lbl">Link (for the cite)</span><input id="cutPasteU" placeholder="https://…"></label>
+    <div class="actions"><button class="btn solid" id="cutPasteGo">Use this text</button></div>`, 'cut');
   setTimeout(() => $('#cutPasteT').focus());
   $('#cutPasteGo').onclick = () => {
     const t = $('#cutPasteT').value.replace(/\r/g, '');
