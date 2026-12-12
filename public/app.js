@@ -1590,7 +1590,7 @@ async function showChangelog(all) {
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'home');
   wasUser = HAD_TERMS();
-  askBeta();
+  (typeof pdBootGate === 'function' ? pdBootGate(wasUser) : Promise.resolve()).then(askBeta);
   const qs = new URLSearchParams(location.search);
   if (qs.has('connected')) toast('Google Calendar connected');
   const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }
