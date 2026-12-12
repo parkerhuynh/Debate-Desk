@@ -1,4 +1,7 @@
 [
+  { "v": "2.2.1", "date": "2026-12-12", "items": [
+    "Fixed: the 2.1.0 and 2.2.0 release notes didn't load, which also stopped the desktop app from building. Everything in 2.1.0 and 2.2.0 is in this version."
+  ]},
   { "v": "2.2.0", "date": "2026-12-12", "items": [
     "Drills (page 11): speaking drills in focus mode. Load a doc and it comes in read mode (tags and highlighted words). Speed words flashes it one word at a time at the pace you set; Drills has overenunciation, pen drill, filler word, backwards, normal, tongue twisters and stamina, each timed, plus a 15-minute daily routine; WPM test tracks your average speed; a drill-only timer.",
     "Home says good morning (afternoon, evening) with your name, asked once. New strip on top: debate hours against your goal, tasks done this week, your streak and your speaking speed, plus a Speaking panel and a daily tip.",
@@ -6,7 +9,7 @@
     "Card search looks like Files: the white card box in your card font (Calibri by default), opened right in the list.",
     "Read-through is now called Read mode.",
     "Tournaments: online and in-person icons by each name, and the state and circuit filters are boxed.",
-    "Flow: the selected cell covers the bar of a set of responses.",
+    "Flow: the selected cell covers the bar of a set of responses."
   ]},
   { "v": "2.1.0", "date": "2026-12-12", "items": [
     "Home: Podium opens on a page with today's and overdue tasks (add one right there), tournament countdowns, prep steps coming due, file checklists and your last flow. Press H to come back.",
@@ -17,7 +20,7 @@
     "Flow: each sheet tab shows which speeches have something on them and how many arguments are dropped.",
     "Settings are in tabs (Look, Cards, Tasks, Flow, Updates, About), each setting's name above its choices. New: Compact, for tighter spacing on small screens.",
     "Undo instead of 'Are you sure?': deleting a task, round, sheet, tournament, checklist, board, box or chat can be undone from the toast.",
-    "Empty pages say what to do next, with buttons (Tasks, Flow, Research map, Tournaments, File checklist).",
+    "Empty pages say what to do next, with buttons (Tasks, Flow, Research map, Tournaments, File checklist)."
   ]},
   { "v": "2.0.4", "date": "2026-12-12", "items": [
     "Fixed: Upcoming tournaments said \"Couldn't read Tabroom's tournament list.\" Podium now reads the list the way Tabroom actually sends it, and says so plainly if Tabroom asks for a browser check."
