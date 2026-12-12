@@ -1431,6 +1431,21 @@ input.noval:not(:focus)::-webkit-datetime-edit{opacity:.38}
 /* full view: the switch lives in the sidebar; the floating button only shows to leave full view */
 .fullbtn{display:none}
 body.full .fullbtn{display:block;opacity:.8}
+/* Flow: the top bar keeps the everyday buttons; the rest sits in More and Add sheet menus */
+.fmenu{position:relative;display:inline-block}
+.fmenu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.fmenu>summary::-webkit-details-marker{display:none}
+.fmenu[open]>summary.btn{background:var(--fg);color:var(--bg)}
+.fmenul{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:210px;background:var(--bg);color:var(--fg);border:1px solid var(--fg);box-shadow:0 12px 30px -14px rgba(0,0,0,.4);display:flex;flex-direction:column;padding:4px 0}
+.fmenul button{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 14px;font-size:13px;white-space:nowrap}
+.fmenul button .ic{width:14px;height:14px}
+.fmenul button:hover,.fmenul button:focus-visible{background:var(--fg);color:var(--bg)}
+.fmenul hr{border:0;border-top:1px solid color-mix(in srgb,var(--fg) 20%,transparent);margin:4px 0}
+.addmenu{margin:0 0 6px 12px}
+.addmenu>summary{font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;text-decoration:underline;text-underline-offset:3px}
+.addmenu .fmenul{left:0;right:auto;min-width:170px}
+.fmside{margin-left:auto;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.55}
+@media (max-width:1250px){.ftools .tb>span:not(.tbnum){display:none}.ftools .tb{padding:0 7px}}
 /* Drills > Record: the speech recorder */
 .rec{display:grid;grid-template-columns:1fr 300px;gap:22px;align-items:start}
 .recstage{position:relative;aspect-ratio:16/9;background:#000;border:1px solid var(--fg);overflow:hidden;display:flex;align-items:center;justify-content:center}
