@@ -33,8 +33,6 @@ if (typeof fetch !== 'function') {
 }
 
 fs.mkdirSync(BACKUPS, { recursive: true });
-const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
-const cardCache = new Map();
 const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
@@ -501,24 +499,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
 
-  if (p === '/api/cards/search' || p === '/api/cards/card') {
-    const search = p.endsWith('search');
-    const q = (u.searchParams.get(search ? 'q' : 'id') || '').trim();
-    if (!q || q.length > 300 || (!search && !/^[a-f0-9]{16,128}$/i.test(q))) return send(res, 400, { error: 'Bad request' });
-    const cursor = Math.max(0, parseInt(u.searchParams.get('cursor') || '0', 10) || 0);
-    const url = search ? `${LOGOS}/query?search=${encodeURIComponent(q)}&cursor=${cursor}` : `${LOGOS}/card?id=${q}`;
-    const hit = cardCache.get(url);
-    if (hit && Date.now() - hit.t < 30 * 60_000) return send(res, 200, hit.v);
-    let r;
-    try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Podium/' + PKG.version } }); }
-    catch { return send(res, 502, { error: 'could not reach Logos' }); }
-    if (!r.ok) return send(res, 502, { error: 'Logos answered ' + r.status });
-    const v = await r.json().catch(() => null);
-    if (!v) return send(res, 502, { error: 'unexpected reply from Logos' });
-    if (cardCache.size > 300) cardCache.clear();
-    cardCache.set(url, { t: Date.now(), v });
-    return send(res, 200, v);
-  }
+  if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
 
   if (p === '/api/update-check') {
     const out = { current: PKG.version, root: ROOT, latest: PKG.version, update: false, auto: autoUpdateOn(), platform: process.platform, macApp: process.platform === 'darwin' && (DESKTOP || hasMacApp()), pwa: process.platform === 'darwin' && !!macShim(), shell: DESKTOP ? 'electron' : 'browser' };
@@ -677,6 +658,368 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, e.status || 500, { error: e.message });
   }
 });
+
+/* ---------------- Card search: openCaselist (an offline archive, and live search) ---------------- */
+// Two sources, neither uses Claude:
+// 1. The archive: cards from the OpenCaselist dataset on Hugging Face (Yusuf5/OpenCaselist, MIT license, about
+//    4.8 million cards from 2013 to 2024). Podium reads only the columns it needs straight out of the dataset's
+//    Parquet files (with HTTP range requests, through the vendored hyparquet reader in public/vendor) and keeps
+//    the seasons you pick in data/caselist/archive. Searching it is local and works with no internet.
+// 2. Live: api.opencaselist.com's own search, signed in with your Tabroom account. Your password goes to
+//    openCaselist and nowhere else; Podium keeps only the sign-in token it gets back.
+const CL_DIR = path.join(DATA, 'caselist');
+const CL_ARCH = path.join(CL_DIR, 'archive');
+const CL_CATALOG = path.join(CL_DIR, 'catalog.json');
+const CL_SESSION = path.join(CL_DIR, 'session.json');
+const HF_DATASET = process.env.CASELIST_HF || 'https://huggingface.co/datasets/Yusuf5/OpenCaselist';
+const HF_TREE = process.env.CASELIST_HF_TREE || 'https://huggingface.co/api/datasets/Yusuf5/OpenCaselist/tree/main/data';
+const CL_API = process.env.CASELIST_API || 'https://api.opencaselist.com/v1';
+const CL_UA = () => 'Podium/' + PKG.version;
+const clSafe = s => /^[a-z0-9_-]{1,64}$/i.test(String(s || ''));
+
+let hypLib = null;
+async function hyparquet() {
+  if (hypLib) return hypLib;
+  const zlib = require('zlib'), base = require('url').pathToFileURL(path.join(PUB, 'vendor')).href;
+  const [h, z] = await Promise.all([import(base + '/hyparquet/index.js'), import(base + '/fzstd.mjs')]);
+  hypLib = { ...h, compressors: {
+    ZSTD: b => z.decompress(b),
+    GZIP: b => new Uint8Array(zlib.gunzipSync(b)),
+    BROTLI: b => new Uint8Array(zlib.brotliDecompressSync(b)),
+  } };
+  return hypLib;
+}
+// A Parquet file on Hugging Face, read in pieces with Range requests (hyparquet asks only for what it needs).
+function hfFile(name, size) {
+  const u = `${HF_DATASET}/resolve/main/${name.split('/').map(encodeURIComponent).join('/')}`;
+  return {
+    byteLength: size,
+    async slice(a, b) {
+      const end = (b === undefined ? size : b) - 1;
+      for (let t = 0; ; t++) {
+        if (CLJOB && CLJOB.stop) throw new Error('stopped');
+        try {
+          const r = await fetch(u, { headers: { Range: `bytes=${a}-${end}`, 'User-Agent': CL_UA() }, signal: AbortSignal.timeout(180000) });
+          if (r.status !== 206 && r.status !== 200) throw new Error('Hugging Face answered ' + r.status);
+          let buf = await r.arrayBuffer();
+          if (r.status === 200 && buf.byteLength !== end + 1 - a) buf = buf.slice(a, end + 1); // the server ignored Range
+          if (CLJOB) CLJOB.bytes = (CLJOB.bytes || 0) + buf.byteLength;
+          return buf;
+        } catch (e) {
+          if (t >= 3 || e.message === 'stopped') throw e;
+          await new Promise(ok => setTimeout(ok, 2000 * (t + 1)));
+        }
+      }
+    },
+  };
+}
+async function hfShards() {
+  const r = await fetch(HF_TREE, { headers: { 'User-Agent': CL_UA() }, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error('Hugging Face answered ' + r.status);
+  return (await r.json()).filter(f => f.type === 'file' && /\.parquet$/.test(f.path))
+    .map(f => ({ path: f.path, size: (f.lfs && f.lfs.size) || f.size })).sort((a, b) => a.path.localeCompare(b.path));
+}
+const yearOf = v => v instanceof Date ? String(v.getUTCFullYear()) : String(v == null ? '' : v).slice(0, 4);
+
+// One job at a time: building the catalog, or downloading seasons into the archive.
+let CLJOB = null;
+const clJobView = () => CLJOB && { kind: CLJOB.kind, done: CLJOB.done, total: CLJOB.total, msg: CLJOB.msg, error: CLJOB.error, bytes: CLJOB.bytes || 0, running: !CLJOB.end };
+function clRun(kind, fn) {
+  if (CLJOB && !CLJOB.end) return false;
+  CLJOB = { kind, done: 0, total: 0, msg: 'Starting…', bytes: 0 };
+  fs.mkdirSync(CL_ARCH, { recursive: true, mode: 0o700 });
+  const job = CLJOB;
+  Promise.resolve().then(fn).then(() => { job.msg = job.stop ? 'Stopped' : 'Done'; }, e => { job.error = e.message === 'stopped' ? null : e.message; job.msg = e.message === 'stopped' ? 'Stopped' : 'Stopped: ' + e.message; }).finally(() => { job.end = Date.now(); });
+  return true;
+}
+// The catalog: which caselists (season and event) each row group of each file holds, so a download reads only
+// the row groups it needs. It reads four small columns from every file, a few MB in all.
+function clCatalog() {
+  return clRun('catalog', async () => {
+    const H = await hyparquet(), shards = await hfShards(), out = { at: Date.now(), shards: [], lists: {} };
+    CLJOB.total = shards.length;
+    for (const s of shards) {
+      CLJOB.msg = 'Reading ' + s.path.split('/').pop();
+      const file = hfFile(s.path, s.size), metadata = await H.parquetMetadataAsync(file);
+      const have = new Set(H.parquetSchema(metadata).children.map(c => c.element.name));
+      const cols = ['caselistName', 'caselistDisplayName', 'year', 'event', 'level'].filter(c => have.has(c));
+      const groups = []; let start = 0;
+      for (const rg of metadata.row_groups) {
+        const n = Number(rg.num_rows), counts = {};
+        const rows = await H.parquetReadObjects({ file, metadata, columns: cols, rowStart: start, rowEnd: start + n, compressors: H.compressors });
+        for (const r of rows) {
+          const k = String(r.caselistName || r.caselistDisplayName || 'unknown').replace(/[^a-z0-9_-]/gi, '').slice(0, 64) || 'unknown';
+          counts[k] = (counts[k] || 0) + 1;
+          if (!out.lists[k]) out.lists[k] = { name: k, display: String(r.caselistDisplayName || k), year: yearOf(r.year), event: String(r.event || ''), level: String(r.level || ''), rows: 0, bytes: 0 };
+          out.lists[k].rows++;
+        }
+        groups.push({ start, rows: n, bytes: Number(rg.total_byte_size || 0), lists: counts });
+        start += n;
+      }
+      out.shards.push({ path: s.path, size: s.size, rows: start, groups });
+      CLJOB.done++;
+    }
+    // a rough download size: the share of each file's bytes that a caselist's rows take (the archive keeps about 40%)
+    for (const s of out.shards) for (const g of s.groups) for (const [k, n] of Object.entries(g.lists)) out.lists[k].bytes += Math.round(s.size * (n / Math.max(1, s.rows)));
+    writeJSON(CL_CATALOG, out);
+  });
+}
+const clLists = () => { try { return fs.readdirSync(CL_ARCH).filter(d => clSafe(d) && fs.statSync(path.join(CL_ARCH, d)).isDirectory()); } catch { return []; } };
+const clPieceDone = (list, piece) => fs.existsSync(path.join(CL_ARCH, list, piece + '.idx.json'));
+// The columns the archive keeps. The dataset's other columns (full text, summaries, round reports) are left on Hugging Face.
+const CL_COLS = ['id', 'tag', 'cite', 'fullcite', 'markup', 'spoken', 'pocket', 'hat', 'block', 'side', 'round', 'tournament', 'caselistName', 'caselistDisplayName', 'year', 'duplicateCount', 'teamDisplayName', 'schoolDisplayName'];
+const CL_BLOCK = 200; // cards per compressed block in a .cards file
+function clDownload(lists) {
+  const want = new Set(lists.filter(clSafe));
+  return clRun('download', async () => {
+    const cat = readJSON(CL_CATALOG, null); if (!cat) throw new Error('Build the list of seasons first.');
+    const H = await hyparquet(), zlib = require('zlib');
+    // the row groups that hold a caselist you picked and that aren't in the archive yet
+    const todo = [];
+    cat.shards.forEach((s, si) => s.groups.forEach((g, gi) => {
+      const need = Object.keys(g.lists).filter(k => want.has(k) && !clPieceDone(k, `${si}-${gi}`));
+      if (need.length) todo.push({ s, si, g, gi, need });
+    }));
+    CLJOB.total = todo.length;
+    const metas = {};
+    for (const t of todo) {
+      if (CLJOB.stop) throw new Error('stopped');
+      CLJOB.msg = `Downloading ${t.need.map(k => (cat.lists[k] || {}).display || k).join(', ')}`;
+      const file = hfFile(t.s.path, t.s.size);
+      const metadata = metas[t.s.path] || (metas[t.s.path] = await H.parquetMetadataAsync(file));
+      const have = new Set(H.parquetSchema(metadata).children.map(c => c.element.name));
+      const rows = await H.parquetReadObjects({ file, metadata, columns: CL_COLS.filter(c => have.has(c)), rowStart: t.g.start, rowEnd: t.g.start + t.g.rows, compressors: H.compressors });
+      for (const k of t.need) {
+        const mine = rows.filter(r => String(r.caselistName || r.caselistDisplayName || 'unknown').replace(/[^a-z0-9_-]/gi, '').slice(0, 64) === k);
+        const dir = path.join(CL_ARCH, k), piece = `${t.si}-${t.gi}`; fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const idx = { list: k, display: (cat.lists[k] || {}).display || k, year: (cat.lists[k] || {}).year || '', blocks: [], rows: [] };
+        const parts = []; let off = 0;
+        for (let i = 0; i < mine.length; i += CL_BLOCK) {
+          const blk = mine.slice(i, i + CL_BLOCK).map(r => ({ tag: r.tag || '', cite: r.cite || '', fullcite: r.fullcite || '', markup: r.markup || '', spoken: r.spoken || '' }));
+          const gz = zlib.gzipSync(JSON.stringify(blk), { level: 6 });
+          idx.blocks.push([off, gz.length]); parts.push(gz); off += gz.length;
+        }
+        mine.forEach((r, i) => idx.rows.push([
+          String(r.id == null ? i : r.id), String(r.tag || '').slice(0, 400), String(r.cite || '').slice(0, 200), r.side === 'A' || r.side === 'N' ? r.side : '',
+          [r.pocket, r.hat, r.block].filter(Boolean).map(String).join(' · ').slice(0, 200), String(r.spoken || '').slice(0, 300),
+          Number(r.duplicateCount) || 0, String(r.round || ''), [r.schoolDisplayName, r.teamDisplayName].filter(Boolean).join(' ').slice(0, 80), String(r.tournament || '').slice(0, 80),
+        ]));
+        fs.writeFileSync(path.join(dir, piece + '.cards'), Buffer.concat(parts), { mode: 0o600 });
+        writeJSON(path.join(dir, piece + '.idx.json'), idx); // written last: a piece counts as done once this is there
+        clDrop(path.join(dir, piece + '.idx.json'));
+      }
+      CLJOB.done++;
+    }
+  });
+}
+function clRemove(lists) {
+  for (const k of lists) if (clSafe(k)) { try { fs.rmSync(path.join(CL_ARCH, k), { recursive: true, force: true }); } catch { } }
+  clIdxCache.clear(); clIdxBytes = 0;
+}
+function clArchiveInfo() {
+  const cat = readJSON(CL_CATALOG, null), have = {};
+  for (const k of clLists()) {
+    let rows = 0, bytes = 0, pieces = 0;
+    for (const f of fs.readdirSync(path.join(CL_ARCH, k))) {
+      const p = path.join(CL_ARCH, k, f);
+      try { bytes += fs.statSync(p).size; } catch { }
+      if (f.endsWith('.idx.json')) { pieces++; rows += (clIdx(p).rows || []).length; }
+    }
+    let total = 0; if (cat) cat.shards.forEach(s => s.groups.forEach(g => { if (g.lists[k]) total++; }));
+    have[k] = { rows, bytes, complete: !cat || pieces >= total, display: (cat && cat.lists[k] && cat.lists[k].display) || k };
+  }
+  return { catalog: cat ? { at: cat.at, lists: Object.values(cat.lists).sort((a, b) => b.year.localeCompare(a.year) || a.display.localeCompare(b.display)) } : null, have, job: clJobView() };
+}
+
+// Search: every word (or "quoted phrase") must appear in the tag, cite, headings or read-aloud text.
+const clIdxCache = new Map(); let clIdxBytes = 0;
+function clIdx(f) {
+  let v = clIdxCache.get(f);
+  if (v) { clIdxCache.delete(f); clIdxCache.set(f, v); return v; } // most recently used last
+  try { v = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { v = { rows: [], blocks: [] }; }
+  v.size = 0; v.hay = v.rows.map(r => { const h = (r[1] + ' ' + r[2] + ' ' + r[4] + ' ' + r[5]).toLowerCase(); v.size += h.length * 2; return h; });
+  clIdxCache.set(f, v); clIdxBytes += v.size;
+  while (clIdxBytes > 400e6 && clIdxCache.size > 1) { const [k, o] = clIdxCache.entries().next().value; clIdxCache.delete(k); clIdxBytes -= o.size; }
+  return v;
+}
+function clDrop(f) { const o = clIdxCache.get(f); if (o) { clIdxCache.delete(f); clIdxBytes -= o.size; } }
+const clTerms = q => (String(q).toLowerCase().match(/"[^"]+"|\S+/g) || []).map(t => t.replace(/"/g, '').trim()).filter(Boolean).slice(0, 12);
+let clLast = null;
+function clSearch(q, side, only) {
+  const terms = clTerms(q); if (!terms.length) return { results: [], total: 0 };
+  const key = JSON.stringify([terms, side, only]);
+  if (clLast && clLast.key === key && Date.now() - clLast.t < 5 * 60_000) return clLast;
+  const hits = [], lists = clLists().filter(k => !only || only === k);
+  for (const k of lists) {
+    const dir = path.join(CL_ARCH, k);
+    for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.idx.json'))) {
+      const ix = clIdx(path.join(dir, f)), piece = f.slice(0, -9);
+      for (let i = 0; i < ix.rows.length; i++) {
+        const h = ix.hay[i]; if (!terms.every(t => h.includes(t))) continue;
+        const r = ix.rows[i]; if (side && r[3] !== side) continue;
+        const tag = r[1].toLowerCase(), cite = r[2].toLowerCase();
+        const score = terms.reduce((s, t) => s + (tag.includes(t) ? 3 : 0) + (cite.includes(t) ? 2 : 0), 0) + Math.log2(1 + r[6]) + (+ix.year || 0) / 1000;
+        hits.push({ score, k, piece, i, ix });
+      }
+    }
+  }
+  hits.sort((a, b) => b.score - a.score);
+  clLast = { key, t: Date.now(), total: hits.length, all: hits.slice(0, 2000).map(h => {
+    const r = h.ix.rows[h.i];
+    return { id: `${h.k}:${h.piece}:${h.i}`, tag: r[1], cite: r[2], side: r[3], headings: r[4], highlighted_text: r[5], dup: r[6], round: r[7], team: r[8], tournament: r[9], list: h.ix.display, year: h.ix.year };
+  }) };
+  return clLast;
+}
+function clCard(id) {
+  const m = /^([a-z0-9_-]{1,64}):(\d+-\d+):(\d+)$/i.exec(String(id || '')); if (!m) return null;
+  const dir = path.join(CL_ARCH, m[1]), ix = clIdx(path.join(dir, m[2] + '.idx.json')), i = +m[3];
+  const r = ix.rows[i], b = ix.blocks[Math.floor(i / CL_BLOCK)]; if (!r || !b) return null;
+  const fd = fs.openSync(path.join(dir, m[2] + '.cards'), 'r'), buf = Buffer.alloc(b[1]);
+  try { fs.readSync(fd, buf, 0, b[1], b[0]); } finally { fs.closeSync(fd); }
+  const c = JSON.parse(require('zlib').gunzipSync(buf).toString('utf8'))[i % CL_BLOCK];
+  return { id, ...clMarkupCard(c), side: r[3], headings: r[4], dup: r[6], round: r[7], team: r[8], tournament: r[9], list: ix.display, year: ix.year };
+}
+// The dataset's markup is simple HTML from the original Word file: <h4> tag, <p> paragraphs, <u> underlined,
+// <mark> highlighted (read aloud), <strong>/<b> emphasis. Tags aren't always balanced, so this counts them.
+// It answers in the shape the Card search page draws: body paragraphs plus [paragraph, from, to] spans.
+const clEnt = s => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp|#39);/gi, (_, e) => {
+  const l = e.toLowerCase();
+  if (l[0] === '#') { const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10); try { return String.fromCodePoint(n); } catch { return ''; } }
+  return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[l];
+});
+function clMarkupCard(c) {
+  const paras = [], st = { u: 0, mark: 0, strong: 0, h4: 0 }; let cur = null;
+  const flags = () => (st.u > 0 ? 1 : 0) | (st.mark > 0 ? 2 : 0) | (st.strong > 0 ? 4 : 0);
+  const brk = () => { if (cur && cur.text.trim()) paras.push(cur); cur = null; };
+  const add = t => { if (!t) return; if (!cur) cur = { h: st.h4 > 0, text: '', f: [] }; const f = flags(); cur.text += t; for (let i = 0; i < t.length; i++) cur.f.push(f); };
+  const re = /<\s*(\/?)\s*([a-z0-9]+)[^>]*>|([^<]+)|</gi; let m;
+  while ((m = re.exec(c.markup || ''))) {
+    if (m[3] !== undefined) { add(clEnt(m[3])); continue; }
+    if (!m[2]) { add('<'); continue; }
+    const close = !!m[1], t = m[2].toLowerCase(), d = close ? -1 : 1;
+    if (t === 'u') st.u = Math.max(0, st.u + d);
+    else if (t === 'mark') st.mark = Math.max(0, st.mark + d);
+    else if (t === 'strong' || t === 'b') st.strong = Math.max(0, st.strong + d);
+    else if (/^h[1-6]$/.test(t)) { brk(); st.h4 = Math.max(0, st.h4 + d); }
+    else if (t === 'p' || t === 'br' || t === 'div' || t === 'li') brk();
+  }
+  brk();
+  const norm = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
+  let body = paras.filter(p => !p.h);
+  const tag = (paras.find(p => p.h) || {}).text || c.tag || '';
+  // the first paragraphs are usually the cite: leave them out of the body
+  const fc = norm(c.fullcite || ''), sc = norm(c.cite || '');
+  for (let k = 0; k < 3 && body.length > 1; k++) { const t = norm(body[0].text); if (t && (fc.includes(t) || (sc && t.startsWith(sc)) || (sc && sc.includes(t)))) body = body.slice(1); else break; }
+  const out = { tag: clEnt(String(tag)).trim(), cite: String(c.fullcite || c.cite || '').trim(), body: [], underlines: [], highlights: [], emphasis: [], p0: 0 };
+  const short = String(c.cite || '').trim(); const at = short ? out.cite.indexOf(short) : -1;
+  out.cite_emphasis = at >= 0 ? [[at, at + short.length]] : [];
+  body.forEach((p, pi) => {
+    // trim the paragraph but keep the flags lined up
+    const s = p.text.search(/\S/), e = p.text.length - (p.text.match(/\s*$/)[0].length);
+    const text = p.text.slice(s, e), f = p.f.slice(s, e);
+    out.body.push(text);
+    for (const [bit, arr] of [[1, out.underlines], [2, out.highlights], [4, out.emphasis]]) {
+      let i = 0; while (i < f.length) { if (!(f[i] & bit)) { i++; continue; } let j = i; while (j < f.length && f[j] & bit) j++; arr.push([pi, i, j]); i = j; }
+    }
+  });
+  const hl = out.highlights.map(([p, a, b]) => out.body[p].slice(a, b)).join(' ').replace(/\s+/g, ' ').trim();
+  out.highlighted_text = hl || String(c.spoken || '').trim();
+  return out;
+}
+
+// Live search on openCaselist.
+const clSession = () => readJSON(CL_SESSION, null);
+async function clApi(route, opt = {}) {
+  const s = clSession(); if (!s || !s.token) return { status: 401 };
+  const r = await fetch(CL_API + route, { ...opt, headers: { Accept: 'application/json', 'User-Agent': CL_UA(), Cookie: `caselist_token=${s.token}`, ...(opt.headers || {}) }, signal: AbortSignal.timeout(opt.timeout || 30000) });
+  if (r.status === 401) { try { fs.unlinkSync(CL_SESSION); } catch { } }
+  return r;
+}
+async function clSignIn(user, pass) {
+  user = String(user || '').trim(); pass = String(pass || '');
+  if (!user || !pass) return { error: 'Enter your Tabroom email and password.' };
+  let r;
+  try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': CL_UA() }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
+  catch { return { error: 'Couldn’t reach openCaselist. Check your internet connection.' }; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return { error: j.message || 'openCaselist answered ' + r.status };
+  const cookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
+  const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1];
+  if (!tok) return { error: 'openCaselist didn’t send a sign-in token back.' };
+  fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
+  writeJSON(CL_SESSION, { token: tok, user, at: Date.now() });
+  return { ok: true, user };
+}
+let clListsCache = null;
+async function clLiveLists() {
+  if (clListsCache && Date.now() - clListsCache.t < 3600_000) return clListsCache.v;
+  const r = await clApi('/caselists');
+  if (r.status === 401) return { signedOut: true };
+  if (!r.ok) return { error: 'openCaselist answered ' + r.status };
+  const v = { lists: (await r.json()).map(c => ({ name: c.name || c.slug, display: c.display_name || c.name || c.slug, year: c.year, event: c.event })).filter(c => c.name) };
+  clListsCache = { t: Date.now(), v };
+  return v;
+}
+async function clLive(q, shard) {
+  q = String(q || '').replace(/[|~^;?!&%$*+=]/g, ' ').trim().slice(0, 200);
+  if (!q) return { results: [] };
+  if (shard && !clSafe(shard)) return { error: 'Bad caselist' };
+  let r;
+  try { r = await clApi(`/search?q=${encodeURIComponent(q)}&shard=${encodeURIComponent(shard || '')}`); }
+  catch { return { error: 'Couldn’t reach openCaselist. Check your internet connection, or search the archive instead.' }; }
+  if (r.status === 401) return { signedOut: true };
+  const j = await r.json().catch(() => null);
+  if (r.status === 429) return { error: (j && j.message) || 'openCaselist allows 4 searches a minute. Wait a moment and try again.' };
+  if (!r.ok || !Array.isArray(j)) return { error: (j && j.message) || 'openCaselist answered ' + r.status };
+  return { results: j.slice(0, 200).map(x => ({ type: x.type || '', title: x.title || x.team_display_name || '', caselist: x.caselist_display_name || x.caselist || '', school: x.school_display_name || x.school || '', team: x.team_display_name || x.team || '', path: x.path || '', download: x.download_path || '', year: x.year || '', snippet: String(x.snippet || '').slice(0, 2000) })) };
+}
+// Save an open-source file from a search result in Downloads/Podium caselist and show it.
+async function clDownloadFile(p) {
+  p = String(p || '');
+  if (!p || p.includes('..') || p.startsWith('/') || p.length > 500) return { error: 'Bad file' };
+  let r;
+  try { r = await clApi('/download?path=' + encodeURIComponent(p), { timeout: 120000 }); }
+  catch { return { error: 'Couldn’t reach openCaselist.' }; }
+  if (r.status === 401) return { signedOut: true };
+  if (r.status === 429) return { error: 'openCaselist allows 10 downloads a minute. Wait a moment.' };
+  if (!r.ok) return { error: 'openCaselist answered ' + r.status };
+  const dir = path.join(os.homedir(), 'Downloads', 'Podium caselist'); fs.mkdirSync(dir, { recursive: true });
+  const base = path.basename(p).replace(/[\\/:*?"<>|]/g, '_') || 'caselist.docx';
+  let f = path.join(dir, base), n = 1; while (fs.existsSync(f)) f = path.join(dir, base.replace(/(\.[^.]*)?$/, m => ` (${n++})${m}`));
+  fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+  if (process.platform === 'darwin') execFile('open', ['-R', f]);
+  else if (process.platform === 'win32') execFile('explorer', ['/select,', f]);
+  else execFile('xdg-open', [dir]);
+  return { ok: true, file: f };
+}
+async function clRoute(p, m, u, req, res) {
+  if (p === '/api/caselist/archive' && m === 'GET') return send(res, 200, clArchiveInfo());
+  if (p === '/api/caselist/catalog' && m === 'POST') return send(res, 200, clCatalog() ? { ok: true } : { error: 'Something is already downloading.' });
+  if (p === '/api/caselist/archive' && m === 'POST') {
+    const b = await readBody(req);
+    if (Array.isArray(b.remove) && b.remove.length) { if (CLJOB && !CLJOB.end) return send(res, 200, { error: 'Stop the download first.' }); clRemove(b.remove); clLast = null; }
+    if (Array.isArray(b.add) && b.add.length && !clDownload(b.add)) return send(res, 200, { error: 'Something is already downloading.' });
+    return send(res, 200, clArchiveInfo());
+  }
+  if (p === '/api/caselist/stop' && m === 'POST') { if (CLJOB) CLJOB.stop = true; return send(res, 200, { ok: true }); }
+  if (p === '/api/caselist/search' && m === 'GET') {
+    const q = (u.searchParams.get('q') || '').slice(0, 300), side = u.searchParams.get('side') || '', list = u.searchParams.get('list') || '';
+    const cursor = Math.max(0, parseInt(u.searchParams.get('cursor') || '0', 10) || 0);
+    const r = clSearch(q, side === 'A' || side === 'N' ? side : '', clSafe(list) ? list : '');
+    return send(res, 200, { results: (r.all || []).slice(cursor, cursor + 50), total: r.total, cursor: cursor + 50 });
+  }
+  if (p === '/api/caselist/card' && m === 'GET') {
+    let c = null; try { c = clCard(u.searchParams.get('id')); } catch { }
+    return c ? send(res, 200, c) : send(res, 404, { error: 'That card isn’t in the archive any more.' });
+  }
+  if (p === '/api/caselist/status' && m === 'GET') { const s = clSession(); return send(res, 200, { signedIn: !!(s && s.token), user: s ? s.user : '' }); }
+  if (p === '/api/caselist/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clSignIn(b.user, b.pass)); }
+  if (p === '/api/caselist/signout' && m === 'POST') { try { fs.unlinkSync(CL_SESSION); } catch { } clListsCache = null; return send(res, 200, { ok: true }); }
+  if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
+  if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
+  if (p === '/api/caselist/file' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clDownloadFile(b.path)); }
+  return false;
+}
 
 /* ---------------- CardMirror: send to the speech doc ---------------- */
 // CardMirror publishes where it listens in a shared "cardmirror-bridge" folder. Podium (the server, so no

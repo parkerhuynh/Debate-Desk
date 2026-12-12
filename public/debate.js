@@ -121,7 +121,7 @@ const CUTTING = [
   'Layer 1 — underline what supports the tag. Layer 2 — highlight what you read aloud. Layer 3 — box the key words.',
   'Uniqueness cards run short; impact and internal-link cards carry the most highlighting.',
   'Tags must say what the card actually argues. Strategic is fine; overclaiming isn’t.',
-  'Database cards (Logos, Haku) are someone else’s cut — keep their credit, check against the source, recut.',
+  'Caselist cards are someone else’s cut — keep their credit, check against the source, recut.',
 ];
 
 /* ---------- map templates (x, y in world units) ---------- */

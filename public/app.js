@@ -974,22 +974,123 @@ function renderPrep() {
   if (ui.prepTab === 'cutting' && typeof renderCut === 'function') { renderCut(); cutFiles(); }
 }
 
-/* ================= card search (Logos) ================= */
+/* ================= card search (openCaselist) ================= */
+// Two sources, and neither uses Claude. The archive: cards from the OpenCaselist dataset that you download once,
+// by season, and search on this computer with no internet. Live: openCaselist's own search, signed in with Tabroom.
+const CL = { arch: null, live: null, lists: null, poll: null };
+const clSrc = () => ui.cardSrc === 'live' ? 'live' : 'archive';
+const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
+async function clRefresh() {
+  try { CL.arch = await api('GET', '/api/caselist/archive'); } catch { }
+  const j = CL.arch && CL.arch.job;
+  clearTimeout(CL.poll); if (j && j.running) CL.poll = setTimeout(clRefresh, 1500);
+  if (ui.view === 'cards') clBar();
+  if (ui.drawer === 'clarch') clArchDrawer(true);
+}
+async function clLiveRefresh() {
+  try { CL.live = await api('GET', '/api/caselist/status'); } catch { CL.live = { signedIn: false }; }
+  if (CL.live.signedIn && !CL.lists) { try { const r = await api('GET', '/api/caselist/lists'); if (r.lists) CL.lists = r.lists; else if (r.signedOut) CL.live = { signedIn: false }; } catch { } }
+  if (ui.view === 'cards') clBar();
+}
+function clJobLine(j) {
+  if (!j) return '';
+  const what = j.kind === 'catalog' ? 'Finding the seasons in the dataset' : 'Downloading cards';
+  if (j.running) return `<div class="cljob"><span class="egspin"></span> ${what}: ${j.done} of ${j.total || '…'}${j.bytes ? ' · ' + fmtMB(j.bytes) + ' so far' : ''}. ${esc(j.msg || '')} <button class="btn" type="button" data-clstop>Stop</button></div>`;
+  return j.error ? `<div class="cljob" role="alert">${esc(j.msg)}</div>` : '';
+}
+// The line under the search bar: what you're searching, and the way to set it up.
+function clBar() {
+  const el = $('#cardSrcBar'); if (!el) return;
+  $$('#cardSrc button').forEach(b => b.classList.toggle('on', b.dataset.v === clSrc()));
+  $('#v-cards').dataset.src = clSrc();
+  if (clSrc() === 'archive') {
+    const a = CL.arch; if (!a) { el.innerHTML = 'Loading your archive…'; return; }
+    const have = Object.values(a.have), rows = have.reduce((n, h) => n + h.rows, 0);
+    el.innerHTML = (have.length
+      ? `Searching ${rows.toLocaleString()} cards from ${have.length} caselist${have.length === 1 ? '' : 's'} on this computer, no internet needed. <button class="lnk" type="button" data-clmanage>Manage archive</button>`
+      : `Your archive is empty. <button class="lnk" type="button" data-clmanage>Choose seasons to download</button> from the OpenCaselist dataset (2013 to 2024), then search them offline.`)
+      + clJobLine(a.job);
+    return;
+  }
+  const s = CL.live;
+  if (!s) { el.innerHTML = 'Checking openCaselist…'; return; }
+  if (!s.signedIn) {
+    el.innerHTML = `<form id="clSignin" class="clsign" autocomplete="on">
+      <span>Sign in with your Tabroom account to search openCaselist live.</span>
+      <input name="user" type="email" placeholder="Tabroom email" autocomplete="username" aria-label="Tabroom email" required>
+      <input name="pass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Tabroom password" required>
+      <button class="btn">Sign in</button><span class="clmsg" role="alert"></span>
+      <div class="note">Your password goes to openCaselist and nowhere else. Podium keeps only the sign-in it gets back, on this computer.</div></form>`;
+    return;
+  }
+  const opts = (CL.lists || []).map(c => `<option value="${esc(c.name)}" ${c.name === ui.clShard ? 'selected' : ''}>${esc(c.display)}</option>`).join('');
+  el.innerHTML = `Live from <a href="https://opencaselist.com" target="_blank" rel="noopener">openCaselist</a> as ${esc(s.user || 'you')}. Caselist <select id="clShard" aria-label="Caselist">${opts || '<option value="">All</option>'}</select>
+    · openCaselist allows 4 searches a minute. <button class="lnk" type="button" data-clsignout>Sign out</button>`;
+  if (!ui.clShard && CL.lists && CL.lists[0]) ui.clShard = $('#clShard').value;
+}
+function clArchDrawer(refresh) {
+  const a = CL.arch || {}, cat = a.catalog, have = a.have || {}, j = a.job, busy = j && j.running;
+  const keep = refresh && ui.drawer === 'clarch' ? new Set($$('[data-cl]:checked', drawer).map(x => x.value)) : null;
+  let h = `<div class="lbl">Card search</div><h2>Your caselist archive</h2>
+    <p class="note">Cards from the <a href="https://huggingface.co/datasets/Yusuf5/OpenCaselist" target="_blank" rel="noopener">OpenCaselist dataset</a> (MIT license): evidence debaters disclosed on openCaselist from 2013 to 2024. Download the seasons you want once; searching them works with no internet. The sizes are rough download sizes; what's kept on disk is smaller.</p>
+    ${clJobLine(j)}`;
+  if (!cat) {
+    h += `<p>First Podium reads which seasons are in the dataset. That's a few MB and takes a minute or two.</p>
+      <div class="actions"><button class="btn solid" data-clcat ${busy ? 'disabled' : ''}>Find seasons</button></div>`;
+  } else {
+    const rows = cat.lists.map(l => {
+      const hv = have[l.name], on = keep ? keep.has(l.name) : false;
+      return `<label class="clrow"><input type="checkbox" data-cl value="${esc(l.name)}" ${on ? 'checked' : ''}>
+        <span class="clname">${esc(l.display)}</span><span class="lbl">${l.rows.toLocaleString()} cards · about ${fmtMB(l.bytes)}</span>
+        <span class="lbl">${hv ? (hv.complete ? 'In archive · ' + fmtMB(hv.bytes) : 'Partly downloaded') : ''}</span></label>`;
+    }).join('');
+    h += `<div class="clrows">${rows}</div>
+      <div class="actions"><button class="btn solid" data-cladd ${busy ? 'disabled' : ''}>Download selected</button><button class="btn" data-clrm ${busy ? 'disabled' : ''}>Remove selected</button><button class="btn" data-clcat ${busy ? 'disabled' : ''}>Check for new seasons</button></div>
+      <p class="note">A stopped download picks up where it left off when you download again.</p>`;
+  }
+  if (refresh && ui.drawer === 'clarch') { const y = drawer.scrollTop; drawer.innerHTML = `<button class="x" data-close title="Close (Esc)" aria-label="Close panel">×</button>` + h; drawer.scrollTop = y; }
+  else openDrawer(h, 'clarch');
+  drawer.onclick = async e => {
+    const sel = () => $$('[data-cl]:checked', drawer).map(x => x.value);
+    try {
+      if (e.target.closest('[data-clstop]')) { await api('POST', '/api/caselist/stop'); return clRefresh(); }
+      if (e.target.closest('[data-clcat]')) { const r = await api('POST', '/api/caselist/catalog'); if (r.error) toast(r.error); return clRefresh(); }
+      if (e.target.closest('[data-cladd]')) { const l = sel(); if (!l.length) return toast('Tick the seasons to download'); const r = await api('POST', '/api/caselist/archive', { add: l }); if (r.error) toast(r.error); return clRefresh(); }
+      if (e.target.closest('[data-clrm]')) { const l = sel().filter(k => have[k]); if (!l.length) return toast('Tick seasons that are in your archive'); const r = await api('POST', '/api/caselist/archive', { remove: l }); if (r.error) toast(r.error); else toast('Removed from your archive'); ui.cardRes = null; return clRefresh(); }
+    } catch (err) { toast(err.message); }
+  };
+}
 function renderCards() {
   $$('#cardSide button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.cardSide));
-  $('#hakuLink').href = 'https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+');
+  clBar();
+  if (!CL.arch) clRefresh();
+  if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
-  if (!r) { el.innerHTML = `<div class="empty">Search for a claim, an author or a topic word. Results show the card’s tag, cite and who read it.</div>`; return; }
+  if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="empty">${clSrc() === 'live' ? 'Search openCaselist for a team, a school or words in their disclosed files.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
-  const items = r.items.filter(c => !ui.cardSide || c.side === ui.cardSide);
+  if (r.src === 'live') {
+    el.innerHTML = `<div class="lbl rescount">${r.items.length} result${r.items.length === 1 ? '' : 's'} on openCaselist</div>` + r.items.map(liveRow).join('');
+    return;
+  }
+  const items = r.items;
   ui.cardOpen = ui.cardOpen || {};
-  el.innerHTML = `<div class="lbl rescount">${items.length} result${items.length === 1 ? '' : 's'}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}</div>` +
-    items.map(logosRow).join('') +
+  el.innerHTML = `<div class="lbl rescount">${r.total.toLocaleString()} card${r.total === 1 ? '' : 's'}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}</div>` +
+    items.map(clRow).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
 }
-// A Logos card in the house format cards.js draws (the same white Calibri box as Files).
-function logosHouse(c) {
+// openCaselist's snippets come with <b> around the words that matched; everything else is shown as text.
+const clSnip = s => esc(s).replace(/&lt;(\/?)b&gt;/g, '<$1b>');
+function liveRow(x) {
+  const site = 'https://opencaselist.com/' + x.path.split('/').map(encodeURIComponent).join('/');
+  const where = [x.caselist, x.school, x.team].filter(Boolean).map(esc).join(' · ');
+  return `<div class="fsr card"><div class="fshead"><span class="tag pos">${x.type === 'team' ? 'Team' : x.type === 'cite' ? 'Cites' : 'File'}</span>
+    <div class="fsmain"><div class="ctag">${esc(x.title || [x.school, x.team].filter(Boolean).join(' ') || x.path)}</div>
+    <div class="fscrumb">${where}</div>${x.snippet ? `<div class="fssnip">${clSnip(x.snippet)}</div>` : ''}
+    <div class="actions">${x.path ? `<a class="btn" href="${esc(site)}" target="_blank" rel="noopener">Open on openCaselist ↗</a>` : ''}${x.download ? `<button class="btn" data-clfile="${esc(x.download)}">Download file</button>` : ''}</div></div></div></div>`;
+}
+// A caselist card in the house format cards.js draws (the same white Calibri box as Files).
+function clHouse(c) {
   const runs = [];
   cardRuns(c).forEach((para, pi) => {
     if (pi) runs.push([0, '\n']);
@@ -1000,9 +1101,10 @@ function logosHouse(c) {
   while (i < cite.length) { let j = i; while (j < cite.length && fl[j] === fl[i]) j++; citeRuns.push([fl[i] ? 2 : 0, cite.slice(i, j)]); i = j; }
   return { tag: (c.tag || '').trim(), cite, citeRuns, runs };
 }
-function logosRow(c) {
+const clCredit = c => [c.list, c.team, c.tournament, c.round ? 'round ' + c.round : ''].filter(Boolean).join(' · ');
+function clRow(c) {
   const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—';
-  const crumbs = [c.school, c.team, c.year ? '’' + c.year : '', c.division].filter(Boolean).map(esc).join(' · ');
+  const crumbs = [clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
   const read = (c.highlighted_text || '').trim();
   let body = '';
   if (o === 1) body = 'Loading…';
@@ -1010,7 +1112,7 @@ function logosRow(c) {
   else if (o) {
     const words = readWords(o), src = urlIn(o.cite);
     body = `<div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
-      <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(logosHouse(o))}</div>
+      <div class="${ui.cardView === 'read' ? 'cmro' : ''}">${cardBox(clHouse(o))}</div>
       <div class="actions"><button class="btn solid" data-ccopy="${esc(c.id)}">Copy card</button><button class="btn" data-cmap="${esc(c.id)}">${ic('map')} Add to map</button>${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>
       <p class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</p>`;
   }
@@ -1023,41 +1125,51 @@ function logosRow(c) {
         ${read ? `<div class="fssnip"><span class="sr">Read mode: </span>${esc(read.slice(0, 220))}${read.length > 220 ? '…' : ''}</div>` : ''}`}</div>
     </div>${o ? `<div class="fsbody">${body}</div>` : ''}</div>`;
 }
-async function toggleLogos(id) {
+async function toggleCard(id) {
   ui.cardOpen = ui.cardOpen || {};
   if (ui.cardOpen[id]) { delete ui.cardOpen[id]; return renderCards(); }
   ui.cardOpen[id] = cardCache[id] || 1; renderCards();
   if (cardCache[id]) return;
-  try { const c = await api('GET', '/api/cards/card?id=' + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
+  try { const c = await api('GET', '/api/caselist/card?id=' + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
   catch (e) { if (ui.cardOpen[id]) ui.cardOpen[id] = { error: 'Couldn’t load this card (' + e.message + ').' }; }
   renderCards();
 }
-function logosToMap(c) {
-  const b = curBoard(), r = stageSize(), v = b.view, src = urlIn(c.cite), credit = [c.school, c.team].filter(Boolean).join(' ');
+function cardToMap(c) {
+  const b = curBoard(), r = stageSize(), v = b.view, src = urlIn(c.cite), credit = clCredit(c);
   const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
-  S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
+  S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (openCaselist)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
   save(); toast('Added to “' + b.name + '”');
 }
 async function searchCards(more) {
   const q = more ? ui.cardQ : $('#cardQ').value.trim(); if (!q) return;
   ui.cardQ = q;
-  const prev = more && ui.cardRes ? ui.cardRes : { items: [], cursor: 0 };
+  const src = clSrc();
+  if (src === 'live') {
+    if (!CL.live || !CL.live.signedIn) return toast('Sign in with Tabroom first, or search your archive');
+    ui.cardRes = { src, items: [], loading: true }; renderCards();
+    try {
+      const j = await api('GET', `/api/caselist/live?q=${encodeURIComponent(q)}&shard=${encodeURIComponent(ui.clShard || '')}`);
+      if (j.signedOut) { CL.live = { signedIn: false }; ui.cardRes = { src, items: [], error: 'Your openCaselist sign-in ran out. Sign in again above.' }; }
+      else ui.cardRes = j.error ? { src, items: [], error: j.error } : { src, items: j.results || [] };
+    } catch (e) { ui.cardRes = { src, items: [], error: 'openCaselist didn’t answer (' + e.message + ').' }; }
+    return renderCards();
+  }
+  if (CL.arch && !Object.keys(CL.arch.have || {}).length) { ui.cardRes = { src, items: [], error: 'Your archive is empty. Use “Choose seasons to download” above, or switch to Live.' }; return renderCards(); }
+  const prev = more && ui.cardRes && ui.cardRes.src === src ? ui.cardRes : { src, items: [], cursor: 0, total: 0 };
   ui.cardRes = { ...prev, loading: true, error: null }; renderCards();
   try {
-    const j = await api('GET', `/api/cards/search?q=${encodeURIComponent(q)}&cursor=${prev.cursor}`);
+    const j = await api('GET', `/api/caselist/search?q=${encodeURIComponent(q)}&side=${ui.cardSide || ''}&cursor=${prev.cursor}`);
     const items = prev.items.concat(j.results || []);
-    ui.cardRes = { items, cursor: j.cursor || items.length, more: (j.results || []).length >= 100, loading: false };
-  } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search is unavailable right now (' + e.message + '). Logos is a small volunteer server — try again in a minute, or use Haku.' }; }
+    ui.cardRes = { src, items, cursor: j.cursor, total: j.total, more: items.length < Math.min(j.total, 2000), loading: false };
+  } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Card search didn’t work (' + e.message + ').' }; }
   renderCards();
 }
 const cardCache = {};
 const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
 // Card text as runs: each paragraph is a list of [text, bits] (1 underline, 2 highlight, 4 emphasis).
-// Logos counts paragraphs from 2 (the tag and cite come first), so spans are shifted when they fit that way.
+// Spans are [paragraph, from, to]; p0 says which number the first body paragraph has.
 function cardRuns(c) {
-  const body = c.body || [], spans = [...(c.underlines || []), ...(c.highlights || []), ...(c.emphasis || [])];
-  const ps = spans.map(x => x[0]); const minP = Math.min(...ps), maxP = Math.max(...ps);
-  const off = spans.length && minP >= 2 && maxP - 2 < body.length ? 2 : 0;
+  const body = c.body || [], off = c.p0 || 0;
   return body.map((para, pi) => {
     const f = new Uint8Array(para.length);
     const mark = (arr, bit) => (arr || []).forEach(([p, a, b]) => { if (p - off === pi) for (let i = Math.max(0, a); i < Math.min(b, para.length); i++) f[i] |= bit; });
@@ -1067,73 +1179,13 @@ function cardRuns(c) {
     return runs;
   });
 }
-function cardHtml(c) {
-  return cardRuns(c).map(runs => `<p>${runs.map(([t, v]) => `<span class="${[v & 1 ? 'u' : '', v & 2 ? 'hl' : '', v & 4 ? 'em' : '', v ? '' : 'sm'].filter(Boolean).join(' ')}">${esc(t)}</span>`).join('')}</p>`).join('');
-}
-// bold the author and date in the cite, as Logos marks them
-function citeHtml(c) {
-  const cite = c.cite || '', f = new Uint8Array(cite.length);
-  (c.cite_emphasis || []).forEach(([a, b]) => { for (let i = Math.max(0, a); i < Math.min(b, cite.length); i++) f[i] = 1; });
-  let out = '', i = 0; while (i < cite.length) { let j = i; while (j < cite.length && f[j] === f[i]) j++; out += f[i] ? `<b>${esc(cite.slice(i, j))}</b>` : esc(cite.slice(i, j)); i = j; }
-  return out;
-}
+const readWords = c => ((c.highlighted_text || '').trim().match(/\S+/g) || []).length;
 const HL_COLORS = { yellow: ['#ffff00', 'yellow', 'Yellow'], green: ['#00ff00', 'lime', 'Green'], cyan: ['#00ffff', 'aqua', 'Blue'], pink: ['#ff00ff', 'fuchsia', 'Pink'], gray: ['#c0c0c0', 'silver', 'Gray'], mono: ['', '', 'B&W'] };
 const hlName = () => HL_COLORS[S.settings.hl] ? S.settings.hl : 'yellow';
 function applyHl() {
   const k = hlName(); document.documentElement.dataset.hl = k;
   if (HL_COLORS[k][0]) document.documentElement.style.setProperty('--hl', HL_COLORS[k][0]);
 }
-// Formatted copy that pastes into Word / Verbatim with highlighting, underlining and emphasis kept.
-function cardRich(c) {
-  const [hex, word] = HL_COLORS[hlName()][0] ? HL_COLORS[hlName()] : HL_COLORS.yellow;
-  const body = cardRuns(c).map(runs => `<p style="margin:0 0 8pt;font-family:Calibri,Arial,sans-serif">${runs.map(([t, v]) => {
-    if (!v) return `<span style="font-size:8pt">${esc(t)}</span>`;
-    const st = ['font-size:11pt'];
-    if (v & 1 || v & 4) st.push('text-decoration:underline');
-    if (v & 4) st.push('font-weight:bold', 'border:solid windowtext 1.0pt', 'mso-border-alt:solid windowtext .5pt', 'padding:0');
-    if (v & 2) st.push(`background:${hex}`, `mso-highlight:${word}`);
-    return `<span style="${st.join(';')}">${esc(t)}</span>`;
-  }).join('')}</p>`).join('');
-  return `<h4 style="font-family:Calibri,Arial,sans-serif;font-size:13pt;font-weight:bold;margin:0 0 4pt">${esc((c.tag || '').trim())}</h4>
-<p style="font-family:Calibri,Arial,sans-serif;font-size:11pt;margin:0 0 6pt">${citeHtml(c)}</p>${body}`;
-}
-const readWords = c => ((c.highlighted_text || '').trim().match(/\S+/g) || []).length;
-async function openCard(id) {
-  openDrawer('<div class="lbl">Card</div><p>Loading…</p>', 'card:' + id);
-  let c;
-  try { c = cardCache[id] || (cardCache[id] = await api('GET', '/api/cards/card?id=' + encodeURIComponent(id))); }
-  catch (e) { if (ui.drawer === 'card:' + id) openDrawer(`<div class="lbl">Card</div><p role="alert">Couldn’t load this card (${esc(e.message)}).</p>`, 'card:' + id); return; }
-  if (ui.drawer !== 'card:' + id) return;
-  const src = urlIn(c.cite), credit = [c.school, c.team].filter(Boolean).join(' '), words = readWords(c);
-  openDrawer(`<div class="lbl">Card · ${c.side === 'A' ? 'Aff' : 'Neg'} · ${esc(credit)} ’${esc(c.year || '')}</div>
-    <h2 class="ctagbig">${esc((c.tag || '').trim())}</h2>
-    <div class="ccite">${citeHtml(c)}</div>
-    <div class="cardbar">${seg('cview', [['full', 'Whole card'], ['read', 'Read mode']], ui.cardView || 'full')}<span class="lbl">${words} words highlighted${words ? ` · about ${Math.max(1, Math.round(words / 4.5))} sec at 270 wpm` : ''}</span></div>
-    <div class="cardtext ${ui.cardView === 'read' ? 'ro' : ''}" id="cardText">${cardHtml(c)}</div>
-    <div class="cardkey lbl" aria-hidden="true"><span class="hl">highlighted</span> read aloud · <span class="u">underlined</span> · <span class="em">emphasis</span> · <span class="sm">small = not read</span></div>
-    <div class="note">Recut it in your own style, keep the original cutter’s credit, and check it against the source.</div>
-    <div class="actions"><button class="btn solid" data-a="map">${ic('map')} Add to map</button><button class="btn" data-a="copy" title="Pastes into Word with the highlighting kept">Copy card</button>
-      ${safeUrl(src) ? `<a class="btn" href="${esc(src)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>`, 'card:' + id);
-  $('[data-seg=cview]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; ui.cardView = b.dataset.v; $('#cardText').classList.toggle('ro', ui.cardView === 'read'); $$('[data-seg=cview] button', drawer).forEach(x => x.classList.toggle('on', x === b)); });
-  drawer.onclick = async e => {
-    const a = e.target.closest('[data-a]')?.dataset.a;
-    const plain = `${(c.tag || '').trim()}\n${c.cite || ''}\n\n${(c.body || []).join('\n\n')}`;
-    if (a === 'copy') {
-      try {
-        if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([cardRich(c)], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
-        else await navigator.clipboard.writeText(plain);
-        toast('Copied — paste into Word to keep the highlighting');
-      } catch { toast('Copy failed'); }
-    }
-    if (a === 'map') {
-      const b = curBoard(), r = stageSize(), v = b.view;
-      const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
-      S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (Logos)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
-      save(); toast('Added to “' + b.name + '”');
-    }
-  };
-}
-
 /* ================= updates ================= */
 let lastInput = Date.now();
 async function checkUpdate() { try { G.update = await api('GET', '/api/update-check'); } catch { } renderNav(); if (!checkUpdate.shown) { checkUpdate.shown = true; showChangelog(); } }
@@ -1343,15 +1395,29 @@ function bindStatic() {
     if (e.target.closest('[data-topicmap]')) newTopicBoard();
   });
   $('#cardForm').addEventListener('submit', e => { e.preventDefault(); searchCards(false); });
-  $('#cardSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSide = b.dataset.v; renderCards(); } });
-  $('#cardResults').addEventListener('click', e => {
+  $('#cardSide').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSide = b.dataset.v; if (ui.cardRes && ui.cardRes.src === 'archive' && ui.cardQ) searchCards(false); else renderCards(); } });
+  $('#cardSrc').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSrc = b.dataset.v; renderCards(); } });
+  $('#cardSrcBar').addEventListener('click', async e => {
+    if (e.target.closest('[data-clmanage]')) return clArchDrawer();
+    if (e.target.closest('[data-clstop]')) { await api('POST', '/api/caselist/stop').catch(() => { }); return clRefresh(); }
+    if (e.target.closest('[data-clsignout]')) { await api('POST', '/api/caselist/signout').catch(() => { }); CL.lists = null; CL.live = { signedIn: false }; return renderCards(); }
+  });
+  $('#cardSrcBar').addEventListener('change', e => { if (e.target.id === 'clShard') ui.clShard = e.target.value; });
+  $('#cardSrcBar').addEventListener('submit', async e => {
+    if (e.target.id !== 'clSignin') return; e.preventDefault();
+    const f = e.target, msg = $('.clmsg', f); msg.textContent = 'Signing in…';
+    try { const r = await api('POST', '/api/caselist/signin', { user: f.user.value, pass: f.pass.value }); if (r.error) { msg.textContent = r.error; return; } CL.lists = null; await clLiveRefresh(); toast('Signed in to openCaselist'); }
+    catch (err) { msg.textContent = err.message; }
+  });
+  $('#cardResults').addEventListener('click', async e => {
     if (e.target.closest('[data-more]')) return searchCards(true);
     const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
-    const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(logosHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
-    const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) logosToMap(c); return; }
-    const r = e.target.closest('[data-card]'); if (r) toggleLogos(r.dataset.card);
+    const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
+    const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) cardToMap(c); return; }
+    const fl = e.target.closest('[data-clfile]'); if (fl) { toast('Downloading…'); try { const r = await api('POST', '/api/caselist/file', { path: fl.dataset.clfile }); toast(r.error || (r.signedOut ? 'Sign in to openCaselist again' : 'Saved in Downloads › Podium caselist')); } catch (err) { toast(err.message); } return; }
+    const r = e.target.closest('[data-card]'); if (r) toggleCard(r.dataset.card);
   });
-  $('#cardResults').addEventListener('keydown', e => { const r = e.target.closest('[data-card]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleLogos(r.dataset.card); } });
+  $('#cardResults').addEventListener('keydown', e => { const r = e.target.closest('[data-card]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleCard(r.dataset.card); } });
   $('#themeBtn').onclick = () => setTheme(isDark() ? 'light' : 'dark');
   $('#appSettings').onclick = openAppSettings;
   $('#mapSearch').oninput = e => { ui.mapQuery = e.target.value.trim(); renderMap(); };
@@ -1433,7 +1499,7 @@ function askTerms() {
     <img src="/icon.svg" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search sends your search words to Logos, and updates come from GitHub. If you use them: partner sharing sends your shared rounds, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
+    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist. Updates come from GitHub. If you use them: partner sharing sends your shared rounds, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
