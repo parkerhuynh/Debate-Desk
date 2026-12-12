@@ -1,4 +1,8 @@
 [
+  { "v": "3.0.2", "date": "2026-12-12", "items": [
+    "Settings → About: replay the first-launch intro, or play it every time Podium opens.",
+    "The first-launch card no longer shows a blue outline when you click it (it still shows one when you use Tab)."
+  ]},
   { "v": "3.0.1", "date": "2026-12-12", "items": [
     "New Notes page under Plan (key 4): simple documents with headings, bold, underline, highlight and lists that save as you type. Search every note, import a Google Doc or Word file, and download any note as Word. Later pages move down one key (Drills is now ]).",
     "First launch: a card about Podium cuts itself (underlined, shrunk, highlighted, emphasized) before you press Start.",
