@@ -1,4 +1,7 @@
 [
+  { "v": "2.3.3", "date": "2026-12-12", "items": [
+    "Judge prefs: delete a pref sheet from the sheet, or several at once with Delete sheets. Undo puts them back."
+  ]},
   { "v": "2.3.2", "date": "2026-12-12", "items": [
     "Drills: a Record tab, like Photo Booth. Record a practice speech with camera and mic (or mic only), watch it back, and it saves to Movies/Podium Recordings on a Mac or Videos/Podium Recordings on Windows."
   ]},
