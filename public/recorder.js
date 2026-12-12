@@ -173,7 +173,11 @@ async function recPreview() {
   const r = recS(), want = r.mode + '|' + (r.cam || '') + '|' + (r.mic || '');
   if (REC.stream && REC.mode === want && REC.stream.getTracks().every(t => t.readyState === 'live')) { const v = $('#recLive'); if (v && v.srcObject !== REC.stream) v.srcObject = REC.stream; return; }
   if (REC.mr && REC.mr.state === 'recording') return;
+  if (REC.req && REC.req.want === want) return; // already asking for this camera
   recOff();
+  // Each request has a ticket: if the page was redrawn, the mode changed or you left while the camera was
+  // starting, the late camera is stopped at once instead of staying on in the background.
+  const req = REC.req = { want }, stale = () => REC.req !== req || DR.tab !== 'rec' || ui.view !== 'drills' || document.hidden;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return recMsg('This browser can’t record. Open Podium in Chrome, Edge or the Podium app.');
   recMsg('');
   const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(r.mic ? { deviceId: { ideal: r.mic } } : {}) };
@@ -185,15 +189,16 @@ async function recPreview() {
   if (br) {
     try { REC.perm = await br.ask(kinds); } catch { REC.perm = null; }
     const st = REC.perm, off = st && st.platform === 'darwin' ? kinds.filter(k => st[k] === 'denied' || st[k] === 'restricted') : [];
-    if (REC.mode !== want) return;
-    if (off.length) { REC.mode = null; return recMsg(recDenied(off)); }
+    if (stale()) { if (REC.req === req) REC.req = null; return; }
+    if (off.length) { REC.mode = null; REC.req = null; return recMsg(recDenied(off)); }
   }
   let stream, settled = false;
   const slow = setTimeout(() => { if (!settled && REC.mode === want) recMsg(`Still waiting for the ${r.mode === 'video' ? 'camera' : 'microphone'}. If ${recMac ? 'macOS' : recWin ? 'Windows' : 'your browser'} asked a question, answer it (it may be behind this window). <button class="link" data-rec="retry">Try again</button>` + recDiag()); }, 8000);
   try { stream = await navigator.mediaDevices.getUserMedia({ audio, video }); }
-  catch (e) { settled = true; clearTimeout(slow); REC.mode = null; if (br) { try { REC.perm = await br.status(); } catch { } } return recMsg(recErr(e, r.mode === 'video') + recDiag(e)); }
+  catch (e) { settled = true; clearTimeout(slow); if (REC.req !== req) return; REC.req = null; REC.mode = null; if (br) { try { REC.perm = await br.status(); } catch { } } return recMsg(recErr(e, r.mode === 'video') + recDiag(e)); }
   settled = true; clearTimeout(slow); if (REC.err) recMsg('');
-  if (DR.tab !== 'rec' || ui.view !== 'drills' || REC.mode !== want) { stream.getTracks().forEach(t => t.stop()); return; }
+  if (stale()) { stream.getTracks().forEach(t => t.stop()); if (REC.req === req) { REC.req = null; REC.mode = null; } return; }
+  REC.req = null;
   REC.stream = stream;
   const v = $('#recLive'); if (v) v.srcObject = stream;
   recMeter(stream);
@@ -243,7 +248,8 @@ function recMeter(stream) {
 function recOff() {
   if (REC.mr && REC.mr.state === 'recording') recStop();
   if (REC.stream) REC.stream.getTracks().forEach(t => t.stop());
-  REC.stream = null; REC.mode = null;
+  REC.stream = null; REC.mode = null; REC.req = null; // a camera still starting is stopped when it arrives
+  const v = $('#recLive'); if (v) v.srcObject = null;
   if (REC.meter) { try { REC.meter.c.close(); } catch { } REC.meter = null; }
   clearInterval(REC.cdi); REC.count = 0;
 }
@@ -378,6 +384,8 @@ async function recDel() {
     if (fr === 'sel' && REC.sel) { const m = recMeta(), cur = m[REC.sel] || {}; if (e.target.value) cur.for = e.target.value; else delete cur.for; if (Object.keys(cur).length) m[REC.sel] = cur; else delete m[REC.sel]; save(); return drBody(); }
     if (e.target.hasAttribute('data-recfilter')) { REC.filter = e.target.value; return drBody(); }
   });
+  // a safety net: the camera is never on outside Drills › Record unless you're recording
+  setInterval(() => { if ((REC.stream || REC.req) && !(REC.mr && REC.mr.state === 'recording') && (ui.view !== 'drills' || DR.tab !== 'rec' || document.hidden)) recOff(); }, 1500);
   window.addEventListener('beforeunload', e => { if (REC.mr && REC.mr.state === 'recording') { e.preventDefault(); e.returnValue = ''; } });
   // the camera goes off when the window is hidden and back on when you return, unless you're recording
   document.addEventListener('visibilitychange', () => {
