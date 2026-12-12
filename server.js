@@ -1970,14 +1970,19 @@ const REC_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp
 const recDefault = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
 const recDir = () => { const d = (readJSON(REC_CONF, {}) || {}).dir; return d && path.isAbsolute(d) ? d : recDefault(); };
 const recSafe = n => path.basename(String(n || '')).replace(/[^\w .,()'\-]+/g, '_').replace(/^\.+/, '').slice(0, 140).trim();
-function recFile(name) {
-  const dir = recDir(), n = recSafe(name);
+// The team folder: a folder you and your partner share through Dropbox, Google Drive or OneDrive. Recordings you
+// share are copied into it; your cloud app moves the file, team sync (team.js) tells your partner what it is.
+const recTeamDir = () => { const d = (readJSON(REC_CONF, {}) || {}).teamDir; return d && path.isAbsolute(d) ? d : ''; };
+function recFile(name, team) {
+  const dir = team ? recTeamDir() : recDir(), n = recSafe(name);
+  if (!dir) return null;
   if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return null;
   const f = path.join(dir, n);
   return path.dirname(f) === dir ? f : null;
 }
-function recList() {
-  const dir = recDir(); let items = [];
+function recList(team) {
+  const dir = team ? recTeamDir() : recDir(); let items = [];
+  if (!dir) return { dir: '', items };
   // deleted recordings wait a day in .deleted (for Undo), then go for good
   try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
   try {
@@ -1985,7 +1990,7 @@ function recList() {
       .map(n => { try { const st = fs.statSync(path.join(dir, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n) } : null; } catch { return null; } })
       .filter(Boolean).sort((a, b) => b.at - a.at);
   } catch { }
-  return { dir, custom: dir !== recDefault(), items };
+  return team ? { dir, same: path.resolve(dir) === path.resolve(recDir()), items } : { dir, custom: dir !== recDefault(), items };
 }
 function recReveal(f, isDir) {
   if (process.platform === 'darwin') execFile('open', isDir ? [f] : ['-R', f]);
@@ -1994,8 +1999,41 @@ function recReveal(f, isDir) {
 }
 async function recApi(req, res, u, p, m) {
   if (p === '/api/rec/list' && m === 'GET') return send(res, 200, recList());
+  if (p === '/api/rec/team' && m === 'GET') return send(res, 200, recList(true));
+  if (p === '/api/rec/team-folder' && m === 'POST') {
+    const b = await readBody(req), conf = readJSON(REC_CONF, {}) || {};
+    if (b.reset) { delete conf.teamDir; writeJSON(REC_CONF, conf); return send(res, 200, recList(true)); }
+    const d = await pickFolder('Choose the folder you share with your partner (in Dropbox, Google Drive or OneDrive)');
+    if (!d) return send(res, 200, { cancelled: true });
+    writeJSON(REC_CONF, { ...conf, teamDir: path.resolve(d) });
+    return send(res, 200, recList(true));
+  }
+  if (p === '/api/rec/team-share' && m === 'POST') {
+    // copy one of your recordings into the team folder (nothing to copy if your recordings already save there)
+    const b = await readBody(req), from = recFile(b.name), dir = recTeamDir();
+    if (!dir) return send(res, 200, { error: 'Choose a team folder first' });
+    if (!from || !fs.existsSync(from)) return send(res, 200, { error: 'That recording isn’t there any more' });
+    if (path.dirname(from) === path.resolve(dir)) return send(res, 200, { ok: true, name: path.basename(from) });
+    let n = path.basename(from); const ext = path.extname(n), base = n.slice(0, -ext.length);
+    for (let i = 2; fs.existsSync(path.join(dir, n)); i++) {
+      try { if (fs.statSync(path.join(dir, n)).size === fs.statSync(from).size) return send(res, 200, { ok: true, name: n }); } catch { } // already copied
+      n = `${base} (${i})${ext}`;
+    }
+    const tmp = path.join(dir, '.' + n + '.part');
+    try { await fs.promises.mkdir(dir, { recursive: true }); await fs.promises.copyFile(from, tmp); await fs.promises.rename(tmp, path.join(dir, n)); }
+    catch (e) { fs.rm(tmp, { force: true }, () => { }); return send(res, 200, { error: 'Couldn’t copy it to the team folder: ' + e.message }); }
+    return send(res, 200, { ok: true, name: n });
+  }
+  if (p === '/api/rec/team-unshare' && m === 'POST') {
+    // take the copy out of the team folder (into its hidden .deleted folder); your own recording stays where it is
+    const dir = recTeamDir(), f = recFile((await readBody(req)).name, true);
+    if (!dir || !f || !fs.existsSync(f)) return send(res, 200, { ok: true });
+    if (path.resolve(dir) === path.resolve(recDir())) return send(res, 200, { ok: true }); // the team folder is your recordings folder: leave the file alone
+    try { const bin = path.join(dir, '.deleted'); fs.mkdirSync(bin, { recursive: true }); const to = path.join(bin, path.basename(f)); fs.rmSync(to, { force: true }); fs.renameSync(f, to); } catch (e) { return send(res, 200, { error: e.message }); }
+    return send(res, 200, { ok: true });
+  }
   if (p === '/api/rec/file' && m === 'GET') {
-    const f = recFile(u.searchParams.get('name'));
+    const f = recFile(u.searchParams.get('name'), u.searchParams.get('team') === '1');
     let st; try { st = f && fs.statSync(f); } catch { }
     if (!st || !st.isFile()) return send(res, 404, { error: 'Not found' });
     // Range requests, so the player can seek
@@ -2063,6 +2101,7 @@ async function recApi(req, res, u, p, m) {
   }
   if (p === '/api/rec/reveal' && m === 'POST') {
     const b = await readBody(req), dir = recDir();
+    if (b.team) { const td = recTeamDir(); if (!td) return send(res, 200, { error: 'No team folder yet' }); const f = b.name && recFile(b.name, true); if (f && fs.existsSync(f)) recReveal(f); else recReveal(td, true); return send(res, 200, { ok: true }); }
     if (b.name) { const f = recFile(b.name); if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' }); recReveal(f); }
     else { try { fs.mkdirSync(dir, { recursive: true }); } catch { } recReveal(dir, true); }
     return send(res, 200, { ok: true });
@@ -2076,10 +2115,11 @@ async function recApi(req, res, u, p, m) {
   }
   if (p === '/api/rec/folder' && m === 'POST') {
     const b = await readBody(req);
-    if (b.reset) { try { fs.rmSync(REC_CONF, { force: true }); } catch { } return send(res, 200, recList()); }
+    const conf = readJSON(REC_CONF, {}) || {};
+    if (b.reset) { delete conf.dir; writeJSON(REC_CONF, conf); return send(res, 200, recList()); }
     const d = await pickFolder('Choose a folder for your speech recordings');
     if (!d) return send(res, 200, { cancelled: true });
-    writeJSON(REC_CONF, { dir: path.resolve(d) });
+    writeJSON(REC_CONF, { ...conf, dir: path.resolve(d) });
     return send(res, 200, recList());
   }
   return send(res, 404, { error: 'Not found' });

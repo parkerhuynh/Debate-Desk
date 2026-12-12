@@ -1474,6 +1474,9 @@ body.full .fullbtn{display:block;opacity:.8}
 .recmeta b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recdir{margin-top:12px;display:flex;flex-direction:column;gap:4px}
 .recdir code{font:11px var(--mono);word-break:break-all}
+.reclist.recteam{max-height:30vh}
+.recteam + .recdir{margin-bottom:18px}
+.recitem.miss .recth{opacity:.45}
 @media (max-width:1000px){.rec{grid-template-columns:1fr}}
 .recstage.paud .recaudio{display:flex}.recstage.paud .recmeter{display:none}
 .recstage.paud #recPlay{position:absolute;inset:0;background:transparent}
