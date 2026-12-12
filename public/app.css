@@ -1461,3 +1461,4 @@ html[data-theme=dark] .cell.today .dn{color:#000}
 .recitem.on .rectag{color:inherit}
 .recfilter{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .recstage:not(.on) .recclock i{display:none}
+.recsteps{margin:6px 0 0 18px}.recsteps li{margin:2px 0}

@@ -152,7 +152,12 @@ function recMount() {
   // a thumbnail with no picture is an audio recording
   $$('.recth video').forEach(v => v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) v.closest('.recitem').classList.add('aud'); }, { once: true }));
   // Usually the new app is installed but the old one is still running: on a Mac, closing the window doesn't quit it.
-  if (recOldApp) return recMsg(`<b>This window is still the old Podium app</b>, which can’t ask macOS for the camera. Quit Podium completely (<b>Podium › Quit Podium</b>, or <kbd>⌘Q</kbd>), then open it again from Applications. If you see this again, <a href="https://github.com/parkerhuynh/Podium/releases/latest" target="_blank" rel="noopener">download the newest app</a>, drag it into Applications (replace the old one), and open it from there.`);
+  if (recOldApp) {
+    // the app's own version is in its user agent ("Podium/2.3.1"), which tells which copy is running
+    const v = (recUA.match(/Podium\/(\d+\.\d+\.\d+)/) || [])[1];
+    return recMsg(`<b>This window is ${v ? 'Podium app ' + esc(v) : 'an older Podium app'}</b>, which can’t ask macOS for the camera (that needs app 2.3.2 or newer). Your Mac is opening an old copy of Podium:
+      <ol class="recsteps"><li>Quit Podium (<kbd>⌘Q</kbd>).</li><li>Eject any Podium disk images in Finder’s sidebar, and drag any other Podium apps (in Downloads or on the Desktop) to the Trash.</li><li><a href="https://github.com/parkerhuynh/Podium/releases/latest" target="_blank" rel="noopener">Download the newest app</a>, drag it into <b>Applications</b>, replace the old one, and open it from Applications. If the Dock icon still opens the old one, remove it from the Dock and add the new one.</li></ol>` + recDiag());
+  }
   if (!REC.sel || (REC.mr && REC.mr.state === 'recording')) recPreview();
   recClock();
 }
