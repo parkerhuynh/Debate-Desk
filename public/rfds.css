@@ -37,3 +37,26 @@ html[data-theme=dark]{--win:#81c995;--loss:#f28b82}
 .rfdtext{white-space:pre-wrap;font-size:13px;line-height:1.45;margin-top:3px;max-height:7.3em;overflow:hidden;opacity:.85}
 .rfdtext mark{background:color-mix(in srgb,var(--star) 40%,transparent);color:inherit}
 .rfdbarrow .rfdbar{flex:1;min-width:0}
+/* Season stats tab (stats.js): wins green, losses red, side by side so a row reads left to right as won then lost. */
+.rfdpane{margin-top:14px}
+[data-seg=rftab]{margin-bottom:6px}
+.stcard .note{margin:-2px 0 8px}
+.stbar{display:grid;grid-template-columns:minmax(80px,34%) 1fr 44px 38px;gap:8px;align-items:center;width:100%;background:none;border:0;padding:3px 4px;color:inherit;font:inherit;font-size:13px;text-align:left}
+button.stbar{cursor:pointer}
+button.stbar:hover,button.stbar:focus-visible{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.stname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sttrack{display:flex;gap:2px;height:10px}
+.sttrack i{display:block;height:100%;min-width:3px}
+.sttrack i.w{background:var(--win);border-radius:0}
+.sttrack i.l{background:var(--loss)}
+.stbar b{font:12px var(--mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stpct{font:11px var(--mono);opacity:.6;text-align:right}
+.stcols{position:relative;display:flex;gap:10px;align-items:flex-end;height:150px;padding-bottom:34px;margin-bottom:10px;overflow-x:auto}
+.stcol{flex:1 1 0;min-width:44px;max-width:140px;height:100%;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;position:relative;z-index:1}
+.stcol:hover .stcoln,.stcol:focus-visible .stcoln{opacity:1}
+.stcolbar{flex:1;width:60%;display:flex;align-items:flex-end}
+.stcolbar i{display:block;width:100%;border-radius:3px 3px 0 0}
+.stcolbar i.w{background:var(--win)}.stcolbar i.l{background:var(--loss)}
+.stcol b{font:11px var(--mono)}
+.stcoln{position:absolute;bottom:-32px;width:100%;font-size:11px;line-height:1.2;max-height:2.4em;overflow:hidden;text-align:center;opacity:.7}
+.stmid{position:absolute;left:0;right:0;bottom:calc(34px + 17px + (100% - 34px - 17px) / 2);border-top:1px dashed color-mix(in srgb,var(--fg) 40%,transparent);pointer-events:none}
