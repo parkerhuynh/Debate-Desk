@@ -2011,6 +2011,13 @@ async function recApi(req, res, u, p, m) {
     else { try { fs.mkdirSync(dir, { recursive: true }); } catch { } recReveal(dir, true); }
     return send(res, 200, { ok: true });
   }
+  if (p === '/api/rec/reset-permission' && m === 'POST') {
+    // macOS remembers a "no" for the camera or mic; this forgets it for Podium only, so the next try asks again.
+    if (process.platform !== 'darwin') return send(res, 200, { error: 'Only on a Mac' });
+    const run = svc => new Promise(ok => execFile('tccutil', ['reset', svc, 'io.github.parkerhuynh.podium'], { timeout: 10000 }, err => ok(!err)));
+    const [cam, mic] = [await run('Camera'), await run('Microphone')];
+    return send(res, 200, cam || mic ? { ok: true } : { error: 'macOS wouldn’t reset it. Turn Podium on in System Settings › Privacy & Security instead.' });
+  }
   if (p === '/api/rec/folder' && m === 'POST') {
     const b = await readBody(req);
     if (b.reset) { try { fs.rmSync(REC_CONF, { force: true }); } catch { } return send(res, 200, recList()); }

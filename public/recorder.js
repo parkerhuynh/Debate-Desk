@@ -6,7 +6,16 @@ const REC = { mode: null, stream: null, mr: null, chunks: [], t0: 0, civ: 0, lis
 const recUA = navigator.userAgent, recMac = /Mac/.test(navigator.platform || recUA), recWin = /Win/.test(navigator.platform || recUA);
 const recElectron = /Electron\//.test(recUA);
 // Podium apps built before the recorder can't ask macOS for the camera, and macOS closes an app that tries.
-const recOldApp = recElectron && recMac && !/PodiumMedia\//.test(recUA);
+const recOldApp = recElectron && recMac && !/PodiumMedia\//.test(recUA) && !window.podiumApp;
+const recBridge = () => (window.podiumApp && window.podiumApp.media) || null;
+// a small line under a problem, so it's clear what the computer said
+function recDiag(e) {
+  const st = REC.perm, bits = [];
+  bits.push(recElectron ? 'Podium app' + (st && st.version ? ' ' + st.version : '') : 'browser');
+  if (st) bits.push('camera: ' + st.camera, 'mic: ' + st.microphone);
+  if (e && e.name) bits.push(e.name + (e.message ? ': ' + e.message : ''));
+  return `<small class="recdiag">${esc(bits.join(' · '))}</small>`;
+}
 const recS = () => { const d = drS(); if (!d.rec) d.rec = { mode: 'video', countdown: true, mirror: true }; return d.rec; };
 const recIc = (p, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const REC_IC = {
@@ -18,6 +27,54 @@ const recSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.rou
 const recWhen = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return (today ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
 const recUrl = n => '/api/rec/file?name=' + encodeURIComponent(n);
 const recBase = n => n.replace(/\.[^.]+$/, '');
+
+/* --- speech timer: the speech lengths of each format (the same ones the Flow uses), each one editable --- */
+const recFmts = () => (typeof FLOW_FORMATS !== 'undefined' ? FLOW_FORMATS : { hs: { name: 'Policy', speeches: [['1AC', 8], ['CX', 3, 'cx'], ['1NC', 8], ['2AC', 8], ['2NC', 8], ['1NR', 5], ['1AR', 5], ['2NR', 5], ['2AR', 5]] } });
+function recFmtKey() {
+  const r = recS(), F = recFmts();
+  if (r.fmt && F[r.fmt]) return r.fmt;
+  const f = typeof flows === 'function' ? flows()[0] : null; // the format you flow in, to start
+  return f && F[f.format] ? f.format : Object.keys(F)[0];
+}
+// The speech picked for the next recording, with its length in seconds (yours if you changed it).
+function recSpeech() {
+  const r = recS(), k = recFmtKey(), sp = (recFmts()[k].speeches || []).find(x => x[0] === r.sp);
+  if (r.sp === 'custom') return { name: '', secs: r.customSecs || 300 };
+  if (!sp) return null;
+  const own = (r.lens || {})[k + '|' + sp[0]];
+  return { name: sp[0].replace(/^CX of /, 'CX '), secs: own || sp[1] * 60, def: sp[1] * 60 };
+}
+const recParse = t => { const m = String(t).trim().match(/^(\d+)(?::(\d{1,2}))?$/); return m ? (m[2] !== undefined ? +m[1] * 60 + +m[2] : +m[1] * 60) : 0; };
+
+/* --- attaching a recording to a drill or a round: kept in your saved data, by file name --- */
+const recMeta = () => { const r = recS(); return (r.meta = r.meta || {}); };
+function recTargets() {
+  const out = [['', 'Nothing']];
+  out.push(['__d', 'Drills', true], ...DR_DRILLS.map(d => ['d:' + d.id, d.name]));
+  const ts = typeof tourns === 'function' ? tourns().slice(0, 12) : [];
+  for (const t of ts) if ((t.rounds || []).length) { out.push(['__t' + t.id, t.name || 'Tournament', true]); for (const rd of t.rounds) out.push(['r:' + t.id + ':' + (rd.id || rd.name), rd.name]); }
+  const fs = typeof flows === 'function' ? flows().slice(0, 20) : [];
+  if (fs.length) { out.push(['__f', 'Flows', true]); for (const f of fs) out.push(['f:' + f.id, typeof flowTitle === 'function' ? flowTitle(f) : 'Flow']); }
+  return out;
+}
+function recTargetLabel(v) {
+  if (!v) return '';
+  const [k, a, b] = v.split(':');
+  if (k === 'd') { const d = DR_DRILLS.find(x => x.id === a); return d ? d.name : ''; }
+  if (k === 'r') { const t = typeof tourns === 'function' && tourns().find(x => x.id === a); const rd = t && (t.rounds || []).find(x => (x.id || x.name) === b); return rd ? `${t.name} · ${rd.name}` : 'A deleted round'; }
+  if (k === 'f') { const f = typeof flows === 'function' && flows().find(x => x.id === a); return f ? (typeof flowTitle === 'function' ? flowTitle(f) : 'Flow') : 'A deleted flow'; }
+  return '';
+}
+function recTargetSelect(attr, val) {
+  let html = '', open = false;
+  for (const [v, l, group] of recTargets()) {
+    if (group) { if (open) html += '</optgroup>'; html += `<optgroup label="${esc(l)}">`; open = true; continue; }
+    html += `<option value="${esc(v)}" ${v === (val || '') ? 'selected' : ''}>${esc(l)}</option>`;
+  }
+  if (val && !html.includes(`value="${esc(val)}"`)) html += `<option value="${esc(val)}" selected>${esc(recTargetLabel(val))}</option>`;
+  return `<select ${attr}>${open ? html + '</optgroup>' : html}</select>`;
+}
+const recTags = n => { const m = recMeta()[n]; if (!m) return ''; return [m.sp, recTargetLabel(m.for)].filter(Boolean).map(esc).join(' · '); };
 
 // The best format this browser can record: MP4 plays everywhere (QuickTime, Windows, phones), WebM is the fallback.
 function recType(video) {
@@ -31,7 +88,7 @@ function recType(video) {
 /* --- the page --- */
 function recHTML() {
   const r = recS(), sel = REC.sel, rec = REC.mr && REC.mr.state === 'recording';
-  const list = REC.list ? REC.list.items : null;
+  const list = REC.list ? REC.list.items.filter(x => !REC.filter || (recMeta()[x.name] || {}).for === REC.filter) : null;
   return `<div class="rec">
     <div class="recmain">
       <div class="recstage ${sel ? 'play' : 'live'} ${r.mode === 'audio' ? 'aud' : ''} ${rec ? 'on' : ''}">
@@ -40,11 +97,12 @@ function recHTML() {
         <video id="recPlay" controls playsinline preload="metadata"></video>
         <div class="recmsg" id="recMsg" ${REC.err ? '' : 'hidden'}>${REC.err || ''}</div>
         <div class="reccount" id="recCount" hidden></div>
-        <div class="recclock" id="recClock" ${rec ? '' : 'hidden'}><i></i><b>0:00</b></div>
+        <div class="recclock" id="recClock" ${rec || (!sel && recSpeech()) ? '' : 'hidden'}><i></i><b>${!rec && recSpeech() ? drFmt(recSpeech().secs) : '0:00'}</b><span id="recClockOf">${recSpeech() ? esc(recSpeech().name || 'Speech') : ''}</span></div>
       </div>
       ${sel ? `<div class="recbar">
           <button class="btn" data-rec="live">‹ Back to recording</button>
           <b class="recname" title="${esc(sel)}">${esc(recBase(sel))}</b>
+          <label class="recfor"><span class="lbl">For</span>${recTargetSelect('data-recfor="sel"', (recMeta()[sel] || {}).for)}</label>
           <span class="grow"></span>
           <button class="btn" data-rec="rename">Rename</button>
           <button class="btn" data-rec="reveal">${recMac ? 'Show in Finder' : recWin ? 'Show in Explorer' : 'Show in folder'}</button>
@@ -60,17 +118,25 @@ function recHTML() {
           </span>
         </div>
         <div class="recdevs">
+          <label><span class="lbl">Speech</span><select data-recset="fmt">${Object.entries(recFmts()).map(([k, f]) => `<option value="${k}" ${k === recFmtKey() ? 'selected' : ''}>${esc(f.name.replace(/\s*\(.*\)$/, ''))}</option>`).join('')}</select></label>
+          <label><span class="lbl">&nbsp;</span><select data-recset="sp"><option value="">No timer</option>${(recFmts()[recFmtKey()].speeches || []).map(([n, m]) => `<option value="${esc(n)}" ${n === r.sp ? 'selected' : ''}>${esc(n.replace(/^CX of /, 'CX '))} · ${drFmt(((r.lens || {})[recFmtKey() + '|' + n]) || m * 60)}</option>`).join('')}<option value="custom" ${r.sp === 'custom' ? 'selected' : ''}>Other length…</option></select></label>
+          ${recSpeech() ? `<label><span class="lbl">Length</span><input data-recset="len" value="${drFmt(recSpeech().secs)}" size="5" aria-label="Speech length, m:ss"></label>
+            <label class="chk recstopat"><input type="checkbox" data-recopt="stopAt" ${r.stopAt ? 'checked' : ''}> Stop at time</label>` : ''}
+          <label><span class="lbl">For</span>${recTargetSelect('data-recfor="next"', r.for)}</label>
+        </div>
+        <div class="recdevs">
           ${r.mode === 'video' && REC.devs.cams.length > 1 ? `<label><span class="lbl">Camera</span><select data-recdev="cam">${REC.devs.cams.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.cam ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}</select></label>` : ''}
           ${REC.devs.mics.length > 1 ? `<label><span class="lbl">Microphone</span><select data-recdev="mic">${REC.devs.mics.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.mic ? 'selected' : ''}>${esc(d.label || 'Microphone')}</option>`).join('')}</select></label>` : ''}
         </div>`}
       <p class="note">${REC.saving ? 'Saving…' : sel ? 'Space plays and pauses. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
     </div>
     <aside class="recside">
-      <div class="lbl h">Recordings${list ? ' · ' + list.length : ''}</div>
+      <div class="lbl h">Recordings${list ? ' · ' + (REC.filter ? list.filter(x => (recMeta()[x.name] || {}).for === REC.filter).length + ' of ' : '') + REC.list.items.length : ''}</div>
+      ${REC.list && REC.list.items.some(x => (recMeta()[x.name] || {}).for) ? `<label class="recfilter"><span class="lbl">Show</span><select data-recfilter>${['', ...new Set(REC.list.items.map(x => (recMeta()[x.name] || {}).for).filter(Boolean))].map(v => `<option value="${esc(v)}" ${v === (REC.filter || '') ? 'selected' : ''}>${v ? esc(recTargetLabel(v)) : 'All recordings'}</option>`).join('')}</select></label>` : ''}
       <div class="reclist">${!list ? '<p class="note">Loading…</p>' : !list.length ? '<p class="note">Nothing yet. Your recordings show up here.</p>'
         : list.slice(0, 200).map((x, i) => `<button class="recitem ${x.name === sel ? 'on' : ''} ${x.audio ? 'aud' : ''}" data-recsel="${esc(x.name)}">
             <span class="recth">${x.audio || i >= 40 ? recIc(x.audio ? REC_IC.mic : REC_IC.cam) : `<video src="${recUrl(x.name)}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video>${recIc(REC_IC.mic, 'ifaud')}`}</span>
-            <span class="recmeta"><b>${esc(recBase(x.name))}</b><span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
+            <span class="recmeta"><b>${esc(recBase(x.name))}</b>${recTags(x.name) ? `<span class="rectag">${recTags(x.name)}</span>` : ''}<span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
       ${REC.list ? `<div class="recdir"><span class="lbl">Saved in</span><code title="${esc(REC.list.dir)}">${esc(REC.list.dir)}</code>
         <div class="actions"><button class="link" data-rec="folder">Open folder</button><button class="link" data-rec="pick">Change…</button>${REC.list.custom ? '<button class="link" data-rec="unpick">Use the default</button>' : ''}</div></div>` : ''}
     </aside>
@@ -108,9 +174,20 @@ async function recPreview() {
   const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(r.mic ? { deviceId: { ideal: r.mic } } : {}) };
   const video = r.mode === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(r.cam ? { deviceId: { ideal: r.cam } } : {}) } : false;
   REC.mode = want;
-  let stream;
+  // In the Podium app, ask the computer first: on a Mac this is what makes macOS show its question,
+  // and it says if the camera or mic was turned off for Podium earlier.
+  const br = recBridge(), kinds = r.mode === 'video' ? ['microphone', 'camera'] : ['microphone'];
+  if (br) {
+    try { REC.perm = await br.ask(kinds); } catch { REC.perm = null; }
+    const st = REC.perm, off = st && st.platform === 'darwin' ? kinds.filter(k => st[k] === 'denied' || st[k] === 'restricted') : [];
+    if (REC.mode !== want) return;
+    if (off.length) { REC.mode = null; return recMsg(recDenied(off)); }
+  }
+  let stream, settled = false;
+  const slow = setTimeout(() => { if (!settled && REC.mode === want) recMsg(`Still waiting for the ${r.mode === 'video' ? 'camera' : 'microphone'}. If ${recMac ? 'macOS' : recWin ? 'Windows' : 'your browser'} asked a question, answer it (it may be behind this window). <button class="link" data-rec="retry">Try again</button>` + recDiag()); }, 8000);
   try { stream = await navigator.mediaDevices.getUserMedia({ audio, video }); }
-  catch (e) { REC.mode = null; return recMsg(recErr(e, r.mode === 'video')); }
+  catch (e) { settled = true; clearTimeout(slow); REC.mode = null; if (br) { try { REC.perm = await br.status(); } catch { } } return recMsg(recErr(e, r.mode === 'video') + recDiag(e)); }
+  settled = true; clearTimeout(slow); if (REC.err) recMsg('');
   if (DR.tab !== 'rec' || ui.view !== 'drills' || REC.mode !== want) { stream.getTracks().forEach(t => t.stop()); return; }
   REC.stream = stream;
   const v = $('#recLive'); if (v) v.srcObject = stream;
@@ -123,6 +200,11 @@ async function recPreview() {
     if (vt && !r.cam) r.cam = vt.getSettings().deviceId; if (at && !r.mic) r.mic = at.getSettings().deviceId;
     if (had !== REC.devs.cams.length + ':' + REC.devs.mics.length && !REC.sel) { const d = $('.recdevs'); if (d) { const tmp = document.createElement('div'); tmp.innerHTML = recHTML(); const nd = $('.recdevs', tmp); if (nd) d.replaceWith(nd); } }
   } catch { }
+}
+function recDenied(off) {
+  const cam = off.includes('camera'), what = cam && off.includes('microphone') ? 'camera and microphone are' : cam ? 'camera is' : 'microphone is';
+  return `<b>Podium’s ${what} turned off in macOS.</b> Press <b>Ask again</b> and say OK when macOS asks. If nothing appears, open Privacy settings, turn Podium on under ${cam ? 'Camera and Microphone' : 'Microphone'}, then quit Podium (<kbd>⌘Q</kbd>) and open it again.
+    <br><button class="btn solid" data-rec="resetperm">Ask again</button><button class="btn" data-recurl="x-apple.systempreferences:com.apple.preference.security?Privacy_${cam ? 'Camera' : 'Microphone'}">Open Privacy settings</button>` + recDiag();
 }
 function recErr(e, video) {
   const what = video ? 'camera and microphone' : 'microphone', n = e && e.name;
@@ -178,21 +260,32 @@ function recStart() {
   try { mr = new MediaRecorder(REC.stream, { ...(t.type ? { mimeType: t.type } : {}), ...(video ? { videoBitsPerSecond: 2.5e6 } : {}), audioBitsPerSecond: 128000 }); }
   catch (e) { return recMsg('Couldn’t start recording: ' + esc(e.message)); }
   REC.mr = mr; REC.chunks = []; REC.ext = t.ext; REC.t0 = Date.now(); REC.at = new Date();
+  REC.speech = recSpeech(); REC.autoStopped = false; REC.for = recS().for || '';
   mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
-  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at);
+  const speech = REC.speech, target = REC.for;
+  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at, speech, target);
   mr.start(1000);
   drBody();
 }
 function recStop() { if (REC.mr && REC.mr.state === 'recording') { REC.saving = true; REC.mr.stop(); clearInterval(REC.civ); drBody(); } }
 function recClock() {
   clearInterval(REC.civ);
-  const paint = () => { const b = $('#recClock b'); if (b && REC.mr && REC.mr.state === 'recording') b.textContent = drFmt((Date.now() - REC.t0) / 1000); };
+  const paint = () => {
+    const c = $('#recClock'), b = c && $('b', c); if (!b || !REC.mr || REC.mr.state !== 'recording') return;
+    const el = (Date.now() - REC.t0) / 1000, sp = REC.speech;
+    if (!sp) { b.textContent = drFmt(el); return; }
+    const left = sp.secs - el;
+    b.textContent = left >= 0 ? drFmt(Math.ceil(left)) : '+' + drFmt(-left);
+    c.classList.toggle('warn', left <= 30 && left > 10); c.classList.toggle('low', left <= 10 && left >= 0); c.classList.toggle('over', left < 0);
+    if (left <= 0 && recS().stopAt && !REC.autoStopped) { REC.autoStopped = true; recStop(); toast('Time: ' + (sp.name || 'speech') + ' is over, so the recording stopped'); }
+  };
   if (REC.mr && REC.mr.state === 'recording') { paint(); REC.civ = setInterval(paint, 250); }
 }
-async function recSave(blob, ext, at) {
+async function recSave(blob, ext, at, speech, target) {
   REC.mr = null; REC.chunks = [];
   const pad = n => String(n).padStart(2, '0'), h = at.getHours() % 12 || 12;
-  const name = `Speech ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
+  const lead = String((speech && speech.name) || 'Speech').replace(/[^\w ]+/g, '').trim() || 'Speech';
+  const name = `${lead} ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
   let r;
   try { const res = await fetch('/api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob }); r = await res.json(); }
   catch (e) { r = { error: e.message }; }
@@ -205,6 +298,7 @@ async function recSave(blob, ext, at) {
     return;
   }
   toast('Saved: ' + recBase(r.name));
+  if ((speech && speech.name) || target) { recMeta()[r.name] = { ...(speech && speech.name ? { sp: speech.name } : {}), ...(target ? { for: target } : {}) }; save(); }
   REC.list = null; REC.sel = r.name;
   if (DR.tab === 'rec' && ui.view === 'drills') { drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
   await recLoad();
@@ -222,6 +316,7 @@ async function recRename() {
     e.preventDefault(); const to = f.to.value.trim(); if (!to) return;
     const r = await api('POST', '/api/rec/rename', { name: n, to }).catch(e => ({ error: e.message }));
     if (r.error) return toast(r.error);
+    const m = recMeta(); if (m[n]) { m[r.name] = m[n]; delete m[n]; save(); }
     closeDrawer(); REC.sel = r.name; REC.list = null; recLoad();
   };
 }
@@ -250,6 +345,7 @@ async function recDel() {
     if (a === 'go') return recGo();
     if (a === 'live') { REC.sel = null; return drBody(); }
     if (a === 'retry') { recMsg(''); recOff(); return recPreview(); }
+    if (a === 'resetperm') return api('POST', '/api/rec/reset-permission', {}).then(r => { if (r.error) return toast(r.error); recMsg(''); recOff(); return recPreview(); }).catch(e => toast(e.message));
     if (a === 'rename') return recRename();
     if (a === 'del') return recDel();
     if (a === 'reveal') return api('POST', '/api/rec/reveal', { name: REC.sel }).then(r => r.error && toast(r.error)).catch(e => toast(e.message));
@@ -263,6 +359,19 @@ async function recDel() {
     if (DR.tab !== 'rec') return;
     const o = e.target.dataset.recopt; if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } return; }
     const d = e.target.dataset.recdev; if (d) { recS()[d] = e.target.value; save(); recOff(); return recPreview(); }
+    const st = e.target.dataset.recset, r = recS();
+    if (st === 'fmt') { r.fmt = e.target.value; if (!(recFmts()[r.fmt].speeches || []).some(x => x[0] === r.sp) && r.sp !== 'custom') r.sp = ''; save(); return drBody(); }
+    if (st === 'sp') { r.sp = e.target.value; save(); return drBody(); }
+    if (st === 'len') {
+      const secs = recParse(e.target.value), sp = recSpeech(); if (!secs || !sp) { toast('Type minutes, or m:ss'); return drBody(); }
+      if (r.sp === 'custom') r.customSecs = secs;
+      else { r.lens = r.lens || {}; const key = recFmtKey() + '|' + r.sp; if (secs === sp.def) delete r.lens[key]; else r.lens[key] = secs; }
+      save(); return drBody();
+    }
+    const fr = e.target.dataset.recfor;
+    if (fr === 'next') { r.for = e.target.value; save(); return; }
+    if (fr === 'sel' && REC.sel) { const m = recMeta(), cur = m[REC.sel] || {}; if (e.target.value) cur.for = e.target.value; else delete cur.for; if (Object.keys(cur).length) m[REC.sel] = cur; else delete m[REC.sel]; save(); return drBody(); }
+    if (e.target.hasAttribute('data-recfilter')) { REC.filter = e.target.value; return drBody(); }
   });
   window.addEventListener('beforeunload', e => { if (REC.mr && REC.mr.state === 'recording') { e.preventDefault(); e.returnValue = ''; } });
   // the camera goes off when the window is hidden and back on when you return, unless you're recording

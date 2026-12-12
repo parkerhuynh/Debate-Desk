@@ -7,7 +7,7 @@
 //
 // The server runs as a separate background process, using the Node.js that's built into the app
 // (ELECTRON_RUN_AS_NODE), and the window shows http://127.0.0.1:4317.
-const { app, BrowserWindow, shell, session, Menu, dialog, systemPreferences } = require('electron');
+const { app, BrowserWindow, shell, session, Menu, dialog, systemPreferences, ipcMain } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { spawn } = require('child_process');
 
@@ -80,7 +80,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 900, minHeight: 600, show: false, title: 'Podium',
     backgroundColor: '#ffffff', autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
   win.once('ready-to-show', () => win.show());
   // tells the page this app can ask for the camera and mic (older Mac builds can't, and macOS would close them)
@@ -123,9 +123,24 @@ else {
   app.whenReady().then(async () => {
     app.setName('Podium');
     menu();
-    // the flow's ~ and Cmd/Ctrl+Shift+V read the clipboard; the speech timer can beep
-    // Drills > Record uses the camera and mic. Only Podium's own page gets them; on a Mac, macOS asks you the first time.
     const ours = u => String(u || '').startsWith(ORIGIN);
+    // The Record tab asks for the camera and mic itself (a click), so macOS shows its prompt, and can see if it's turned off.
+    const mediaStatus = () => {
+      const st = k => { try { return systemPreferences.getMediaAccessStatus(k); } catch { return 'unknown'; } };
+      return { platform: process.platform, version: app.getVersion(), camera: st('camera'), microphone: st('microphone') };
+    };
+    ipcMain.handle('podium:media-status', e => ours(e.senderFrame && e.senderFrame.url) ? mediaStatus() : null);
+    ipcMain.handle('podium:media-ask', async (e, kinds) => {
+      if (!ours(e.senderFrame && e.senderFrame.url)) return null;
+      if (process.platform === 'darwin') {
+        for (const k of (Array.isArray(kinds) ? kinds : []).filter(k => k === 'camera' || k === 'microphone')) {
+          try { if (systemPreferences.getMediaAccessStatus(k) === 'not-determined') await systemPreferences.askForMediaAccess(k); } catch { }
+        }
+      }
+      return mediaStatus();
+    });
+    // the flow's ~ and Cmd/Ctrl+Shift+V read the clipboard; the speech timer can beep.
+    // Drills > Record uses the camera and mic. Only Podium's own page gets them; on a Mac, macOS asks you the first time.
     session.defaultSession.setPermissionRequestHandler(async (wc, perm, cb, details) => {
       if (perm === 'media') {
         if (!ours(details && (details.requestingUrl || details.securityOrigin)) && !ours(wc.getURL())) return cb(false);
