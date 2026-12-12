@@ -120,7 +120,7 @@ function renderRfds() {
     ${ru.word ? `<div class="rfdword">Rounds that mention <b>${esc(ru.word)}</b> (${list.length}) <button class="link" data-rf="clearword">Show every round</button></div>` : ''}
     <div class="rfdlist">${rfdGroups(list).map(g => `<section class="rfdgrp"><div class="rfdgh"><b>${esc(g.name || 'No tournament')}</b><span class="lbl">${g.rs.filter(r => r.result === 'W').length}–${g.rs.filter(r => r.result === 'L').length}</span></div>
       ${g.rs.map(r => `<article class="rfdrow ${r.result === 'W' ? 'w' : r.result === 'L' ? 'l' : ''}" data-rfid="${r.id}" tabindex="0" role="button" aria-label="Edit ${esc(rfdHead(r))}">
-        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${esc(rfdHead(r))}</b>${r.judge ? `<span class="lbl">${esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
+        ${rfdRes(r)}<div class="rfdmain"><div class="rfdtitle"><b>${esc(rfdHead(r))}</b>${r.judge ? `<span class="lbl">${typeof jdLinks === 'function' ? jdLinks(r.judge) : esc(r.judge)}</span>` : ''}${r.date ? `<span class="lbl">${esc(r.date)}</span>` : ''}${typeof teamWho === 'function' ? teamWho(r) : ''}</div>
         <div class="rfdtext">${rfdMark(rfdBody(r).trim()) || '<span class="lbl">No reasons written down.</span>'}</div></div></article>`).join('')}</section>`).join('') || '<p class="lbl">No rounds match.</p>'}</div>`}`;
 }
 function rfdCol(name, cls, list) {
@@ -140,9 +140,9 @@ function rfdFromTourn(name, round) {
   const aff = p.aff === t.me;
   return { side: aff ? 'aff' : 'neg', opp: aff ? p.neg : p.aff, judge: p.judge || '', result: p.win ? ((p.win === 'A') === aff ? 'W' : 'L') : '' };
 }
-function rfdEdit(r) {
+function rfdEdit(r, pre) { // pre: a new RFD already filled in (from a judge profile)
   const isNew = !r, last = rfds()[0] || {};
-  const x = r || { tourn: ru.tourn || last.tourn || '', date: ru.tourn ? (rfds().find(y => y.tourn === ru.tourn) || {}).date || '' : last.date || '', round: '', side: '', opp: '', judge: '', result: '', rfd: '' };
+  const x = r || Object.assign({ tourn: ru.tourn || last.tourn || '', date: ru.tourn ? (rfds().find(y => y.tourn === ru.tourn) || {}).date || '' : last.date || '', round: '', side: '', opp: '', judge: '', result: '', rfd: '' }, pre);
   const names = [...new Set([...rfdTourns(), ...(typeof tourns === 'function' ? tourns().map(t => t.name) : [])].filter(Boolean))];
   openDrawer(`<div class="lbl">${isNew ? 'Log an RFD' : esc(x.tourn || 'RFD')}</div><h2>${isNew ? 'What did the judge say?' : esc(rfdHead(x))}</h2>
     <form id="rfForm" class="pfform" autocomplete="off">
@@ -172,10 +172,10 @@ function rfdEdit(r) {
     const o = { tourn: f.tourn.value.trim(), date: f.date.value, round: f.round.value.trim(), opp: f.opp.value.trim(), judge: f.judge.value.trim(), side: segVal($('[data-seg="rfdside"]', drawer)) || '', result: segVal($('[data-seg="rfdres"]', drawer)) || '', rfd: rfdClean(f.rfd.value).replace(/\s+$/, '') };
     if (!o.rfd.trim() && !o.round && !o.opp && !o.judge) return toast('Write what the judge said first');
     if (r) Object.assign(r, o); else rfds().unshift(Object.assign({ id: uid(), created: Date.now() }, o));
-    save(); closeDrawer(); renderRfds(); toast(isNew ? 'Saved' : 'Changes saved');
+    save(); closeDrawer(); renderView(); toast(isNew ? 'Saved' : 'Changes saved');
   };
   drawer.onclick = e => {
-    if (e.target.closest('[data-rfdel]') && r) { closeDrawer(); undoable('Deleted the RFD', ['rfds'], () => { S.rfds = rfds().filter(y => y !== r); renderRfds(); }); }
+    if (e.target.closest('[data-rfdel]') && r) { closeDrawer(); undoable('Deleted the RFD', ['rfds'], () => { S.rfds = rfds().filter(y => y !== r); renderView(); }); }
   };
 }
 

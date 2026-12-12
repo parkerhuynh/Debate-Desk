@@ -163,6 +163,10 @@ function cmdkItems() {
   add('Do', 'Full view', 'Hide the sidebar', () => toggleFull(), 'F');
   add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
   add('Do', 'Log an RFD', 'RFDs', () => { go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
+  if (typeof renderJudge === 'function') {
+    add('Page', 'Judge profiles', 'Judge prefs', () => { JD.key = ''; go('judge'); }, '', 'judges paradigm record history');
+    add('Do', 'Round prep sheet', 'Tournaments', () => rpOpen(), '', 'prep opponent judge print scout');
+  }
   add('Do', S.timer ? 'Stop the timer' : 'Start the timer', 'Tracker', () => { if (S.timer) stopTimer(); else startTimer(); }, '', 'track time clock');
   add('Do', 'Speed words', 'Drills', drill('speed'), '', 'speed reading spreading');
   add('Do', 'Start the drill routine', 'Drills · 15 minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); drTimerGo(true); }), '', 'practice speaking');
@@ -174,6 +178,7 @@ function cmdkItems() {
   add('Do', 'Keyboard shortcuts', 'Every key in Podium', () => openKeys(), '?', 'keys hotkeys help');
   add('Do', 'Take the tour', '', () => typeof startTour === 'function' ? startTour() : $('[data-a=tour]')?.click());
   for (const t of (typeof tourns === 'function' ? tourns() : [])) add('Tournament', t.name, [t.date ? upFmt(t.date, t.end) : '', t.where].filter(Boolean).join(' · '), () => { tu.id = t.id; go('tourn'); });
+  if (typeof jdIndex === 'function') for (const j of jdIndex()) add('Judge', j.name, j.school || 'Judge profile', () => { JD.key = j.key; go('judge'); });
   for (const f of (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))) add('Flow', flowTitle(f), f.date || '', () => { ui.flowId = f.id; ui.sheetId = null; go('flow'); });
   for (const l of S.fileLists || []) add('Checklist', l.name, `${l.parts.filter(p => p.done).length}/${l.parts.length} done`, () => go('tasks'));
   for (const b of S.boards || []) add('Map', b.name, 'Research map board', () => { ui.boardId = b.id; go('map'); });
@@ -227,6 +232,7 @@ function openKeys() {
       [k('N'), 'New task.'],
       [k('F'), 'Full view: hide or show the sidebar.'],
       [k('?'), 'This list.'],
+      [k(MODK + 'P'), 'Prints the page you’re on. A round prep sheet or judge profile prints on its own, without the sidebar.'],
       [k('Esc'), 'Closes a side panel or box.'],
     ])}
     ${sec('Pages', pages.map(([v, n]) => [k(navKeyFor(v) || '—'), esc(n)]))}
