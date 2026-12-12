@@ -991,6 +991,17 @@ async function clRecent(list) {
   clRecentCache.set(list, { t: Date.now(), v });
   return v;
 }
+// A sign-in made on openCaselist's own website (the desktop app's sign-in window hands over the token).
+async function clUseToken(tok) {
+  tok = String(tok || '').trim();
+  if (!/^[A-Za-z0-9._~-]{16,256}$/.test(tok)) return { error: 'That isn’t an openCaselist sign-in.' };
+  fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
+  writeJSON(CL_SESSION, { token: tok, user: '', at: Date.now(), web: true });
+  let r; try { r = await clApi('/caselists'); } catch { return { error: 'Couldn’t reach openCaselist to check the sign-in.' }; }
+  if (r.status === 401) return { error: 'openCaselist didn’t accept that sign-in. Try again.' };
+  clListsCache = null;
+  return { ok: true };
+}
 let clListsCache = null;
 async function clLiveLists() {
   if (clListsCache && Date.now() - clListsCache.t < 3600_000) return clListsCache.v;
@@ -1055,6 +1066,7 @@ async function clRoute(p, m, u, req, res) {
   }
   if (p === '/api/caselist/status' && m === 'GET') { const s = clSession(); return send(res, 200, { signedIn: !!(s && s.token), user: s ? s.user : '' }); }
   if (p === '/api/caselist/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clSignIn(b.user, b.pass)); }
+  if (p === '/api/caselist/token' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clUseToken(b.token)); }
   if (p === '/api/caselist/signout' && m === 'POST') { try { fs.unlinkSync(CL_SESSION); } catch { } clListsCache = null; return send(res, 200, { ok: true }); }
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
   if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));

@@ -130,6 +130,26 @@ else {
       return { platform: process.platform, version: app.getVersion(), camera: st('camera'), microphone: st('microphone') };
     };
     ipcMain.handle('podium:media-status', e => ours(e.senderFrame && e.senderFrame.url) ? mediaStatus() : null);
+    // openCaselist sign-in through its own website, in a small window of its own (a separate, throwaway
+    // session, so nothing of Podium's is shared with the site). When the site sets its sign-in cookie,
+    // the token goes back to Podium's page and the window closes.
+    let clWin = null;
+    ipcMain.handle('podium:caselist-signin', e => {
+      if (!ours(e.senderFrame && e.senderFrame.url)) return null;
+      if (clWin && !clWin.isDestroyed()) { clWin.focus(); return null; }
+      return new Promise(resolve => {
+        const ses = session.fromPartition('opencaselist-' + Date.now());
+        clWin = new BrowserWindow({ width: 520, height: 720, parent: win || undefined, title: 'Sign in to openCaselist', autoHideMenuBar: true,
+          webPreferences: { session: ses, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+        let done = false;
+        const finish = tok => { if (done) return; done = true; resolve(tok || null); if (clWin && !clWin.isDestroyed()) clWin.close(); clWin = null; };
+        const isTok = c => c && c.name === 'caselist_token' && /(^|\.)opencaselist\.com$/.test(String(c.domain || '').replace(/^\./, '')) && c.value;
+        ses.cookies.on('changed', (ev, c, cause, removed) => { if (!removed && isTok(c)) finish(c.value); });
+        clWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+        clWin.on('closed', () => finish(null));
+        clWin.loadURL('https://opencaselist.com/login');
+      });
+    });
     ipcMain.handle('podium:media-ask', async (e, kinds) => {
       if (!ours(e.senderFrame && e.senderFrame.url)) return null;
       if (process.platform === 'darwin') {

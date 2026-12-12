@@ -1040,7 +1040,7 @@ function clBar() {
       <span>Sign in with your Tabroom account to search openCaselist live.</span>
       <input name="user" type="text" placeholder="Tabroom email" autocomplete="username" aria-label="Tabroom email" autocapitalize="off" spellcheck="false" required>
       <input name="pass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Tabroom password" required>
-      <button class="btn">Sign in</button><span class="clmsg" role="alert"></span>
+      <button class="btn">Sign in</button>${window.podiumApp && window.podiumApp.caselist ? '<button class="btn" type="button" data-clweb>Sign in on the openCaselist website</button>' : ''}<span class="clmsg" role="alert"></span>
       <div class="note">Your password goes to openCaselist and nowhere else. Podium keeps only the sign-in it gets back, on this computer.</div></form>`;
     return;
   }
@@ -1497,6 +1497,13 @@ function bindStatic() {
   $('#cardSrc').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.cardSrc = b.dataset.v; renderCards(); } });
   $('#cardSrcBar').addEventListener('click', async e => {
     if (e.target.closest('[data-clmanage]')) return clArchDrawer();
+    if (e.target.closest('[data-clweb]')) {
+      const msg = $('#clSignin .clmsg'); if (msg) msg.textContent = 'Sign in in the window that opened…';
+      let tok = null; try { tok = await window.podiumApp.caselist.signIn(); } catch { }
+      if (!tok) { if (msg) msg.textContent = 'The sign-in window closed before signing in.'; return; }
+      try { const r = await api('POST', '/api/caselist/token', { token: tok }); if (r.error) { if (msg) msg.textContent = r.error; return; } CL.lists = null; await clLiveRefresh(); toast('Signed in to openCaselist'); } catch (err) { if (msg) msg.textContent = err.message; }
+      return;
+    }
     if (e.target.closest('[data-clalerts]')) { clAlertsDrawer(); return clAlertCheck(); }
     if (e.target.closest('[data-clstop]')) { await api('POST', '/api/caselist/stop').catch(() => { }); return clRefresh(); }
     if (e.target.closest('[data-clsignout]')) { await api('POST', '/api/caselist/signout').catch(() => { }); CL.lists = null; CL.live = { signedIn: false }; return renderCards(); }
