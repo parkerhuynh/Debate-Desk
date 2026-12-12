@@ -141,7 +141,7 @@ function askName(after) {
 /* ---------- ⌘K: find any page, tournament, flow, checklist or action ---------- */
 function cmdkItems() {
   const out = [], add = (kind, name, sub, run) => out.push({ kind, name, sub, run });
-  const pages = [['home', 'Home'], ['tasks', 'Tasks'], ['calendar', 'Calendar'], ['map', 'Research map'], ['tracker', 'Tracker'], ['prep', 'Debate prep'], ['cards', 'Card search'], ['flow', 'Flow'], ['engine', 'Engine'], ['files', 'Files'], ['tourn', 'Tournaments'], ['drills', 'Drills']];
+  const pages = [['home', 'Home'], ['tasks', 'Tasks'], ['calendar', 'Calendar'], ['map', 'Research map'], ['tracker', 'Tracker'], ['prep', 'Debate prep'], ['cards', 'Card search'], ['flow', 'Flow'], ['engine', 'Engine'], ['files', 'Files'], ['tourn', 'Tournaments'], ['prefs', 'Judge prefs'], ['drills', 'Drills']];
   for (const [v, n] of pages) add('Page', n, '', () => go(v));
   add('Do', 'New task', '', () => { go('tasks'); setTimeout(() => $('#addTitle')?.focus(), 30); });
   add('Do', 'New round', 'Start a flow', () => { go('flow'); openRoundForm(); });

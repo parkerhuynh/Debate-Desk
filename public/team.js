@@ -1,5 +1,5 @@
 /* ================= Team sync: share more than flows with your partner =================
-   One team code keeps your debate tasks, file checklists, research maps and tournaments the same on your
+   One team code keeps your debate tasks, file checklists, research maps, tournaments and judge prefs the same on your
    computer and your partner's. It uses the same encrypted relay as shared flows (see share.js): the relay only
    sees scrambled bytes. Each change carries who made it, so you can see who checked off what. */
 const TEAM_COLS = [
@@ -13,8 +13,10 @@ const TEAM_COLS = [
   { k: 'edges', name: 'Research map links', get: () => S.edges, set: a => S.edges = a, keep: () => true, local: [], label: () => 'a link', group: 'maps', quiet: true },
   { k: 'tourns', name: 'Tournaments', get: () => S.tourns || (S.tourns = []), set: a => S.tourns = a, keep: () => true, local: [], label: t => t.name, group: 'tourns',
     what: (n, o) => { const w = x => (x.rounds || []).flatMap(r => r.pairs).filter(p => p.win).length; return w(n) > w(o) ? `entered ${w(n) - w(o)} result${w(n) - w(o) === 1 ? '' : 's'} at ${n.name}` : (n.rounds || []).length > (o.rounds || []).length ? `added ${n.rounds[n.rounds.length - 1].name} at ${n.name}` : ''; } },
+  { k: 'prefSheets', name: 'Pref sheets', get: () => S.prefSheets || (S.prefSheets = []), set: a => S.prefSheets = a, keep: () => true, local: [], label: s => s.name || 'a pref sheet', group: 'prefs' },
+  { k: 'judges', name: 'Judge notes', get: () => S.judges || (S.judges = []), set: a => S.judges = a, keep: () => true, local: [], label: p => `${p.first || ''} ${p.last || ''}`.trim() || 'a judge', group: 'prefs' },
 ];
-const TEAM_GROUPS = [['tasks', 'Debate tasks'], ['files', 'File checklists'], ['maps', 'Research maps'], ['tourns', 'Tournaments']];
+const TEAM_GROUPS = [['tasks', 'Debate tasks'], ['files', 'File checklists'], ['maps', 'Research maps'], ['tourns', 'Tournaments'], ['prefs', 'Judge prefs']];
 const TM = { code: '', shadow: null, pend: false, last: 0 };
 const teamCode = () => shareNorm((S.settings || {}).teamCode || '');
 const teamKey = () => 'team:' + teamCode();
@@ -139,7 +141,7 @@ function openTeam() {
   const st = S.settings, code = teamCode();
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   openDrawer(`<div class="lbl">Partner</div><h2>Team sync</h2>
-    <p class="note">Keep your debate tasks, file checklists, research maps and tournaments the same on your computer and your partner’s. Changes go through an encrypted relay; anyone with the code can read and edit what you share, so only give it to your partner. (Flows are shared one round at a time from the Flow page.)</p>
+    <p class="note">Keep your debate tasks, file checklists, research maps, tournaments and judge prefs the same on your computer and your partner’s. Changes go through an encrypted relay; anyone with the code can read and edit what you share, so only give it to your partner. (Flows are shared one round at a time from the Flow page.)</p>
     <label><span class="lbl">Your name (your partner sees it next to what you change)</span><input id="tmName" value="${esc(st.shareName || '')}" placeholder="Partner"></label>
     ${code ? `<div class="sharecode" aria-label="Team code">${esc(shareFmt(code))}</div><p class="note" id="teamStatus" aria-live="polite"></p>
       <div class="actions"><button class="btn solid" data-team="copy">Copy code</button><button class="btn" data-team="stop">Stop syncing</button></div>`
