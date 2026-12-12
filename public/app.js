@@ -1608,7 +1608,7 @@ function askTerms() {
     <img src="/icon.svg" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
+    ${window.PODIUM_WEB ? `<p>This is Podium in your browser. Your tasks, flows, RFDs and recordings stay in this browser on this device, and nothing is sent to its maker. Clearing this site’s data in your browser erases them, so turn on Team sync to keep a copy on another device. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and Google Sheets imports read the sheet you link. Card search, Tabroom, Google Calendar and Engine are in the desktop app.</p>` : `<p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>`}
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
@@ -1669,7 +1669,7 @@ async function showChangelog(all) {
   if (qs.has('connected')) toast('Google Calendar connected');
   const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }
   if (qs.has('gerror')) toast('Google sign-in cancelled: ' + qs.get('gerror'));
-  if (location.search) history.replaceState(null, '', '/' + location.hash);
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash);
   await gStatus();
   checkUpdate();
   setInterval(checkUpdate, 30 * 60 * 1000); // a new version shows its banner within half an hour
