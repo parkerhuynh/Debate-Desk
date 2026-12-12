@@ -1411,7 +1411,8 @@ function openAppSettings() {
       <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
-    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div></div>
+    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="replayintro">Replay first-launch intro</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div>
+      <label style="margin-top:12px"><span class="lbl">Play the first-launch intro every time Podium opens</span>${seg('introalways', [['off', 'Off'], ['on', 'On']], S.settings.introAlways ? 'on' : 'off')}</label></div>
     <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Save your settings to a file to move them to another computer or share them with a teammate, then import that file. It holds your look, fonts, colors, card, Flow, tasks, prefs and RFD settings and your Flow macros. It never holds your name, sign-ins, team code, folders or calendars, and none of your tasks, flows or other work.</p>
       <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
     <div data-st="look"><div class="lbl h">Layout</div>
@@ -1447,6 +1448,7 @@ function openAppSettings() {
   segSet('hl', v => { S.settings.hl = v; });
   segSet('font', v => { S.settings.font = v; });
   segSet('compact', v => { S.settings.compact = v === 'on'; });
+  segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
   $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
   const showTab = k => { ui.setTab = k; $$('[data-st]', drawer).forEach(el => { el.hidden = el.dataset.st !== k; }); };
   $('[data-seg=settab]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.v); });
@@ -1463,6 +1465,7 @@ function openAppSettings() {
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'tour') { closeDrawer(); return startTour(); }
+    if (a === 'replayintro') { closeDrawer(); return typeof pdBootReplay === 'function' && pdBootReplay(); }
     if (a === 'keys') return openKeys();
     if (a === 'setexport') return exportSettings();
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
