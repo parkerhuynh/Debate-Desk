@@ -1,7 +1,8 @@
 [
   { "v": "2.2.6", "date": "2026-12-12", "items": [
     "Sidebar: Tournaments and Flow each have their own section, like Plan, Research and Practice.",
-    "Sidebar: the pages are numbered 1, 2, 3… straight down from the top, and the number keys match (1 is Tasks, 4 is Tournaments, 0 is Flow). The tour follows the same order."
+    "Sidebar: the pages are numbered 1, 2, 3… straight down from the top, and the number keys match (1 is Tasks, 4 is Tournaments, 0 is Flow). The tour follows the same order.",
+    "Podium shows a one-time beta notice the first time you open it: it's still being built, so keep your own copies of anything important."
   ]},
   { "v": "2.2.5", "date": "2026-12-12", "items": [
     "Sidebar: pages are grouped under Plan, Research and Practice, and the shortcut numbers stay hidden until you point at a page. The number keys still work."

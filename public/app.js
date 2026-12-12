@@ -1403,6 +1403,25 @@ function moveMonth(n) {
   if (G.connected && G.range && (ui.calMonth < G.range[0] || new Date(ui.calMonth.getFullYear(), ui.calMonth.getMonth() + 1, 1) > G.range[1])) pull().then(renderCalendar).catch(e => toast(e.message));
 }
 
+/* ================= beta warning (shown once, before the terms) ================= */
+function askBeta() {
+  if (S.settings.betaSeen) return askTerms();
+  const box = document.createElement('div');
+  box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'betaH');
+  box.innerHTML = `<div class="terms-card">
+    <img src="/icon.svg" alt="" width="56" height="56">
+    <div class="lbl">Beta</div>
+    <h2 id="betaH">Podium is in beta</h2>
+    <p>Podium is still being built, so some things may not work right, change between updates, or break. Keep your own copies of anything important, like speech docs and backfiles, and don't count on Podium alone in a round.</p>
+    <p>Updates come often and install themselves, so most problems get fixed quickly.</p>
+    <div class="actions"><button class="btn solid" id="betaGo">I understand</button></div>
+  </div>`;
+  document.body.appendChild(box);
+  $('#betaGo', box).onclick = () => { S.settings.betaSeen = true; save(); box.remove(); askTerms(); };
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); }, true);
+  setTimeout(() => $('#betaGo', box).focus(), 50);
+}
+
 /* ================= terms and privacy (first run) ================= */
 const TERMS_VERSION = '2026-12-11b';
 function askTerms() {
@@ -1467,7 +1486,7 @@ async function showChangelog(all) {
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'home');
   wasUser = HAD_TERMS();
-  askTerms();
+  askBeta();
   const qs = new URLSearchParams(location.search);
   if (qs.has('connected')) toast('Google Calendar connected');
   const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }
