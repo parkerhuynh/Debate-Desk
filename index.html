@@ -91,11 +91,12 @@ var u=new URL(a.href,location.href);if(u.origin!==location.origin||u.pathname===
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
 e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.href=a.href},290)});})();
 </script>
+<link rel="stylesheet" href="tour.css">
 </head>
 <body>
 <div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></div>
 <header class="rv">
-  <div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="setup.html">Get it running</a><a href="disclaimer.html">Credits</a></nav></div>
+  <div class="wrap top"><a class="brand" href="index.html"><svg viewBox="0 0 1024 1024" aria-hidden="true" class="logo" width="26" height="26"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg>Podium</a><nav class="nav" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="#tour">Tour</a><a href="#try">Try it</a><a href="setup.html">Get it running</a><a href="disclaimer.html">Credits</a><button type="button" class="kbtn" data-pal aria-label="Find anything">Find <kbd>⌘K</kbd></button></nav></div>
   <div class="wrap" id="top" style="padding-top:clamp(48px,9vw,120px);padding-bottom:clamp(40px,7vw,96px)">
     <p class="m" style="margin:0 0 18px">// aff vs neg · runs on your computer · mac + windows · free</p>
     <h1 id="title" style="position:relative;font-size:clamp(64px,14vw,184px);line-height:.88;letter-spacing:-.02em;font-weight:700;font-family:var(--disp);margin:0 0 28px"><span style="display:block"><span class="cut box">Podium.</span></span></h1>
@@ -183,85 +184,112 @@ e.preventDefault();h.classList.add('pt-leave');setTimeout(function(){location.hr
 .f:hover::before,.f:hover::after,.f.on::before,.f.on::after{opacity:1;transform:none}
 .f.on{background:var(--soft)}.f.on .k{background:var(--fg);color:var(--bg)}
 </style>
-<section class="band" id="screens">
+<section class="band" id="tour">
   <div class="wrap">
-    <p class="m" style="margin:0 0 12px">// a look inside</p>
-    <h2>What you get.</h2>
-    <p class="sub">Drawings of the main pages. Hover one to look closer.</p>
-    <div class="shots">
-      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">1 tasks</span></div>
-        <div class="vp"><div class="scr"><div class="side"><b>Tasks</b>Calendar<br>Map<br>Tracker<br>Prep<br>Cards<br>Flow</div>
-        <div class="main"><p class="m" style="margin:0 0 6px">today · 4 left</p>
-          <div class="tk"><i></i>Cut uniqueness cards for the DA<span class="tg">debate</span></div>
-          <div class="tk"><i></i>Supreme Court slides<span class="tg">school</span></div>
-          <div class="tk done"><i></i>Redo the CP 1NC shell<span class="tg">debate</span></div>
-          <div class="tk"><i></i>Flow practice round, 7 pm<span class="tg">debate</span></div>
-          <div class="tk"><i></i>Read the K lit<span class="tg">debate</span></div>
-          <p class="m" style="margin:10px 0 0;color:var(--hud)">▶ timer 00:42:18</p></div></div></div>
-        <figcaption><b>Tasks.</b> Type, press Enter, tag it and time it.</figcaption></figure>
+    <div class="tourhead">
+      <div><p class="m" style="margin:0 0 12px">// the tour</p>
+        <h2>Every page, up close.</h2>
+        <p class="sub">Real screenshots of Podium, filled with sample data. Click a page, press its key, hover to zoom, and hover the blue dots.</p></div>
+      <div class="tctl"><button type="button" class="prev" aria-label="Previous">‹</button><button type="button" class="play" aria-pressed="true">❚❚ Pause</button><button type="button" class="next" aria-label="Next">›</button></div>
+    </div>
+    <div class="win">
+      <div class="bar"><i></i><i></i><i></i><span class="m ttl" aria-live="polite">Podium</span><span class="m cnt"></span><span class="prog" aria-hidden="true"></span></div>
+      <div class="tbody"><nav class="tside" aria-label="Pages in the tour"></nav><div class="stage"></div></div>
+      <div class="tcap"></div>
+    </div>
+    <p class="m tnote">names, teams, judges and cards in these pictures are made up.</p>
+  </div>
+</section>
 
-      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">2 calendar</span></div>
-        <div class="vp"><div class="scr"><div class="side">Tasks<b>Calendar</b>Map<br>Tracker<br>Prep<br>Cards<br>Flow</div>
-        <div class="main"><p class="m" style="margin:0 0 6px">december 2026</p>
-          <div class="cal"><div>1</div><div>2</div><div>3<s>DA cards</s></div><div>4</div><div>5<s class="g">Tournament</s></div><div>6<s class="g">Tournament</s></div><div>7<s class="g">Practice</s></div><div>8</div><div>9<s>Slides due</s></div><div>10</div><div>11<s>K file</s></div><div>12</div><div>13</div><div>14<s class="g">Practice</s></div><div>15</div><div>16<s>CP shell</s></div><div>17</div><div>18</div><div>19<s class="g">Tournament</s></div><div>20</div><div>21</div></div>
-          <p class="m" style="margin:8px 0 0">■ tasks <span style="color:var(--hud)">■ google calendar</span></p></div></div></div>
-        <figcaption><b>Calendar.</b> Tasks and Google Calendar together, synced both ways.</figcaption></figure>
+<section class="band" id="try">
+  <div class="wrap">
+    <p class="m" style="margin:0 0 12px">// try it here</p>
+    <h2>Try it here.</h2>
+    <p class="sub">Small working copies of four things the app does. They run in this page and save nothing.</p>
+    <div class="demos">
 
-      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">7 research map</span></div>
-        <div class="vp"><div class="scr"><div class="side">Tasks<br>Calendar<b>Map</b>Tracker<br>Prep<br>Cards<br>Flow</div>
-        <div class="main" style="padding:0;position:relative;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:14px 14px">
-          <svg viewBox="0 0 300 230" width="100%" height="100%" style="position:absolute;inset:0" aria-hidden="true">
-            <g fill="none" stroke="currentColor" stroke-width="1"><path d="M150 48 L70 110 M150 48 L150 110 M150 48 L235 110 M70 132 L70 175 M235 132 L235 175"/></g>
-            <g font-family="ui-monospace,Menlo,monospace" font-size="9" fill="currentColor">
-              <rect x="95" y="26" width="110" height="22" fill="var(--fg)"/><text x="150" y="40" text-anchor="middle" fill="var(--bg)">Manufacturing DA</text>
-              <rect x="25" y="110" width="90" height="22" fill="var(--bg)" stroke="currentColor"/><text x="70" y="124" text-anchor="middle">Uniqueness</text>
-              <rect x="110" y="110" width="80" height="22" fill="var(--bg)" stroke="currentColor"/><text x="150" y="124" text-anchor="middle">Link</text>
-              <rect x="195" y="110" width="80" height="22" fill="var(--bg)" stroke="currentColor"/><text x="235" y="124" text-anchor="middle">Impact</text>
-              <rect x="20" y="175" width="100" height="22" fill="var(--bg)" stroke="var(--hud)" stroke-dasharray="3 2"/><text x="70" y="189" text-anchor="middle" fill="var(--hud)">+ find 2 cards</text>
-              <rect x="190" y="175" width="90" height="22" fill="var(--bg)" stroke="currentColor"/><text x="235" y="189" text-anchor="middle">Deterrence</text>
-            </g></svg></div></div></div>
-        <figcaption><b>Research map.</b> Lay out a position as boxes, with sources and to-dos on each one.</figcaption></figure>
+      <div class="demo" id="demo-flow">
+        <div class="dh"><h3>Catch the drops</h3><span class="clock" aria-live="off">8:00</span></div>
+        <div class="db">
+          <div class="mf">
+            <div><span class="m">1NC · neg</span>
+              <div class="a1">Manufacturing is growing now</div>
+              <div class="a1">Single payer raises labor costs</div>
+              <div class="a1">Industrial decline kills deterrence</div></div>
+            <div><span class="m">2AC · you</span>
+              <input aria-label="Answer to: Manufacturing is growing now" value="Non-unique: reshoring is slowing">
+              <input aria-label="Answer to: Single payer raises labor costs" placeholder="Answer it…">
+              <input aria-label="Answer to: Industrial decline kills deterrence" placeholder="Answer it…"></div>
+          </div>
+          <div class="row3"><button type="button" data-f="go">Start 2AC</button><button type="button" data-f="end">End speech</button><button type="button" data-f="reset">Reset</button></div>
+        </div>
+        <div class="df" aria-live="polite">The timer runs at 4× speed here.</div>
+      </div>
 
-      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">3 tracker</span></div>
-        <div class="vp"><div class="scr"><div class="side">Tasks<br>Calendar<br>Map<b>Tracker</b>Prep<br>Cards<br>Flow</div>
-        <div class="main"><div style="display:flex;justify-content:space-between;margin:0 0 10px"><div><p class="m" style="margin:0">this week</p><p style="margin:0;font-size:24px;font-weight:900;letter-spacing:-.03em">11h 20m</p></div><div style="text-align:right"><p class="m" style="margin:0">debate goal</p><p style="margin:0;font-size:24px;font-weight:900;letter-spacing:-.03em">8 / 10h</p></div></div>
-          <div class="bars"><span style="height:40%"><em style="height:30%"></em></span><span style="height:65%"><em style="height:20%"></em></span><span style="height:30%"></span><span style="height:80%"><em style="height:35%"></em></span><span style="height:55%"><em style="height:15%"></em></span><span style="height:20%"></span><span style="height:90%"><em style="height:25%"></em></span><span style="height:70%"><em style="height:40%"></em></span><span style="height:45%"></span><span style="height:60%"><em style="height:30%"></em></span><span style="height:35%"><em style="height:10%"></em></span><span style="height:75%"></span><span style="height:85%"><em style="height:35%"></em></span><span style="height:50%"><em style="height:20%"></em></span></div>
-          <p class="m" style="margin:8px 0 0">14 days · ■ debate <span style="color:var(--hud)">■ school</span></p></div></div></div>
-        <figcaption><b>Tracker.</b> See where your hours go and keep a weekly debate goal.</figcaption></figure>
+      <div class="demo cc" id="demo-cut">
+        <div class="dh"><h3>Cut a card</h3><span class="m">select words, then</span></div>
+        <div class="db">
+          <p class="ctag">Single payer ends job lock and boosts small business hiring</p>
+          <p class="ccite"><b>Sample 25</b> [made-up author for this demo, “Coverage and Mobility,” Example Review, 2025]</p>
+          <div class="ctext" tabindex="0">Tying health coverage to a job keeps workers in place. People who would leave to start a business or take a better offer stay because they cannot risk losing insurance for their family. A single public plan ends that lock at once: coverage follows the person, so switching jobs no longer depends on a benefits package, and small firms can hire without paying for a group plan.</div>
+          <p class="stat"></p>
+          <div class="row3"><button type="button" data-c="u">Underline</button><button type="button" data-c="h">Highlight</button><button type="button" data-c="e">Emphasis</button><button type="button" data-c="read">Read mode</button><button type="button" data-c="reset">Clear</button></div>
+        </div>
+        <div class="df">In the app the cutter works like Verbatim, and copied cards keep their formatting.</div>
+      </div>
 
-      <figure class="shot"><div class="chrome"><i></i><i></i><i></i><span class="m">9 card search</span></div>
-        <div class="vp"><div class="scr"><div class="side">Tasks<br>Calendar<br>Map<br>Tracker<br>Prep<b>Cards</b>Flow</div>
-        <div class="main"><div style="border:1px solid var(--fg);padding:5px 8px;font:11px var(--mono);margin:0 0 10px">single payer manufacturing jobs ▏</div>
-          <p style="margin:0 0 4px;font-weight:800;font-size:13px">Single payer frees employers from health costs, which boosts hiring</p>
-          <p style="margin:0 0 6px;font-size:11px;color:var(--mute)"><b style="color:var(--fg)">Author 22</b> · cite and date</p>
-          <p style="margin:0;font:11px/1.6 Georgia,serif;color:var(--mute)">Employer-sponsored coverage <u class="hl" style="color:#000">raises the cost of every new hire</u>, and that cost lands hardest on <u class="hl">manufacturers competing</u> with firms abroad that pay nothing toward health care, so …</p>
-          <p class="m" style="margin:8px 0 0;color:var(--hud)">copy card · read-through only</p></div></div></div>
-        <figcaption><b>Card search.</b> Search openCaselist, Logos and Haku, and copy cards with highlighting kept.</figcaption></figure>
+      <div class="demo" id="demo-speed">
+        <div class="dh"><h3>Speed words</h3><span class="m wpm">300 wpm</span></div>
+        <div class="db">
+          <div class="sw"><span class="guide" aria-hidden="true"></span><span class="word" aria-live="off">Ready?</span></div>
+          <div class="sw-ctl"><span>150</span><input type="range" min="150" max="450" step="10" value="300" aria-label="Words a minute"><span>450</span></div>
+          <div class="sw-meta"><span class="pos">0 of 41</span><span>read each word out loud</span></div>
+          <div class="row3"><button type="button" data-s="go">Start</button></div>
+        </div>
+        <div class="df">Drills ramps your speed up 10 words a minute at a time.</div>
+      </div>
+
+      <div class="demo" id="demo-prefs">
+        <div class="dh"><h3>Pref a judge</h3><span class="m">tiers</span></div>
+        <div class="db">
+          <div class="pj">
+            <div class="jr" data-t="1"><div>Sam Ortiz<small>Westview · fine with K</small></div><div class="tiers"><button type="button" data-t="1" class="on">1</button><button type="button" data-t="2">2</button><button type="button" data-t="3">3</button><button type="button" class="s" data-t="S">S</button></div></div>
+            <div class="jr" data-t="2"><div>Dana Whitfield<small>Harbor · tech over truth</small></div><div class="tiers"><button type="button" data-t="1">1</button><button type="button" data-t="2" class="on">2</button><button type="button" data-t="3">3</button><button type="button" class="s" data-t="S">S</button></div></div>
+            <div class="jr" data-t="3"><div>Avery Brooks<small>Bayside · lay, explain everything</small></div><div class="tiers"><button type="button" data-t="1">1</button><button type="button" data-t="2">2</button><button type="button" data-t="3" class="on">3</button><button type="button" class="s" data-t="S">S</button></div></div>
+            <div class="jr" data-t="3"><div>Casey Nguyen<small>Lakeside · theory hack</small></div><div class="tiers"><button type="button" data-t="1">1</button><button type="button" data-t="2">2</button><button type="button" data-t="3" class="on">3</button><button type="button" class="s" data-t="S">S</button></div></div>
+          </div>
+          <p class="lim" aria-live="polite"></p>
+        </div>
+        <div class="df">The app checks each tournament’s tier limits as you pref.</div>
+      </div>
+
     </div>
   </div>
 </section>
 
 
+
 <section class="band" id="inside">
   <div class="wrap">
     <p class="m" style="margin:0 0 12px">// inside</p>
-    <h2>Press 1 to 9, 0, -, = and [.</h2>
-    <p class="sub">Each key opens a page in the app, and H goes Home. Try them here too.</p>
+    <h2>Press 1 to 9, 0, -, =, [ and ].</h2>
+    <p class="sub">Each key opens a page in the app, and H goes Home. Press one here, or click a page, to see it in the tour.</p>
     <div class="grid" id="feats">
       <div class="f" data-k="H"><span class="k">H</span><h3>Home</h3><p>Today’s tasks, tournament countdowns, prep coming due and your last flow. On a tournament day your next round sits on top.</p></div>
       <div class="f" data-k="1"><span class="k">1</span><h3>Tasks</h3><p>Type, press Enter. Tag it Debate, School, Work or Personal and start a timer on it.</p></div>
       <div class="f" data-k="2"><span class="k">2</span><h3>Calendar</h3><p>Your tasks, tournaments and Google Calendar by month or week. Dated tasks sync both ways.</p></div>
       <div class="f" data-k="3"><span class="k">3</span><h3>Tracker</h3><p>Hours per day and week, a 14-day chart by category, and a weekly debate goal.</p></div>
-      <div class="f" data-k="4"><span class="k">4</span><h3>Tournaments</h3><p>Tabroom’s upcoming list, a prep checklist for each one, live pairings, records, brackets and who you might hit next.</p></div>
-      <div class="f" data-k="5"><span class="k">5</span><h3>Judge prefs</h3><p>One pref sheet per tournament: tiers with the limits checked, or ordinals. Import from Google Sheets, PDF or CSV. Every judge has a profile.</p></div>
-      <div class="f" data-k="6"><span class="k">6</span><h3>RFDs</h3><p>Log every judge’s reasons for decision. See the words that keep winning and losing you rounds, and season stats by side, argument and judge.</p></div>
-      <div class="f" data-k="7"><span class="k">7</span><h3>Research map</h3><p>A whiteboard for arguments. Link boxes, attach sources, or start from an aff, DA, CP, K, T or theory board.</p></div>
-      <div class="f" data-k="8"><span class="k">8</span><h3>Debate prep</h3><p>The topic, how each position works and how to answer it, every speech, theory, and a card cutter that works like Verbatim.</p></div>
-      <div class="f" data-k="9"><span class="k">9</span><h3>Card search</h3><p>The openCaselist archive offline, openCaselist live, or Logos and Haku. Get alerts when your opponents disclose.</p></div>
-      <div class="f" data-k="0"><span class="k">0</span><h3>Files</h3><p>Search your own Dropbox and backfile folders by tag, cite or text, and copy a card straight into your speech doc.</p></div>
-      <div class="f" data-k="-"><span class="k">-</span><h3>Engine</h3><p>Chat with Claude and the debate-engine skill to cut cards, build blocks and write theory, on your own Claude plan.</p></div>
-      <div class="f" data-k="="><span class="k">=</span><h3>Flow</h3><p>Works like a spreadsheet, times every speech and prep, flags drops, and lets your partner flow live with you.</p></div>
-      <div class="f" data-k="["><span class="k">[</span><h3>Drills</h3><p>Speed words, card drills, tongue twisters and a WPM test. Record a practice speech, mark moments and track your words a minute.</p></div>
+      <div class="f" data-k="4"><span class="k">4</span><h3>Notes</h3><p>Write anything, with headings, lists and highlights. Search every note, and import a Google Doc or Word file.</p></div>
+      <div class="f" data-k="5"><span class="k">5</span><h3>Tournaments</h3><p>Tabroom’s upcoming list, a prep checklist for each one, live pairings, records, brackets and who you might hit next.</p></div>
+      <div class="f" data-k="6"><span class="k">6</span><h3>Judge prefs</h3><p>One pref sheet per tournament: tiers with the limits checked, or ordinals. Import from Google Sheets, PDF or CSV. Every judge has a profile.</p></div>
+      <div class="f" data-k="7"><span class="k">7</span><h3>RFDs</h3><p>Log every judge’s reasons for decision. See the words that keep winning and losing you rounds, and season stats by side, argument and judge.</p></div>
+      <div class="f" data-k="8"><span class="k">8</span><h3>Research map</h3><p>A whiteboard for arguments. Link boxes, attach sources, or start from an aff, DA, CP, K, T or theory board.</p></div>
+      <div class="f" data-k="9"><span class="k">9</span><h3>Debate prep</h3><p>The topic, how each position works and how to answer it, every speech, theory, and a card cutter that works like Verbatim.</p></div>
+      <div class="f" data-k="0"><span class="k">0</span><h3>Card search</h3><p>The openCaselist archive offline, openCaselist live, or Logos and Haku. Get alerts when your opponents disclose.</p></div>
+      <div class="f" data-k="-"><span class="k">-</span><h3>Files</h3><p>Search your own Dropbox and backfile folders by tag, cite or text, and copy a card straight into your speech doc.</p></div>
+      <div class="f" data-k="="><span class="k">=</span><h3>Engine</h3><p>Chat with Claude and the debate-engine skill to cut cards, build blocks and write theory, on your own Claude plan.</p></div>
+      <div class="f" data-k="["><span class="k">[</span><h3>Flow</h3><p>Works like a spreadsheet, times every speech and prep, flags drops, and lets your partner flow live with you.</p></div>
+      <div class="f" data-k="]"><span class="k">]</span><h3>Drills</h3><p>Speed words, card drills, tongue twisters and a WPM test. Record a practice speech, mark moments and track your words a minute.</p></div>
     </div>
   </div>
 </section>
@@ -374,5 +402,6 @@ if(reduce)draw();else loop();
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(buildTitle,reduce?0:3300));
 })();
 </script>
+<script src="tour.js" defer></script>
 </body>
 </html>
