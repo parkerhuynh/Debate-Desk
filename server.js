@@ -475,6 +475,11 @@ async function handleApi(req, res, u) {
 
   if (p === '/api/tabroom/rounds' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRounds(b.link)); }
   if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
+  if (p === '/api/tabroom/results' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabResults(b.tourn, b.round)); }
+  if (p === '/api/tabroom/entries' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEntries(b.tourn, b.event)); }
+  if (p === '/api/tabroom/status' && m === 'GET') return send(res, 200, tabStatus());
+  if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
+  if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
   if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
@@ -942,22 +947,75 @@ async function cardToCM(card) {
 }
 
 /* ---------------- Tabroom: a tournament's rounds and pairings from its public postings ---------------- */
-// Tabroom's pairings pages are public; entries and results need a login, so winners are still clicked in Podium.
-async function tabGet(p) {
+// Pairings pages are public. Entries and results need a login: if you sign in, Podium keeps only Tabroom's
+// session cookie (in data/, readable by you alone), never your password, and only ever reads pages.
+const TAB_SESSION = path.join(DATA, 'tabroom-session.json');
+const TAB_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36 Podium';
+let tabJar = null;
+const tabSess = () => (tabJar = tabJar || readJSONSync(TAB_SESSION));
+const tabSignedIn = () => !!Object.keys(tabSess().cookies || {}).length;
+function tabTakeCookies(r, jar) {
+  const list = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : (r.headers.get('set-cookie') ? r.headers.get('set-cookie').split(/,(?=\s*[\w-]+=)/) : []);
+  for (const c of list) {
+    const [nv, ...attrs] = c.split(';'), i = nv.indexOf('='); if (i < 1) continue;
+    const n = nv.slice(0, i).trim(), v = nv.slice(i + 1).trim();
+    const exp = attrs.map(a => a.trim()).find(a => /^expires=/i.test(a)), age = attrs.map(a => a.trim()).find(a => /^max-age=/i.test(a));
+    const gone = !v || v === 'deleted' || (age && +age.split('=')[1] <= 0) || (exp && Date.parse(exp.split('=').slice(1).join('=')) < Date.now());
+    if (gone) delete jar[n]; else jar[n] = v;
+  }
+}
+const tabCookie = jar => Object.entries(jar).map(([k, v]) => k + '=' + v).join('; ');
+async function tabGet(p, opt = {}) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+  const sess = opt.jar ? null : tabSess(), jar = opt.jar || (sess.cookies ? { ...sess.cookies } : {});
   try {
-    let at = new URL(p, 'https://www.tabroom.com/'), r;
-    for (let hop = 0; hop < 5; hop++) {
-      r = await fetch(at, { signal: ac.signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36 Podium', 'Accept': 'text/html' } });
+    let at = new URL(p, 'https://www.tabroom.com/'), r, method = opt.form ? 'POST' : 'GET', body = opt.form ? new URLSearchParams(opt.form).toString() : undefined;
+    for (let hop = 0; hop < 6; hop++) {
+      const headers = { 'User-Agent': TAB_UA, 'Accept': 'text/html' };
+      if (Object.keys(jar).length) headers.Cookie = tabCookie(jar);
+      if (body) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; headers.Origin = 'https://www.tabroom.com'; headers.Referer = 'https://www.tabroom.com/user/login/login.mhtml'; }
+      r = await fetch(at, { signal: ac.signal, redirect: 'manual', method, body, headers });
+      tabTakeCookies(r, jar);
       const loc = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!loc) break;
-      at = new URL(loc, at); if (at.hostname !== 'www.tabroom.com' && at.hostname !== 'tabroom.com') return { error: 'Tabroom sent Podium somewhere else.' };
-      if (/\/user\/login/.test(at.pathname)) return { error: 'Tabroom needs a login for that page.' };
+      at = new URL(loc, at); method = 'GET'; body = undefined;
+      if (at.hostname !== 'www.tabroom.com' && at.hostname !== 'tabroom.com') return { error: 'Tabroom sent Podium somewhere else.' };
+      if (/\/user\/login\/login/.test(at.pathname)) {
+        if (opt.form) return { error: decodeEnt(at.searchParams.get('err') || '') || 'Tabroom didn’t take that email and password.', login: true };
+        if (sess && sess.cookies && Object.keys(sess.cookies).length) { tabSignOut(true); return { error: 'Your Tabroom sign-in ran out. Sign in again in Tournaments.', login: true, expired: true }; }
+        return { error: 'Tabroom needs a login for that page. Sign in to Tabroom in Tournaments to get it.', login: true };
+      }
     }
+    if (sess && sess.cookies && Object.keys(sess.cookies).length && tabCookie(jar) !== tabCookie(sess.cookies)) { sess.cookies = jar; try { writeJSON(TAB_SESSION, sess); } catch { } }
     if (!r.ok) return { error: `Tabroom answered ${r.status}.` };
-    return { html: await r.text(), url: at.href };
+    return { html: await r.text(), url: at.href, jar };
   } catch (e) { return { error: e.name === 'AbortError' ? 'Tabroom took too long to answer.' : 'Couldn’t reach Tabroom.' }; }
   finally { clearTimeout(t); }
 }
+// Sign in with the same form tabroom.com uses. The password goes to Tabroom and nowhere else.
+async function tabSignIn(user, pass) {
+  user = String(user || '').trim(); pass = String(pass || '');
+  if (!user || !pass) return { error: 'Type your Tabroom email and password.' };
+  const jar = {}, pg = await tabGet('/user/login/login.mhtml', { jar });
+  if (pg.error) return pg;
+  const form = {};
+  const f = (pg.html.match(/<form\b[^>]*login_save[\s\S]*?<\/form>/i) || [pg.html])[0];
+  for (const m of f.matchAll(/<input\b[^>]*>/gi)) { const a = htmlAttrs(m[0]); if ((a.type || '').toLowerCase() === 'hidden' && a.name) form[a.name] = decodeEnt(a.value || ''); }
+  form.username = user; form.password = pass;
+  const r = await tabGet('/user/login/login_save.mhtml', { jar, form });
+  if (r.error) return r;
+  if (!Object.keys(jar).length || /name=["']password["']/i.test(r.html) && /login_save/.test(r.html)) return { error: 'Tabroom didn’t take that email and password.' };
+  const who = stripTags((r.html.match(/<span[^>]*class="[^"]*(?:username|name)[^"]*"[^>]*>([\s\S]*?)<\/span>/i) || [])[1] || '');
+  tabJar = { cookies: jar, user: user.replace(/^(.).*(@.*)$/, '$1…$2'), name: who.slice(0, 60), at: Date.now() };
+  writeJSON(TAB_SESSION, tabJar);
+  return tabStatus();
+}
+function tabSignOut(quiet) {
+  const had = tabSignedIn(), jar = { ...(tabSess().cookies || {}) };
+  tabJar = {}; try { fs.unlinkSync(TAB_SESSION); } catch { }
+  if (had && !quiet) tabGet('/user/login/logout.mhtml', { jar }).catch(() => { }); // ends the session on Tabroom too
+  return tabStatus();
+}
+const tabStatus = () => { const s = tabSess(); return tabSignedIn() ? { signedIn: true, user: s.user || '', name: s.name || '', at: s.at || 0 } : { signedIn: false }; };
 const tabId = s => { const m = String(s || '').match(/tourn_id=(\d+)/) || String(s || '').match(/^\s*(\d{3,9})\s*$/); return m ? m[1] : ''; };
 // The tournament's name and every round it has posted, as "CX Round 1" and so on.
 async function tabRounds(link) {
@@ -970,7 +1028,12 @@ async function tabRounds(link) {
   }
   const name = stripTags((h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/) || [])[1]) || '';
   if (!rounds.length) return { error: 'No rounds are posted on Tabroom for that tournament yet.', id, name };
-  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))] };
+  // Each event's links sit in a block whose id is the event's id: entries pages need it.
+  const eventIds = {};
+  for (const m of h.matchAll(/<div\b[^>]*\beventListing\b[^>]*\bid="(\d+)"[^>]*>([\s\S]*?)<\/div>/g)) {
+    const r = m[2].match(/round_id=\d+[^>]*>([\s\S]*?)<\/a>/); if (r) eventIds[stripTags(r[1]).split(' ')[0]] = m[1];
+  }
+  return { id, name, rounds, events: [...new Set(rounds.map(r => r.event))], eventIds, signedIn: tabSignedIn() };
 }
 async function tabRound(tid, rid) {
   if (!/^\d+$/.test(String(tid)) || !/^\d+$/.test(String(rid))) return { error: 'Bad round.' };
@@ -991,6 +1054,57 @@ async function tabRound(tid, rid) {
     pairs.push({ aff, neg, room, judge: [...new Set(judges)].join(', ') || (cell(ji) === 'No Code' ? '' : cell(ji)) });
   }
   return { pairs, flip, elim: /elimination round|this round is the final/i.test(h) };
+}
+// A table's header names and body rows (cells as HTML).
+function tabTable(h, want) {
+  for (const tb of h.match(/<table\b[\s\S]*?<\/table>/g) || []) {
+    const head = [...tb.matchAll(/<th\b[\s\S]*?<\/th>/g)].map(m => stripTags(m[0]).toLowerCase());
+    if (want && !want(head)) continue;
+    const rows = ((tb.match(/<tbody[\s\S]*?<\/tbody>/) || [tb])[0].match(/<tr\b[\s\S]*?<\/tr>/g) || []).map(tr => [...tr.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1])).filter(r => r.length);
+    return { head, rows };
+  }
+  return { head: [], rows: [] };
+}
+const AFF_W = /^(aff|pro|gov|prop|affirmative|government|proposition)$/i, NEG_W = /^(neg|con|opp|negative|opposition)$/i;
+// Winners and ballots for one round (needs the sign-in).
+async function tabResults(tid, rid) {
+  if (!/^\d+$/.test(String(tid)) || !/^\d+$/.test(String(rid))) return { error: 'Bad round.' };
+  if (!tabSignedIn()) return { error: 'Sign in to Tabroom to get results.', login: true };
+  const g = await tabGet(`/index/tourn/results/round_results.mhtml?tourn_id=${tid}&round_id=${rid}`); if (g.error) return g;
+  const { head, rows } = tabTable(g.html, hd => hd.some(c => /^(aff|pro|gov|prop|entry|team|neg|con)/.test(c)));
+  const col = re => head.findIndex(c => re.test(c));
+  let ai = col(/^(aff|pro|gov|prop)\b(?!.*(pt|point|spk|speak|rank))/), ni = col(/^(neg|con|opp)\b(?!.*(pt|point|spk|speak|rank))/);
+  if (ai < 0 || ni < 0) { const e = head.map((c, i) => /entry|team|^$/.test(c) ? i : -1).filter(i => i >= 0); ai = e[0] ?? 0; ni = e[1] ?? 1; }
+  const ap = col(/^(aff|pro|gov).*(pt|point|spk|speak)/), np = col(/^(neg|con|opp).*(pt|point|spk|speak)/);
+  const out = [];
+  for (const td of rows) {
+    const cell = i => i >= 0 && td[i] != null ? stripTags(td[i]) : '';
+    const aff = cell(ai), neg = cell(ni); if (!aff || !neg) continue;
+    let a = 0, n = 0;
+    td.forEach((c, i) => {
+      if (i === ai || i === ni) return;
+      for (const w of stripTags(c.replace(/<(br|div|p|span|td)\b/gi, ' $&')).split(/[\s,;|/]+/)) { if (AFF_W.test(w)) a++; else if (NEG_W.test(w)) n++; }
+      const named = stripTags(c).trim(); if (named === aff) a++; else if (named === neg) n++;
+    });
+    const rec = td.map(c => stripTags(c)).join(' ').match(/\b([0-3])\s*-\s*([0-3])\b/);
+    if (!a && !n) continue;
+    const win = a > n ? 'A' : n > a ? 'N' : ''; if (!win) continue;
+    const r = { aff, neg, win, ballots: rec ? `${Math.max(+rec[1], +rec[2])}-${Math.min(+rec[1], +rec[2])}` : (a + n > 1 ? `${Math.max(a, n)}-${Math.min(a, n)}` : '') };
+    const pts = i => { const v = cell(i).match(/\d{2}(\.\d+)?/g); return v ? +(v.map(Number).filter(x => x >= 20 && x <= 30).reduce((s, x, _, l) => s + x / l.length, 0)).toFixed(1) || null : null; };
+    if (ap >= 0 || np >= 0) r.spk = { aff: pts(ap) || '', neg: pts(np) || '' };
+    out.push(r);
+  }
+  return { results: out };
+}
+// Every entry in an event, with its school (needs the sign-in).
+async function tabEntries(tid, eid) {
+  if (!/^\d+$/.test(String(tid)) || !/^\d+$/.test(String(eid))) return { error: 'Bad event.' };
+  if (!tabSignedIn()) return { error: 'Sign in to Tabroom to get entries.', login: true };
+  const g = await tabGet(`/index/tourn/fields.mhtml?tourn_id=${tid}&event_id=${eid}`); if (g.error) return g;
+  const { head, rows } = tabTable(g.html, hd => hd.some(c => /school|institution/.test(c)));
+  const si = head.findIndex(c => /school|institution/.test(c)), ci = [/^code$/, /code/, /^entry$/].map(re => head.findIndex(c => re.test(c))).find(i => i >= 0) ?? -1, ni = head.findIndex(c => /^name|entry name|competitors?/.test(c));
+  const entries = rows.map(td => { const c = i => i >= 0 && td[i] != null ? stripTags(td[i]) : ''; return { code: c(ci >= 0 ? ci : ni), name: c(ni), school: c(si) }; }).filter(e => e.code);
+  return { entries };
 }
 
 /* ---------------- Engine: talk to Claude Code with the debate-engine skill ---------------- */

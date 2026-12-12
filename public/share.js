@@ -173,7 +173,7 @@ function applyFlat(f, set, del) {
   if ('o' in set) {
     const order = set.o || [];
     f.sheets = order.map(id => sheet(id));
-    if (!f.sheets.length) f.sheets.push(newSheet('Case', 'A'));
+    if (!f.sheets.length) f.sheets.push(newSheet('Advantage 1', 'A'));
     structural = true;
   }
   return structural;
@@ -217,7 +217,7 @@ function finishJoin(first) {
     // your own round for the same debate, shared with your partner
     const mine = { id: uid(), created: Date.now(), format: first.format, layout: first.layout, cur: 0, prep: {},
       tournament: first.tournament || '', round: first.round || '', opp: first.opp || '', judge: first.judge || '', date: first.date || today(), side: first.side,
-      owner: shareName(), share: j.code, sheets: [newSheet('Case', first.side === 'N' ? 'N' : 'A')] };
+      owner: shareName(), share: j.code, sheets: [first.side === 'N' ? newSheet('Off-case 1', 'N') : newSheet('Advantage 1', 'A')] };
     flows().push(mine); SH.shadow[mine.id] = flatFlow(mine); save();
     shareSend(j.code, { t: 'flow', flow: mine });
     target = mine;

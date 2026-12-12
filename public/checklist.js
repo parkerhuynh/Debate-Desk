@@ -3,9 +3,9 @@
 // hand it in, add a note or link to where it is, and add parts of your own.
 const FILE_TYPES = [
   ['1ac', '1AC', ['Plan text', 'Inherency', 'Advantage 1: uniqueness', 'Advantage 1: internal link', 'Advantage 1: impact', 'Advantage 2', 'Solvency', 'Framing']],
-  ['da', 'Disad (DA)', ['Uniqueness', 'Link', 'Internal link', 'Impact']],
-  ['cp', 'Counterplan (CP)', ['CP text', 'Solvency', 'Net benefit']],
-  ['k', 'Kritik (K)', ['Link', 'Impact', 'Alternative', 'Framework']],
+  ['da', 'Disad (DA)', ['1NC shell', 'Uniqueness', 'Link', 'Internal link', 'Impact']],
+  ['cp', 'Counterplan (CP)', ['1NC shell', 'Solvency', 'Net benefits', 'Perms/theory']],
+  ['k', 'Kritik (K)', ['1NC shell', 'Link', 'Impact', 'Alternative', 'Perms/theory']],
   ['t', 'Topicality (T)', ['Interpretation', 'Violation', 'Standards', 'Voters']],
   ['theory', 'Theory', ['Interpretation', 'Violation', 'Standards', 'Voters']],
   ['case', 'Case neg', ['Solvency', 'Advantage answers', 'Impact defense', 'Case turns']],

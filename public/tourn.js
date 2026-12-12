@@ -105,6 +105,7 @@ function tNext(t, st, code) {
 
 /* --- drawing it --- */
 function renderTourn() {
+  if (!ui.tabAuth) { ui.tabAuth = { signedIn: false }; api('GET', '/api/tabroom/status').then(s => { ui.tabAuth = s; if (ui.view === 'tourn' && s.signedIn) renderTourn(); }).catch(() => { }); }
   const v = $('#v-tourn'), list = tourns();
   if (tu.id && tu.id !== 'season' && !tcur()) tu.id = '';
   if (!tu.id && list.length) tu.id = list[0].id;
@@ -126,6 +127,7 @@ function tBodyHTML(t) {
       ${me ? `<div class="tnstat me"><b>${me.w}–${me.l}</b><span>${esc(t.me)} · ${ordinal(st.indexOf(me) + 1)}</span></div>` : ''}
       <span class="grow"></span>
       ${t.tabroom ? `<span class="lbl">${t.syncing ? 'Syncing with Tabroom…' : t.tabroom.at ? 'Tabroom ' + tAgo(t.tabroom.at) : ''}</span><button class="btn" data-tn="tabsync" ${t.syncing ? 'disabled' : ''}>Sync from Tabroom</button>` : '<button class="link" data-tn="edit">Link Tabroom</button>'}
+      ${t.tabroom ? `<button class="link" data-tn="tablogin">${ui.tabAuth && ui.tabAuth.signedIn ? 'Tabroom: signed in' : 'Sign in to Tabroom'}</button>` : ''}
       <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
       <button class="link" data-tn="edit">Details</button>
     </div>
@@ -143,7 +145,7 @@ function tFlowFor(t, r, p) {
 function tRoundsHTML(t) {
   const rs = t.rounds || [];
   return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add a round by hand</button>
-      <span class="note">${t.tabroom ? 'Pairings come from Tabroom as they’re posted (every 5 minutes while this page is open, or press Sync from Tabroom). Tabroom keeps results behind a login, so click who won here.' : 'On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here. Or link the tournament in Details to pull pairings on their own.'}</span></div>
+      <span class="note">${t.tabroom ? 'Pairings come from Tabroom as they’re posted (every 5 minutes while this page is open, or press Sync from Tabroom). ' + (ui.tabAuth && ui.tabAuth.signedIn ? 'You’re signed in to Tabroom, so winners, ballots and schools come in too.' : 'Tabroom keeps results behind a login: sign in to Tabroom to get them, or click who won here.') : 'On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here. Or link the tournament in Details to pull pairings on their own.'}</span></div>
     ${rs.length ? '' : '<div class="empty">No rounds yet.</div>'}
     ${rs.slice().reverse().map(r => `<div class="tnround" data-tr="${r.id}">
       <div class="tnrh"><b>${esc(r.name)}</b>${r.elim ? '<span class="chip on">elim</span>' : ''}<span class="lbl">${r.pairs.filter(p => p.win).length}/${r.pairs.length} decided</span>
@@ -370,15 +372,83 @@ async function tSync(t, quiet) {
         for (const c of [p.aff, p.neg]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
       }
     }
+    // Signed in: schools for every entry, then winners and ballots for rounds still missing them.
+    let filled = 0;
+    if (r.signedIn) {
+      ui.tabAuth = { ...(ui.tabAuth || {}), signedIn: true };
+      const eid = (r.eventIds || {})[ev];
+      if (eid && Date.now() - (t.tabroom.entAt || 0) > 6 * 3600000) {
+        const en = await api('POST', '/api/tabroom/entries', { tourn: t.tabroom.id, event: eid });
+        if (en.expired) tabExpired();
+        else if (en.entries) {
+          for (const e of en.entries) { const have = t.teams.find(x => x.code === e.code); if (have) { if (e.school) have.school = e.school; } else t.teams.push({ code: e.code, school: e.school }); }
+          t.tabroom.entAt = Date.now();
+        }
+      }
+      let asked = 0;
+      for (const rd of t.rounds.filter(x => x.tab && x.pairs.some(p => !p.win))) {
+        if (asked++ >= 8 || !ui.tabAuth.signedIn) break;
+        const rs = await api('POST', '/api/tabroom/results', { tourn: t.tabroom.id, round: rd.tab });
+        if (rs.expired) { tabExpired(); break; }
+        for (const x of rs.results || []) {
+          const p = rd.pairs.find(q => (q.aff === x.aff && q.neg === x.neg) || (q.aff === x.neg && q.neg === x.aff)); if (!p || p.win) continue;
+          const swap = p.aff !== x.aff;
+          p.win = swap ? (x.win === 'A' ? 'N' : 'A') : x.win; if (x.ballots) p.ballots = x.ballots;
+          if (x.spk) p.spk = swap ? { aff: x.spk.neg, neg: x.spk.aff } : { aff: x.spk.aff, neg: x.spk.neg };
+          p.fromTab = true; filled++;
+        }
+      }
+    }
     // Tabroom's order: prelims, then elims
     const order = mine.map(x => x.id); t.rounds.sort((a, b) => (a.tab ? order.indexOf(a.tab) : 999) - (b.tab ? order.indexOf(b.tab) : 999));
     t.tabroom.at = Date.now(); save();
-    if (!quiet || added) toast(added || rounds ? `From Tabroom: ${rounds ? rounds + ' new round' + (rounds === 1 ? '' : 's') + ', ' : ''}${added} new debate${added === 1 ? '' : 's'}` : 'Up to date with Tabroom', 4000);
+    if (!quiet || added || filled) toast(added || rounds || filled ? `From Tabroom: ${[rounds ? rounds + ' new round' + (rounds === 1 ? '' : 's') : '', added ? added + ' new debate' + (added === 1 ? '' : 's') : '', filled ? filled + ' result' + (filled === 1 ? '' : 's') : ''].filter(Boolean).join(', ')}` : 'Up to date with Tabroom', 4000);
   } catch { if (!quiet) toast('Couldn’t reach Tabroom'); }
   finally { t.syncing = false; if (ui.view === 'tourn') tRepaint(); }
 }
 // While a linked tournament is open, check Tabroom for new pairings every 5 minutes.
 setInterval(() => { const t = ui.view === 'tourn' && tcur(); if (t && t.tabroom && t.tabroom.event && !document.hidden && Date.now() - (t.tabroom.at || 0) > 5 * 60000) tSync(t, true); }, 30000);
+
+function tabExpired() { if (ui.tabAuth && ui.tabAuth.signedIn) toast('Your Tabroom sign-in ran out. Sign in again to keep getting results.', 7000); ui.tabAuth = { signedIn: false }; }
+// Sign in to Tabroom: the password goes straight to Tabroom; Podium keeps only the session on this computer.
+async function openTabLogin(t) {
+  const s = ui.tabAuth = await api('GET', '/api/tabroom/status').catch(() => ui.tabAuth || { signedIn: false });
+  if (s.signedIn) {
+    openDrawer(`<div class="lbl">Tabroom</div><h2>Signed in to Tabroom</h2>
+      <p>${esc(s.name || s.user || 'Your account')}${s.at ? ` · since ${esc(new Date(s.at).toLocaleDateString())}` : ''}</p>
+      <p class="note">Linked tournaments get winners, ballots, speaks (when Tabroom shows them) and every entry’s school. Podium only reads pages and checks every 5 minutes while Tournaments is open.</p>
+      <div class="actions"><button class="btn solid" data-tl="sync">Sync now</button><button class="btn" data-tl="out">Sign out of Tabroom</button></div>`, 'tablogin');
+  } else {
+    openDrawer(`<div class="lbl">Tabroom</div><h2>Sign in to Tabroom</h2>
+      <p class="note">Optional. Pairings already come in without it. Signing in adds results (winners, ballots, speaks) and schools.</p>
+      <form id="tlForm" autocomplete="on">
+        <label><span class="lbl">Tabroom email</span><input name="user" type="email" autocomplete="username" required></label>
+        <label><span class="lbl">Password</span><input name="pass" type="password" autocomplete="current-password" required></label>
+        <div class="actions"><button class="btn solid">Sign in</button></div>
+        <p id="tlMsg" class="note" role="status"></p>
+      </form>
+      <details class="note"><summary>What Podium does with this</summary>
+        <ul><li>Your password goes straight to tabroom.com and is never saved.</li>
+        <li>Podium keeps only Tabroom’s sign-in session, in a file on this computer only you can read. Team sync never sends it.</li>
+        <li>Podium only reads pages: it never changes anything on Tabroom. It checks your linked tournaments every 5 minutes while Tournaments is open.</li>
+        <li>Sign out here any time to delete the session. Tabroom can change its pages, so a result may still need a click.</li></ul></details>`, 'tablogin');
+    const fm = $('#tlForm');
+    fm.addEventListener('submit', async e => {
+      e.preventDefault(); const b = fm.querySelector('button'); b.disabled = true; $('#tlMsg').textContent = 'Signing in…';
+      const r = await api('POST', '/api/tabroom/signin', { user: fm.user.value, pass: fm.pass.value }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }));
+      fm.pass.value = ''; b.disabled = false;
+      if (r.error) { $('#tlMsg').textContent = r.error; return; }
+      ui.tabAuth = r; closeDrawer(); toast('Signed in to Tabroom'); tRepaint();
+      if (t && t.tabroom) { t.tabroom.entAt = 0; tSync(t); }
+    });
+    fm.user.focus();
+  }
+  drawer.onclick = async e => {
+    const a = e.target.closest('[data-tl]')?.dataset.tl; if (!a) return;
+    if (a === 'sync') { closeDrawer(); if (t) tSync(t); }
+    if (a === 'out') { ui.tabAuth = await api('POST', '/api/tabroom/signout').catch(() => ({ signedIn: false })); closeDrawer(); toast('Signed out of Tabroom'); tRepaint(); }
+  };
+}
 
 // One place to delete tournaments and flows.
 function openManage(which) {
@@ -435,6 +505,7 @@ document.addEventListener('click', e => {
   if (!t) return;
   if (act === 'edit') return tEdit(t);
   if (act === 'tabsync') return tSync(t);
+  if (act === 'tablogin') return openTabLogin(t);
   if (act === 'deltourn') { if (!confirm(`Delete ${t.name} and its results?`)) return; S.tourns = tourns().filter(x => x !== t); tu.id = ''; save(); closeDrawer(); return renderTourn(); }
   if (act === 'entries') return tPasteEntries(t);
   if (act === 'paste') return tPastePairings(t, false);

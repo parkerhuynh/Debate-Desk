@@ -1,4 +1,10 @@
 [
+  { "v": "2.0.2", "date": "2026-12-12", "items": [
+    "Sign in to Tabroom (optional, on a linked tournament): results come in on their own, with winners, ballots, speaks when Tabroom shows them, and every entry's school. Your password goes straight to Tabroom and is never saved. Podium keeps only the sign-in session on this computer, never shares it through Team sync, only reads pages, and Sign out of Tabroom deletes it.",
+    "Flow: rename an advantage or off-case sheet by typing right on its tab. Enter goes back to the flow, Esc undoes. Double-click a tab for its other options.",
+    "No more Case sheets: a new round with no advantages starts on Advantage 1. Empty Case sheets in old rounds are removed, and ones with writing become Advantage 1.",
+    "File checklist parts for the neg: DA is 1NC shell, uniqueness, link, internal link, impact. CP is 1NC shell, solvency, net benefits, perms/theory. K is 1NC shell, link, impact, alternative, perms/theory."
+  ]},
   { "v": "2.0.1", "date": "2026-12-12", "items": [
     "Tournaments sync with Tabroom: paste the tournament's Tabroom link, pick your event, and each round's pairings come in on their own as they're posted (checked every 5 minutes while the page is open, or press Sync from Tabroom). Results you've entered stay. Tabroom keeps results behind a login, so you still click who won.",
     "Manage, on the Tournaments and Flow pages: every tournament and flow in one list, to delete one or several at once.",

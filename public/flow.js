@@ -56,7 +56,7 @@ function migrateBlock(f) {
   }
   f.layout = 2;
 }
-const SHEET_KINDS = [['Case', 'A'], ['Advantage', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
+const SHEET_KINDS = [['Advantage', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
 const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
 const ALT = navigator.platform.startsWith('Mac') ? '⌥' : 'Alt+';
 
@@ -181,7 +181,18 @@ Object.assign(ICONS, {
 });
 
 const fmt = f => FLOW_FORMATS[f.format] || FLOW_FORMATS.hs;
-const flows = () => { const a = (S.flows = S.flows || []); a.forEach(migrateBlock); return a; };
+// Case sheets are gone: drop empty ones, rename ones with writing to an advantage.
+function migrateCase(f) {
+  if (!f.sheets || !f.sheets.some(s => s.name === 'Case')) return;
+  const empty = s => !Object.values(s.cells || {}).some(t => String(t).trim());
+  for (const s of [...f.sheets]) {
+    if (s.name !== 'Case') continue;
+    if (empty(s) && f.sheets.length > 1) { f.sheets.splice(f.sheets.indexOf(s), 1); continue; }
+    let n = 'Advantage 1', k = 2; while (f.sheets.some(x => x.name === n)) n = 'Advantage ' + k++;
+    s.name = n;
+  }
+}
+const flows = () => { const a = (S.flows = S.flows || []); a.forEach(f => { migrateBlock(f); migrateCase(f); }); return a; };
 const curFlow = () => flows().find(f => f.id === ui.flowId) || flows()[0] || null;
 const curSheet = f => { const sh = f && (f.sheets.find(s => s.id === ui.sheetId) || f.sheets[0]); return sh && normSheet(sh); };
 const visCols = (f, sh) => fmt(f).cols.map((c, i) => i).filter(i => !(sh.start === 'N' && i === 0));
@@ -300,8 +311,8 @@ function renderFlow() {
       <div class="sr" id="fAnnounce" aria-live="assertive"></div>
     </div>
     <div class="sheettabs" role="tablist" aria-label="Sheets">
-      ${f.sheets.map(s => `<button role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="Double-click for sheet options">${esc(s.name)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</button>`).join('')}
-      <span class="addsheet">${SHEET_KINDS.filter(([n]) => n !== 'Case').map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
+      ${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
+      <span class="addsheet">${SHEET_KINDS.map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
       <span class="grow"></span>
       <button class="link" data-fa="sheetmenu">Sheet options</button>
     </div>
@@ -798,7 +809,7 @@ function openRoundForm(f) {
     const vals = { tournament: fm.tournament.value.trim(), round: fm.round.value.trim(), opp: fm.opp.value.trim(), judge: fm.judge.value.trim(), date: fm.date.value, side };
     if (isNew) {
       const advs = $$('#advList input', fm).map(i => i.value.trim()).filter(Boolean);
-      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Case', 'A')] };
+      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Advantage 1', 'A')] };
       flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
     } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
     save(); closeDrawer(); renderFlow();
@@ -1013,6 +1024,7 @@ function bindGridPointer(v) {
   document.addEventListener('pointerup', end);
   document.addEventListener('pointercancel', end);
   v.addEventListener('dblclick', e => {
+    if (e.target.closest('[data-shname]')) return;
     if (e.target.closest('[data-sheet]')) return openSheetMenu();
     if (e.target.closest('.rsz')) { const th = e.target.closest('th'), sh = curSheet(curFlow()); delete sh.widths[e.target.dataset.rsz]; save(); rerenderGrid(); return; }
     const td = e.target.closest('td.fcell'); if (!td || ui.fedit) return;
@@ -1041,7 +1053,8 @@ function bindGridPointer(v) {
     const ft = e.target.closest('[data-ft]'); if (ft) { tool(ft.dataset.ft); const g = gridEl(); g && g.focus({ preventScroll: true }); return; }
     const sp = e.target.closest('[data-sp]'); if (sp) return setSpeech(+sp.dataset.sp);
     const ds = e.target.closest('[data-delsheet]'); if (ds) { const f = curFlow(); deleteSheet(f, f.sheets.find(x => x.id === ds.dataset.delsheet)); return; }
-    const st = e.target.closest('[data-sheet]'); if (st) { ui.sheetId = st.dataset.sheet; renderFlow(); return; }
+    if (e.target.closest('[data-shname]')) { if (Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; e.target.blur(); openSheetMenu(); } return; } // second click of a double-click that switched tabs
+    const st = e.target.closest('[data-sheet]'); if (st) { if (st.dataset.sheet === ui.sheetId && Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; return openSheetMenu(); } if (ui.sheetId !== st.dataset.sheet) ui.tabSwitched = Date.now(); ui.sheetId = st.dataset.sheet; renderFlow(); return; }
     const as = e.target.closest('[data-addsheet]');
     if (as) {
       const f = curFlow(), base = as.dataset.addsheet; let name = base === 'Advantage' ? 'Advantage 1' : base, k = 2;
@@ -1065,9 +1078,21 @@ function bindGridPointer(v) {
     if (e.target.id === 'gridScroll') return onGridKey(e);
     if (e.target.classList.contains('ct')) return onEditKey(e);
     if (e.target.id === 'fInput') return onBarKey(e);
+    if (e.target.matches('[data-shname]')) {
+      if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); const g = gridEl(); g && g.focus({ preventScroll: true }); }
+      if (e.key === 'Escape') { const sh = curSheet(curFlow()); e.target.value = sh.name; e.target.blur(); }
+      e.stopPropagation();
+    }
+  });
+  v.addEventListener('change', e => {
+    if (!e.target.matches('[data-shname]')) return;
+    const f = curFlow(), sh = curSheet(f), n = e.target.value.trim();
+    if (n && n !== sh.name) { sh.name = n; flowEdited(); }
+    renderFlow();
   });
   v.addEventListener('input', e => {
     const el = e.target;
+    if (el.matches('[data-shname]')) { el.size = Math.max(4, el.value.length); return; }
     if (el.classList.contains('ct') && ui.fedit) {
       const sh = curSheet(curFlow()), t = readCell(el);
       if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k];

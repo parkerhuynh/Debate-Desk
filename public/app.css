@@ -944,3 +944,6 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .fcpname:hover{border-color:color-mix(in srgb,var(--fg) 20%,transparent)}
 .fcpname:focus{border-color:var(--fg);outline:none;background:var(--bg)}
 .fcpart.done .fcpname{text-decoration:line-through;opacity:.55}
+.stab .stabname{font:inherit;color:inherit;background:transparent;border:none;border-bottom:1px dashed currentColor;padding:0;margin:0;outline:none;min-width:4ch;cursor:text}
+.stab .stabname:focus{border-bottom-style:solid}
+#tlForm label{display:block;margin:0 0 14px}
