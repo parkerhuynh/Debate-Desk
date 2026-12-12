@@ -1,4 +1,7 @@
 [
+  { "v": "2.4.1", "date": "2026-12-12", "items": [
+    "Updated Terms of Service and Privacy Policy: they now cover Tabroom sign-in, the openCaselist website sign-in, disclosure alerts, Google Sheets import, team sync of judge prefs and RFDs, and where recordings are saved and shared. You'll be asked to agree once more."
+  ]},
   { "v": "2.4.0", "date": "2026-12-12", "items": [
     "Judge profiles: everything on one judge on one page: your rounds in front of them, what they said, how they vote, where you've preffed them and your notes. Click a judge's name in Tournaments, Judge prefs or RFDs.",
     "Round prep sheet: an opponent and a judge on one printable page, with your history against both and your blocks for what they run.",

@@ -1598,7 +1598,7 @@ function askBeta() {
 }
 
 /* ================= terms and privacy (first run) ================= */
-const TERMS_VERSION = '2026-12-11b';
+const TERMS_VERSION = '2026-12-12';
 function askTerms() {
   if (S.settings.termsAccepted === TERMS_VERSION) return;
   const again = !!S.settings.termsAccepted;
@@ -1608,7 +1608,7 @@ function askTerms() {
     <img src="/icon.svg" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist. Updates come from GitHub. If you use them: partner sharing sends your shared rounds, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
+    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
