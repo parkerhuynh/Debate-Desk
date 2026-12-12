@@ -25,6 +25,16 @@ who who's whom why why's will with within without won't would wouldn't yet you y
 also bc b/c w/ w/o etc eg ie like kind kinda sort sorta maybe ok okay yeah yes well got gonna wanna lol im dont doesnt didnt cant wont isnt
 aff affs neg negs affirmative negative voted vote votes voting decision rfd judge round rounds debate debater debaters team teams side
 good fine nice better right need needs needed think thought make makes made way ways go going goes went getting tho thru u ur`.split(/\s+/).filter(Boolean));
+// Words every judge uses whatever decided the round (dropped, winning, bad, read…). They start on the list of words
+// to leave out, which you can edit on the page; the list above stays out always.
+const RFD_GENERIC = `drop drops dropped dropping winning win wins won winner lose loses losing lost loss bad worse worst good better best great
+strong stronger weak weaker read reads reading reread argument arguments arg args claim claims point points speech speeches clear clearer
+clarity unclear time times explain explained explanation explaining extend extended extension answer answers answered respond response
+responses said tell told saying talk talked mention mentioned card cards ev evidence issue issues work works worked problem problems
+missing ballot ballots flow flowed line lines overall less`.split(/\s+/).filter(Boolean);
+const rfdHidden = () => (S.settings.rfdHide = Array.isArray(S.settings.rfdHide) ? S.settings.rfdHide : RFD_GENERIC.slice());
+let rfdSkip = null; // RFD_STOP plus your hidden words, rebuilt on each render
+const rfdStop = w => (rfdSkip || RFD_STOP).has(w);
 // Words in a piece of text, lower case. Keeps debate shorthand like 1AR, 2NR, CP, DA and K.
 function rfdWords(text) {
   return String(text || '').toLowerCase().replace(/[’‘]/g, "'").split(/[^a-z0-9'+]+/).map(w => w.replace(/^'+|'+$/g, '').replace(/'s$/, ''))
@@ -39,8 +49,8 @@ function rfdCount(list, phrases) {
     const seen = new Set();
     for (const line of rfdBody(r).split(/\n|[.;!?]|->|→/)) {
       const w = rfdWords(line);
-      if (!phrases) { for (const x of w) if (!RFD_STOP.has(x)) seen.add(x); continue; }
-      for (let i = 0; i + 1 < w.length; i++) if (!RFD_STOP.has(w[i]) && !RFD_STOP.has(w[i + 1]) && w[i] !== w[i + 1]) seen.add(w[i] + ' ' + w[i + 1]);
+      if (!phrases) { for (const x of w) if (!rfdStop(x)) seen.add(x); continue; }
+      for (let i = 0; i + 1 < w.length; i++) if (!rfdStop(w[i]) && !rfdStop(w[i + 1]) && w[i] !== w[i + 1]) seen.add(w[i] + ' ' + w[i + 1]);
     }
     for (const x of seen) M.set(x, (M.get(x) || 0) + 1);
   }
@@ -80,6 +90,7 @@ function rfdMark(text) {
 
 function renderRfds() {
   const v = $('#v-rfds'), all = rfds();
+  rfdSkip = new Set([...RFD_STOP, ...rfdHidden()]);
   if (ru.tourn && !rfdTourns().includes(ru.tourn)) ru.tourn = '';
   const base = rfdFiltered(true), list = ru.word ? base.filter(r => rfdHas(r, ru.word)) : base;
   const W = base.filter(r => r.result === 'W'), L = base.filter(r => r.result === 'L');
@@ -102,7 +113,7 @@ function renderRfds() {
       <input id="rfQ" type="search" placeholder="Find a judge, team or word" value="${esc(ru.q)}" aria-label="Find">
     </div>
     <div class="rfdstats">
-      <div class="rfdhd"><div class="lbl h">What comes up most</div>${seg('rfmode', [['words', 'Words'], ['phrases', 'Phrases']], ru.mode)}<span class="lbl">Counted once per round. Click one to see those rounds.</span></div>
+      <div class="rfdhd"><div class="lbl h">What comes up most</div>${seg('rfmode', [['words', 'Words'], ['phrases', 'Phrases']], ru.mode)}<span class="lbl">Counted once per round, with the share of those rounds. Click one to see them, × to leave it out.</span><span class="grow"></span><button class="link" data-rf="hidden">Words left out (${rfdHidden().length})</button></div>
       <div class="rfdcols">${rfdCol('Wins', 'w', W)}${rfdCol('Losses', 'l', L)}</div>
     </div>
     ${ru.word ? `<div class="rfdword">Rounds that mention <b>${esc(ru.word)}</b> (${list.length}) <button class="link" data-rf="clearword">Show every round</button></div>` : ''}
@@ -115,7 +126,7 @@ function rfdCol(name, cls, list) {
   const top = rfdCount(list, ru.mode === 'phrases').slice(0, 15), max = top.length ? top[0][1] : 1;
   return `<div class="rfdcol ${cls}"><div class="rfdch"><b>${name}</b><span class="lbl">${list.length} round${list.length === 1 ? '' : 's'}</span></div>
     ${!list.length ? `<p class="lbl">No ${name.toLowerCase()} with reasons yet.</p>` : !top.length ? `<p class="lbl">${ru.mode === 'phrases' ? 'No phrase comes up in more than one round yet.' : 'No words to count yet.'}</p>` :
-    top.map(([w, n]) => `<button class="rfdbar ${ru.word === w ? 'on' : ''}" data-rfword="${esc(w)}" title="In ${n} of ${list.length} ${name.toLowerCase()}"><span class="rfdbw">${esc(w)}</span><span class="rfdtrack"><i style="width:${Math.max(4, Math.round(100 * n / max))}%"></i></span><b>${n}</b></button>`).join('')}</div>`;
+    top.map(([w, n]) => { const pct = Math.round(100 * n / list.length); return `<div class="rfdbarrow"><button class="rfdbar ${ru.word === w ? 'on' : ''}" data-rfword="${esc(w)}" title="In ${n} of ${list.length} ${name.toLowerCase()} (${pct}%)"><span class="rfdbw">${esc(w)}</span><span class="rfdtrack"><i style="width:${Math.max(4, Math.round(100 * n / max))}%"></i></span><b>${n}</b><span class="rfdpct">${pct}%</span></button>${ru.mode === 'words' ? `<button class="rfdhide" data-rfhide="${esc(w)}" title="Leave “${esc(w)}” out of the counts" aria-label="Leave ${esc(w)} out">×</button>` : ''}</div>`; }).join('')}</div>`;
 }
 
 /* --- logging a round --- */
@@ -278,6 +289,18 @@ function rfdExport() {
   };
 }
 
+/* --- the words left out of the counts --- */
+function rfdHiddenEdit() {
+  openDrawer(`<div class="lbl">RFDs</div><h2>Words left out</h2>
+    <form id="rfhForm" class="pfform" autocomplete="off">
+      <p class="note">These words don’t count toward what comes up most, because judges say them whatever decided the round. Separate them with spaces or commas. Ordinary words like “the” and “because” are always left out.</p>
+      <textarea name="w" rows="10">${esc(rfdHidden().join(', '))}</textarea>
+      <div class="actions"><button class="btn solid">Save</button><button type="button" class="btn" data-rfhreset>Back to the defaults</button></div></form>`, 'rfdhide');
+  const f = $('#rfhForm');
+  f.onsubmit = e => { e.preventDefault(); S.settings.rfdHide = [...new Set(rfdWords(f.w.value.replace(/,/g, ' ')))]; save(); closeDrawer(); renderRfds(); toast('Saved'); };
+  drawer.onclick = e => { if (e.target.closest('[data-rfhreset]')) f.w.value = RFD_GENERIC.join(', '); };
+}
+
 /* --- clicks and typing on the page --- */
 document.addEventListener('click', e => {
   if (ui.view !== 'rfds' || e.target.closest('#drawer')) return;
@@ -286,6 +309,8 @@ document.addEventListener('click', e => {
   if (a === 'import') return rfdImport();
   if (a === 'export') return rfdExport();
   if (a === 'clearword') { ru.word = ''; return renderRfds(); }
+  if (a === 'hidden') return rfdHiddenEdit();
+  const h = e.target.closest('[data-rfhide]'); if (h) { const w = h.dataset.rfhide; rfdHidden().push(w); if (ru.word === w) ru.word = ''; save(); renderRfds(); return toast(`Left out “${w}”`, 6000, () => { S.settings.rfdHide = rfdHidden().filter(x => x !== w); save(); renderRfds(); }); }
   const w = e.target.closest('[data-rfword]'); if (w) { ru.word = ru.word === w.dataset.rfword ? '' : w.dataset.rfword; return renderRfds(); }
   const sb = e.target.closest('.seg[data-seg^="rf"] button'); if (sb) { const k = { rfside: 'side', rfres: 'res', rfmode: 'mode' }[sb.parentElement.dataset.seg]; if (k) { ru[k] = sb.dataset.v; if (k === 'mode') ru.word = ''; return renderRfds(); } }
   const row = e.target.closest('[data-rfid]'); if (row) { const r = rfds().find(x => x.id === row.dataset.rfid); if (r) rfdEdit(r); }
