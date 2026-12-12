@@ -333,11 +333,9 @@ function renderFlow() {
     ${(() => { const sp = F.speeches[f.cur || 0]; if (!S.settings.flowCx || !sp || sp[2] !== 'cx') return ''; f.cx = f.cx || {};
       return `<div class="cxnotes"><label class="lbl" for="cxBox">${esc(sp[0])}: questions and answers</label><textarea id="cxBox" data-cx="${esc(sp[0])}" rows="3" placeholder="Q: Why does the plan solve? A: …">${esc(f.cx[sp[0]] || '')}</textarea></div>`; })()}
     <div class="sheettabs" role="tablist" aria-label="Sheets">
-      ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}${f.share && f.split && s.by ? `<span class="sby" title="Flowed by ${esc(s.by)}">${esc(s.by.slice(0, 12))}</span>` : ''}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
-      <details class="fmenu addmenu"><summary class="link" title="Add a sheet: Advantage, T, DA, CP, K, Theory, Off-case">+ Add sheet</summary>
-        <div class="fmenul" role="menu">${SHEET_KINDS.map(([n, st]) => `<button role="menuitem" data-addsheet="${esc(n)}" data-start="${st}">${esc(n)}<span class="fmside">${st === 'A' ? 'aff' : 'neg'}</span></button>`).join('')}${(S.flowSaved || []).length ? `<div class="fmsep lbl">Saved sheets</div>` + S.flowSaved.map(x => `<button role="menuitem" data-addsaved="${x.id}">${esc(x.name)}<span class="fmside">saved</span></button>`).join('') : ''}</div></details>
-      <span class="grow"></span>
-      <button class="link" data-fa="sheetmenu">Sheet options</button>
+      ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" draggable="true" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Drag to move. Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}${f.share && f.split && s.by ? `<span class="sby" title="Flowed by ${esc(s.by)}">${esc(s.by.slice(0, 12))}</span>` : ''}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
+      <details class="fmenu addmenu"><summary class="link" title="Add a sheet, or change this one">+ Sheet ▾</summary>
+        <div class="fmenul" role="menu"><div class="fmsep lbl" style="border-top:0;margin-top:0">This sheet: ${esc(sh.name)}</div><button role="menuitem" data-fa="sheetmenu">Rename, side, split and more…</button><button role="menuitem" data-fa="savesheet">Save as a saved sheet</button><button role="menuitem" data-fa="delsheet">Delete this sheet</button><div class="fmsep lbl">Add a sheet</div>${SHEET_KINDS.map(([n, st]) => `<button role="menuitem" data-addsheet="${esc(n)}" data-start="${st}">${esc(n)}<span class="fmside">${st === 'A' ? 'aff' : 'neg'}</span></button>`).join('')}${(S.flowSaved || []).length ? `<div class="fmsep lbl">Saved sheets</div>` + S.flowSaved.map(x => `<button role="menuitem" data-addsaved="${x.id}">${esc(x.name)}<span class="fmside">saved</span></button>`).join('') : ''}</div></details>
     </div>
     <div class="ftools" role="toolbar" aria-label="Flow tools">
       <button class="tb" data-ft="undo" title="Undo (${MOD}Z)" aria-label="Undo">${ic('undo')}</button>
@@ -865,6 +863,35 @@ function pasteTSV(text) {
   s.br = s.ar + rows.length - 1; s.bc = Math.min(vis.length - 1, s.ac + Math.max(...rows.map(r => r.length)) - 1);
   flowEdited(); rerenderGrid();
 }
+/* ---------- right-click menu on the flow ---------- */
+function flowCtxMenu(x, y) {
+  document.getElementById('fctx')?.remove();
+  const { r0, r1 } = fRange(), n = r1 - r0 + 1, lines = n === 1 ? 'line' : n + ' lines';
+  const items = [['cut', 'Cut', MOD + 'X'], ['copy', 'Copy', MOD + 'C'], ['paste', 'Paste', MOD + 'V'], null,
+    ['rowabove', 'Insert line above', MOD + '⇧↵'], ['rowbelow', 'Insert line below', ''], ['space5', 'Insert 5 lines below', fkey('space5')], ['rowdel', 'Delete ' + lines, MOD + '⇧⌫'], ['clear', 'Clear boxes', '⌫'], null,
+    ['star', 'Star', fkey('star')], ['drop', 'Mark dropped', fkey('drop')], ['ext', 'Extend', fkey('ext')], ['answer', 'Answer this argument', fkey('answer')], ['blocks', 'Suggest blocks', fkey('blocks')]];
+  const m = document.createElement('div'); m.id = 'fctx'; m.className = 'fctx'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map(it => it ? `<button role="menuitem" data-fx="${it[0]}"><span>${esc(it[1])}</span><kbd>${esc(it[2])}</kbd></button>` : '<hr>').join('');
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight; m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  m.querySelector('button').focus();
+  const close = () => { m.remove(); removeEventListener('pointerdown', away, true); removeEventListener('keydown', esc_, true); };
+  const away = e => { if (!m.contains(e.target)) close(); };
+  const esc_ = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); gridEl() && gridEl().focus({ preventScroll: true }); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const bs = [...m.querySelectorAll('button')], i = bs.indexOf(document.activeElement); bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus(); } };
+  addEventListener('pointerdown', away, true); addEventListener('keydown', esc_, true);
+  m.onclick = async e => {
+    const b = e.target.closest('[data-fx]'); if (!b) return; const a = b.dataset.fx; close();
+    gridEl() && gridEl().focus({ preventScroll: true });
+    if (a === 'copy' || a === 'cut') {
+      const t = toTSV(); try { await navigator.clipboard.writeText(t); } catch { const c = clipBox(); c.value = t; c.select(); document.execCommand('copy'); gridEl().focus({ preventScroll: true }); }
+      if (a === 'cut') clearRange(); return announce(a === 'cut' ? 'Cut' : 'Copied');
+    }
+    if (a === 'paste') { let t = ''; try { t = await navigator.clipboard.readText(); } catch { return toast(`Press ${MOD}V to paste here`); } if (t) { if (sheetLocked(curFlow(), curSheet(curFlow()))) return; pasteTSV(t); } return; }
+    if (a === 'clear') return clearRange();
+    if (['rowabove', 'rowbelow', 'rowdel', 'star', 'ext'].includes(a)) return tool(a);
+    return runFlowKey(a);
+  };
+}
 function announce(msg) { const a = $('#fAnnounce'); if (a) { a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); } }
 
 /* ---------- timer ---------- */
@@ -1031,11 +1058,12 @@ function openSheetMenu() {
   openDrawer(`<div class="lbl">Sheet</div><h2>${esc(sh.name)}</h2>
     <label><span class="lbl">Name</span><input id="shName" value="${esc(sh.name)}"></label>
     <label><span class="lbl">Starts in</span>${seg('start', [['A', fmt(f).cols[0][0] + ' (aff case)'], ['N', fmt(f).cols[1][0] + ' (neg off-case)']], sh.start)}</label>
-    <div class="actions"><button class="btn" data-a="left">‹ Move left</button><button class="btn" data-a="right">Move right ›</button><button class="btn" data-a="del">Delete sheet</button></div>
+    <p class="note">Drag a sheet’s tab left or right to move it.</p>
+    <div class="actions"><button class="btn" data-a="del">Delete sheet</button></div>
     ${f.share && f.split ? `<div class="lbl h">Split flow</div><p class="note">${sh.by ? `Flowed by <b>${esc(sh.by)}</b>.` : 'Nobody has claimed this sheet yet: either of you can edit it.'}</p>
       <div class="actions"><button class="btn" data-a="claim">I’ll flow this sheet</button>${sh.by ? '<button class="btn" data-a="unclaim">Let either of us edit it</button>' : ''}</div>` : ''}
     <div class="lbl h">Saved sheets</div>
-    <p class="note">Save this sheet (your 1AC, a shell you run a lot) to add it, already filled in, to any round from + Add sheet.</p>
+    <p class="note">Save this sheet (your 1AC, a shell you run a lot) to add it, already filled in, to any round from + Sheet.</p>
     <div class="actions"><button class="btn" data-a="savesheet">Save as a saved sheet</button></div>
     ${(S.flowSaved || []).length ? `<ul class="rsum">${S.flowSaved.map(x => `<li>${esc(x.name)} <button class="link" data-delsaved="${x.id}">Remove</button></li>`).join('')}</ul>` : ''}`, 'sheet');
   $('#shName').addEventListener('input', e => { sh.name = e.target.value.trim() || sh.name; save(); renderFlow(); });
@@ -1052,7 +1080,7 @@ function openSheetMenu() {
       const list = S.flowSaved = S.flowSaved || [], old = list.find(x => x.name === sh.name);
       const item = { id: old ? old.id : uid(), name: sh.name, start: sh.start, rows: sh.rows, cells: keep(sh.cells), star: keep(sh.star), head: keep(sh.head), widths: keep(sh.widths), saved: Date.now() };
       if (old) list[list.indexOf(old)] = item; else list.push(item);
-      save(); renderFlow(); openSheetMenu(); toast(old ? `Updated the saved “${sh.name}” sheet` : `Saved “${sh.name}”. Add it from + Add sheet.`);
+      save(); renderFlow(); openSheetMenu(); toast(old ? `Updated the saved “${sh.name}” sheet` : `Saved “${sh.name}”. Add it from + Sheet.`);
     }
     const ds = e.target.closest('[data-delsaved]');
     if (ds) { undoable('Removed the saved sheet', ['flowSaved'], () => { S.flowSaved = (S.flowSaved || []).filter(x => x.id !== ds.dataset.delsaved); renderFlow(); openSheetMenu(); }); }
@@ -1169,6 +1197,7 @@ function runFlowKey(id) {
   if (id === 'speech') return sendToSpeech();
 }
 /* ---------- Flow look: colors and font (Flow settings → Look) ---------- */
+const FLOW_STYLES = [['', 'Podium (default)'], ['modern', 'Modern'], ['excel', 'Spreadsheet (like Excel)'], ['paper', 'Legal pad'], ['compact', 'Compact'], ['terminal', 'Terminal'], ['ink', 'High contrast ink']];
 const FLOW_COLORS = [['aff', 'Aff'], ['neg', 'Neg'], ['star', 'Star'], ['drop', 'Dropped'], ['ext', 'Extended']];
 const FLOW_FONTS = [['', 'Podium (default)', ''], ['mono', 'Monospace', 'var(--mono)'], ['sans', 'Sans serif', 'system-ui,-apple-system,"Segoe UI",Arial,sans-serif'],
   ['serif', 'Serif', 'Georgia,"Times New Roman",serif'], ['calibri', 'Calibri (like Verbatim)', 'Calibri,Carlito,Arial,sans-serif']];
@@ -1178,10 +1207,12 @@ function flowColorNow(k) {
   const m = v.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i); return m ? '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] : '#000000';
 }
 function applyFlowLook() {
+  document.documentElement.classList.toggle('ftopshow', !!S.settings.flowTopShow);
   const el = $('#v-flow'); if (!el) return;
   const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
   for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
   if (c.drop) el.style.setProperty('--drop-bg', `color-mix(in srgb,${(c.drop[dark ? 'dark' : 'light'] || c.drop.light)} ${dark ? 12 : 7}%,transparent)`); else el.style.removeProperty('--drop-bg');
+  for (const [k] of FLOW_STYLES) if (k) el.classList.toggle('fs-' + k, S.settings.flowStyle === k);
   const font = (FLOW_FONTS.find(x => x[0] === S.settings.flowFont) || FLOW_FONTS[0])[2];
   if (font) el.style.setProperty('--ffont', font); else el.style.removeProperty('--ffont');
 }
@@ -1343,7 +1374,11 @@ function bindGridPointer(v) {
     if (fa === 'manage') return openManage('flows');
     if (fa === 'xlsx') return downloadXlsx();
     if (fa === 'dropbox') return saveFlowDropbox();
-    if (fa === 'sheetmenu') return openSheetMenu();
+    if (fa === 'sheetmenu' || fa === 'savesheet' || fa === 'delsheet') {
+      e.target.closest('details') && (e.target.closest('details').open = false);
+      if (fa === 'delsheet') { const f = curFlow(); return deleteSheet(f, curSheet(f)); }
+      openSheetMenu(); if (fa === 'savesheet') { const b = drawer.querySelector('[data-a=savesheet]'); b && b.click(); } return;
+    }
     if (fa === 'popout') return popOut();
     if (fa === 'fsettings') return openFlowSettings();
     if (fa === 'share') return openShare();
@@ -1437,6 +1472,25 @@ function bindGridPointer(v) {
     gridEl() && gridEl().focus({ preventScroll: true });
     if (text) pasteTSV(text);
   });
+  v.addEventListener('contextmenu', e => {
+    const td = e.target.closest('td.fcell'), rn = e.target.closest('th.rn'); if (!td && !rn) return;
+    e.preventDefault(); if (ui.fedit) commitEdit();
+    const s = fsel(), { r0, r1, c0, c1 } = fRange();
+    if (td) { const r = +td.dataset.r, vc = +td.dataset.vc; if (r < r0 || r > r1 || vc < c0 || vc > c1) select(r, vc); }
+    else { const r = +rn.dataset.vr; if (r < r0 || r > r1) { Object.assign(s, { ar: r, ac: 0, br: r, bc: curCols() - 1 }); paintSel(false); } }
+    flowCtxMenu(e.clientX, e.clientY);
+  });
+  // drag a sheet's tab left or right to move it
+  v.addEventListener('dragstart', e => { const t = e.target.closest && e.target.closest('.stab[data-sheet]'); if (!t || e.target.closest('input')) return; ui.tabDrag = t.dataset.sheet; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', t.textContent.trim()); } catch { } t.classList.add('dragging'); });
+  v.addEventListener('dragover', e => { if (!ui.tabDrag) return; const t = e.target.closest('.stab[data-sheet]'); if (!t) return; e.preventDefault(); const r = t.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2; $$('.stab', v).forEach(x => x.classList.remove('dropl', 'dropr')); if (t.dataset.sheet !== ui.tabDrag) t.classList.add(after ? 'dropr' : 'dropl'); });
+  v.addEventListener('drop', e => {
+    if (!ui.tabDrag) return; const t = e.target.closest('.stab[data-sheet]'); e.preventDefault();
+    const f = curFlow(), from = f.sheets.findIndex(x => x.id === ui.tabDrag); ui.tabDrag = null;
+    if (!t || from < 0 || t.dataset.sheet === f.sheets[from].id) return renderFlow();
+    const r = t.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2, [moved] = f.sheets.splice(from, 1);
+    let to = f.sheets.findIndex(x => x.id === t.dataset.sheet) + (after ? 1 : 0); f.sheets.splice(to, 0, moved); flowEdited(); renderFlow();
+  });
+  v.addEventListener('dragend', () => { if (ui.tabDrag) { ui.tabDrag = null; } $$('.stab', v).forEach(x => x.classList.remove('dragging', 'dropl', 'dropr')); });
   bindGridPointer(v);
 })();
 
@@ -1743,11 +1797,13 @@ async function openFlowSettings() {
     <label><span class="lbl">Number arguments (1, 2, 3; responses to one argument 1a, 1b)</span>${seg('fnum', [['off', 'Off'], ['on', 'On']], st.flowNumber ? 'on' : 'off')}</label>
     <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], st.flowPanel === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Round bar at the top (round, + Round, Share, Save, More)</span>${seg('ftopshow', [['hover', 'Show when I point at it'], ['always', 'Always show']], st.flowTopShow ? 'always' : 'hover')}</label>
     <label><span class="lbl">Cross-ex notes (a notes box during each CX, saved with the round)</span>${seg('fcx', [['off', 'Off'], ['on', 'On']], st.flowCx ? 'on' : 'off')}</label>
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
     <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
     <div><div class="lbl h">Look</div>
+      <div class="lbl">Style</div><div class="fstyles">${FLOW_STYLES.map(([k, n]) => `<button type="button" class="fstyle ${k === (st.flowStyle || '') ? 'on' : ''}" data-fstyle="${k}"><span class="fsprev fsp-${k || 'default'}"><i></i><i></i><i></i></span>${esc(n)}</button>`).join('')}</div>
       <label><span class="lbl">Flow font</span><select id="fFont">${FLOW_FONTS.map(([k, n]) => `<option value="${k}" ${k === (st.flowFont || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <div class="fcolors">${FLOW_COLORS.map(([k, n]) => `<label class="fcol"><input type="color" data-fcol="${k}" value="${flowColorNow(k)}"><span>${n}</span></label>`).join('')}</div>
       <p class="note">Colors are kept separately for light and dark mode. <button class="link" id="fLookReset">Back to Podium’s colors and font</button></p></div>
@@ -1768,15 +1824,17 @@ async function openFlowSettings() {
   segSet('fextc', v => { st.extendCopy = v === 'on'; });
   segSet('fsound', v => { st.flowSound = v === 'on'; });
   segSet('fcx', v => { st.flowCx = v === 'on'; });
+  segSet('ftopshow', v => { st.flowTopShow = v === 'always'; document.documentElement.classList.toggle('ftopshow', st.flowTopShow); });
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);
+  $$('[data-fstyle]', drawer).forEach(b => b.addEventListener('click', () => { st.flowStyle = b.dataset.fstyle || undefined; if (!st.flowStyle) delete st.flowStyle; save(); applyFlowLook(); $$('[data-fstyle]', drawer).forEach(x => x.classList.toggle('on', x === b)); }));
   $('#fFont').addEventListener('change', e => { st.flowFont = e.target.value; save(); applyFlowLook(); });
   $$('[data-fcol]', drawer).forEach(inp => inp.addEventListener('input', () => {
     const c = st.flowColors = st.flowColors || {}, k = inp.dataset.fcol, mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
     c[k] = { ...(c[k] || {}), [mode]: inp.value }; save(); applyFlowLook();
   }));
-  $('#fLookReset').addEventListener('click', () => { delete st.flowColors; delete st.flowFont; save(); applyFlowLook(); openFlowSettings(); });
+  $('#fLookReset').addEventListener('click', () => { delete st.flowColors; delete st.flowFont; delete st.flowStyle; save(); applyFlowLook(); openFlowSettings(); });
   $('#fKeysReset').addEventListener('click', () => { delete st.flowKeys; save(); openFlowSettings(); });
   $$('[data-fkey]', drawer).forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.fkey, was = b.textContent; b.textContent = 'Press keys…'; b.classList.add('on');
