@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Podium</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg">
+<meta name="theme-color" content="#ffffff">
+<script>(function(){try{var t=localStorage.getItem('dd-theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';if(localStorage.getItem('dd-logo')==='blue'){document.documentElement.dataset.logo='blue';document.querySelector('link[rel=icon]').href='./icon-blue.svg';}}catch(e){}})();</script>
+<link rel="stylesheet" href="./app.css">
+<link rel="stylesheet" href="./rfds.css">
+<link rel="stylesheet" href="./judges.css">
+<link rel="stylesheet" href="./mobile.css">
+<link rel="stylesheet" href="./notes.css">
+<link rel="stylesheet" href="./web.css">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Podium">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="./icon-192.png">
+</head>
+<body>
+<div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" class="la"/></svg></div>
+<style>body.boothold #intro,body.boothold #intro svg{animation:none}body.boothold #intro::after{display:none}body.fromboot #intro,body.fromboot #intro svg,body.fromboot #intro::after{animation-delay:-.5s}</style>
+<script>(function(){var I=document.getElementById('intro');function play(){try{if(matchMedia('(prefers-reduced-motion: reduce)').matches||sessionStorage.getItem('pd-intro')){I.remove();return;}sessionStorage.setItem('pd-intro','1');document.body.classList.add('intro');setTimeout(function(){I.remove();document.body.classList.remove('intro');},2600);}catch(e){I.remove();}}window.pdIntro=play;var hold=false;try{hold=!localStorage.getItem('pd-booted');}catch(e){}if(!hold)return play();document.body.classList.add('boothold');/* first launch: boot.js decides once the data loads; never leave the screen black */setTimeout(function(){if(document.body.classList.contains('boothold')&&!document.getElementById('boot')){document.body.classList.remove('boothold');play();}},10000);})();</script>
+<div id="navEdge" aria-hidden="true"></div>
+<a class="skip" href="#main" onclick="setTimeout(()=>document.querySelector('.view.on')?.focus())">Skip to content</a>
+<nav class="nav" aria-label="Pages">
+  <div class="brand" role="button" tabindex="0" title="Home" aria-label="Podium: go to Home" onclick="go('home')"><span class="blogo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" class="la"/></svg></span>Podium</div>
+  <button class="v" title="Home (H)" data-view="home"><i data-ic="home"></i><span>Home</span><kbd>H</kbd></button>
+  <div class="navgrp">Plan</div>
+  <button class="v" title="Tasks (1)" data-view="tasks"><i data-ic="tasks"></i><span>Tasks</span><kbd>1</kbd></button>
+  <button class="v" title="Calendar (2)" data-view="calendar"><i data-ic="calendar"></i><span>Calendar</span><kbd>2</kbd></button>
+  <button class="v" title="Tracker (3)" data-view="tracker"><i data-ic="clock"></i><span>Tracker</span><kbd>3</kbd></button>
+  <button class="v" title="Notes (4)" data-view="notes"><i data-ic="note"></i><span>Notes</span><kbd>4</kbd></button>
+  <div class="navgrp">Tournaments</div>
+  <button class="v" title="Tournaments (5)" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>5</kbd></button>
+  <button class="v" title="Judge prefs (6)" data-view="prefs"><i data-ic="gavel"></i><span>Judge prefs</span><kbd>6</kbd></button>
+  <button class="v" title="RFDs (7)" data-view="rfds"><i data-ic="rfd"></i><span>RFDs</span><kbd>7</kbd></button>
+  <div class="navgrp">Research</div>
+  <button class="v" title="Research map (8)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>8</kbd></button>
+  <button class="v" title="Debate prep (9)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>9</kbd></button>
+  <button class="v" title="Card search (0)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>0</kbd></button>
+  <button class="v" title="Files (-)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>-</kbd></button>
+  <button class="v" title="Engine (=)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>=</kbd></button>
+  <div class="navgrp">Flow</div>
+  <button class="v" title="Flow ([)" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>[</kbd></button>
+  <div class="navgrp">Practice</div>
+  <button class="v" title="Drills (])" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>]</kbd></button>
+  <div class="grow"></div>
+  <button id="navTimer" class="navtimer" hidden></button>
+  <div id="upd" class="upd" hidden></div>
+  <div id="gbox" class="gbox"></div>
+  <div id="teamBox" class="gbox teambox"></div>
+  <div class="ver" id="verLbl"></div>
+  <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode" aria-label="Switch light or dark mode"><i data-ic="moon"></i></button><button id="fullNav" class="iconbtn" title="Full view: hide the sidebar (F)" aria-label="Full view: hide the sidebar"><i data-ic="expand"></i></button><button id="appSettings" class="iconbtn" title="Settings" aria-label="Settings"><i data-ic="settings"></i></button></div>
+</nav>
+
+<main id="main">
+  <div id="updBanner" class="updbanner" role="status" hidden></div>
+  <button id="fullBtn" class="fullbtn" title="Full view: hide the sidebar (F)" aria-pressed="false">⤢ Full view</button>
+  <!-- TASKS -->
+  <section tabindex="-1" class="view home" id="v-home"></section>
+  <section tabindex="-1" class="view" id="v-tasks">
+    <header class="vh">
+      <div><div class="lbl" id="todayLbl"></div><h1>Tasks</h1></div>
+      <div class="seg" id="taskFilter">
+      </div>
+    </header>
+    <form id="addTask" class="addbar" autocomplete="off">
+      <input name="title" id="addTitle" placeholder="Add a task — press Enter">
+      <input type="date" name="date" title="Date (optional)">
+      <input type="time" name="time" title="Time (optional)">
+      <div class="seg" data-seg="cat" data-catseg></div>
+    </form>
+    <div id="taskList"></div>
+    <div id="fileCheck"></div>
+  </section>
+
+  <!-- CALENDAR -->
+  <section tabindex="-1" class="view" id="v-calendar">
+    <header class="vh">
+      <div><div class="lbl" id="calSub">Calendar</div><h1 id="calTitle"></h1></div>
+      <div class="tools">
+        <div id="calMode"></div>
+        <button class="btn" id="calPrev" title="Back" aria-label="Back">‹</button>
+        <button class="btn" id="calToday">Today</button>
+        <button class="btn" id="calNext" title="Forward" aria-label="Forward">›</button>
+      </div>
+    </header>
+    <div class="calhint" id="calHint"></div>
+    <div class="calcount" id="calCount"></div>
+    <div class="caltogs" id="calTogs"></div>
+    <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+    <div class="calgrid" id="calGrid"></div>
+    <div class="legend"><span><i class="sq"></i>task</span><span><i class="sq f"></i>done</span><span><i class="bar"></i>all-day event</span><span><b>9a</b> timed event</span><span><i class="bar tnm"></i>your tournament</span><span><i class="bar tnu"></i>Tabroom tournament</span><span><i class="bar tnp"></i>tournament step due</span></div>
+  </section>
+
+  <!-- MAP -->
+  <section tabindex="-1" class="view map" id="v-map">
+    <div class="stage" id="stage"><div class="world" id="world"></div></div>
+    <div class="maptools">
+      <select id="boardSel" title="Board"></select>
+      <button class="btn" id="boardNew" title="New board">+ Board</button>
+      <button class="btn" id="boardRen" title="Rename board">Rename</button>
+      <button class="btn" id="boardDel" title="Delete board">Delete</button>
+      <span class="sep"></span>
+      <button class="btn solid" id="nodeAdd">+ Node</button>
+      <button class="btn" id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button><button class="btn" id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button><button class="btn" id="mapFit">Fit</button>
+      <input id="mapSearch" placeholder="Search map">
+    </div>
+    <div class="maplegend">
+      <span><i class="lg topic"></i>Topic</span><span><i class="lg aff"></i>Aff</span><span><i class="lg neg"></i>Neg</span>
+      <span><i class="lg card"></i>Card</span><span><i class="lg question"></i>Question</span><span><i class="lg note"></i>Note</span>
+    </div>
+    <div class="maphint">Double-click to add · drag ○ to connect · drag or scroll to move · pinch or ⌘/Ctrl+scroll to zoom</div>
+  </section>
+
+  <!-- PREP -->
+  <section tabindex="-1" class="view" id="v-prep">
+    <header class="vh"><div><div class="lbl">Debate prep · study guide</div><h1>Prep</h1></div>
+      <div class="seg" id="prepTabs"><button data-v="topic" class="on">Topic</button><button data-v="positions">Positions</button><button data-v="speeches">Speeches</button><button data-v="theory">Theory</button><button data-v="cutting">Cut a card</button></div></header>
+    <div id="prepBody"></div>
+  </section>
+
+  <!-- CARD SEARCH -->
+  <section tabindex="-1" class="view" id="v-cards">
+    <header class="vh"><div><div class="lbl">Search cards from the open caselist</div><h1>Card search</h1></div></header>
+    <div class="seg" id="cardSrc" role="group" aria-label="Where to search"><button type="button" data-v="archive" class="on">Archive (offline)</button><button type="button" data-v="live">openCaselist (live)</button><button type="button" data-v="logos">Logos + Haku</button></div>
+    <form id="cardForm" class="fsbar" autocomplete="off">
+      <input id="cardQ" class="fsq" type="search" placeholder="Search tags, cites and highlighted text — e.g. single payer pharma innovation" aria-label="Search cards">
+      <div class="seg" id="cardSide"><button type="button" data-v="" class="on">Any</button><button type="button" data-v="A">Aff</button><button type="button" data-v="N">Neg</button></div>
+      <button class="btn solid">Search</button>
+    </form>
+    <div class="lbl cardsrc" id="cardSrcBar" aria-live="polite"></div>
+    <div id="cardResults"></div>
+  </section>
+
+  <!-- FLOW (built by flow.js) -->
+  <section tabindex="-1" class="view" id="v-flow"></section>
+
+  <!-- ENGINE (built by engine.js) -->
+  <section tabindex="-1" class="view" id="v-engine"></section>
+  <!-- FILES (built by files.js) -->
+  <section tabindex="-1" class="view" id="v-files"></section>
+  <section tabindex="-1" class="view" id="v-tourn"></section>
+  <section tabindex="-1" class="view" id="v-prefs"></section>
+  <section tabindex="-1" class="view" id="v-rfds"></section>
+  <section tabindex="-1" class="view notes" id="v-notes"></section>
+  <section tabindex="-1" class="view" id="v-judge"></section>
+  <section tabindex="-1" class="view" id="v-roundprep"></section>
+  <section tabindex="-1" class="view drills" id="v-drills"></section>
+
+  <!-- TRACKER -->
+  <section tabindex="-1" class="view" id="v-tracker">
+    <header class="vh"><div><div class="lbl">Work tracker</div><h1>Tracker</h1></div></header>
+    <div class="timer">
+      <div class="clock" id="clock">00:00:00</div>
+      <div class="trow">
+        <input id="tLabel" placeholder="What are you working on?">
+        <div class="seg" id="tCat" data-catseg></div>
+        <button class="btn solid" id="tBtn">Start</button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="chart" id="chart"></div>
+    <div class="cols">
+      <div><div class="lbl h">Log</div><div id="log"></div></div>
+      <div>
+        <div class="lbl h">Add time manually</div>
+        <form id="manual" class="stack" autocomplete="off">
+          <input name="label" placeholder="What did you work on?" required>
+          <div class="row2"><input type="date" name="date" required><input type="number" name="min" min="1" placeholder="Minutes" required></div>
+          <div class="seg" data-seg="cat" data-catseg></div>
+          <button class="btn">Add entry</button>
+        </form>
+        <div class="lbl h" style="margin-top:32px">Weekly debate goal</div>
+        <div class="row2 goal"><input type="number" id="goal" min="0" step="0.5"><span class="lbl">hours / week</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<aside id="drawer" class="drawer" role="dialog" aria-label="Details panel"></aside>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="./web.js"></script>
+<script src="./office.js"></script>
+<script src="./debate.js"></script>
+<script src="./app.js"></script>
+<script src="./flow.js"></script>
+<script src="./share.js"></script>
+<script src="./engine.js"></script>
+<script src="./cards.js"></script>
+<script src="./checklist.js"></script>
+<script src="./files.js"></script>
+<script src="./cutter.js"></script>
+<script src="./tourn.js"></script>
+<script src="./prefs.js"></script>
+<script src="./rfds.js"></script>
+<script src="./stats.js"></script>
+<script src="./judges.js"></script>
+<script src="./notes.js"></script>
+<script src="./team.js"></script>
+<script src="./tour.js"></script>
+<script src="./drillcards.js"></script>
+<script src="./drills.js"></script>
+<script src="./recorder.js"></script>
+<script src="./find.js"></script>
+<script src="./ui21.js"></script>
+<script src="./boot.js"></script>
+<script src="./mobile.js"></script>
+<script src="./web-after.js"></script>
+</body>
+</html>

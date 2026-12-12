@@ -1,0 +1,1494 @@
+/* Podium — flow: a spreadsheet-style flow with every speech, a speech and prep
+   timer, dropped / starred / extended arguments, and Excel/Dropbox saving.
+   Loaded after app.js and uses its helpers ($, $$, esc, uid, save, toast, api, S, ui …). */
+
+const FLOW_FORMATS = {
+  hs: {
+    name: 'Policy · high school (8-3-5, 8 prep)', prep: 8,
+    cols: [['1AC', 'A'], ['1NC', 'N'], ['2AC', 'A'], ['Block', 'N', ['2NC', '1NR']], ['1AR', 'A'], ['2NR', 'N'], ['2AR', 'A']],
+    speeches: [['1AC', 8], ['CX of 1AC', 3, 'cx'], ['1NC', 8], ['CX of 1NC', 3, 'cx'], ['2AC', 8], ['CX of 2AC', 3, 'cx'], ['2NC', 8], ['CX of 2NC', 3, 'cx'], ['1NR', 5], ['1AR', 5], ['2NR', 5], ['2AR', 5]],
+  },
+  college: {
+    name: 'Policy · college (9-3-6, 10 prep)', prep: 10,
+    cols: [['1AC', 'A'], ['1NC', 'N'], ['2AC', 'A'], ['Block', 'N', ['2NC', '1NR']], ['1AR', 'A'], ['2NR', 'N'], ['2AR', 'A']],
+    speeches: [['1AC', 9], ['CX of 1AC', 3, 'cx'], ['1NC', 9], ['CX of 1NC', 3, 'cx'], ['2AC', 9], ['CX of 2AC', 3, 'cx'], ['2NC', 9], ['CX of 2NC', 3, 'cx'], ['1NR', 6], ['1AR', 6], ['2NR', 6], ['2AR', 6]],
+  },
+  ld: {
+    name: 'Lincoln-Douglas (6-3-7-3-4-6-3, 4 prep)', prep: 4,
+    cols: [['AC', 'A'], ['NC', 'N'], ['1AR', 'A'], ['NR', 'N'], ['2AR', 'A']],
+    speeches: [['AC', 6], ['CX of AC', 3, 'cx'], ['NC', 7], ['CX of NC', 3, 'cx'], ['1AR', 4], ['NR', 6], ['2AR', 3]],
+  },
+  pf: {
+    name: 'Public Forum (4-4-3-4-4-3-3-3-3-2-2, 3 prep)', prep: 3, sides: ['Pro', 'Con'],
+    cols: [['Pro Case', 'A'], ['Con Case', 'N'], ['Pro Reb', 'A'], ['Con Reb', 'N'], ['Pro Summ', 'A'], ['Con Summ', 'N'], ['Pro FF', 'A'], ['Con FF', 'N']],
+    speeches: [['Pro Case', 4], ['Con Case', 4], ['Crossfire', 3, 'cx'], ['Pro Reb', 4], ['Con Reb', 4], ['Crossfire 2', 3, 'cx'], ['Pro Summ', 3], ['Con Summ', 3], ['Grand CX', 3, 'cx'], ['Pro FF', 2], ['Con FF', 2]],
+  },
+  parli: {
+    name: 'Parliamentary · NPDA (7-8-8-8-4-5)', prep: 0, sides: ['Gov', 'Opp'],
+    cols: [['PMC', 'A'], ['LOC', 'N'], ['MG', 'A'], ['MO', 'N'], ['LOR', 'N'], ['PMR', 'A']],
+    speeches: [['PMC', 7], ['LOC', 8], ['MG', 8], ['MO', 8], ['LOR', 4], ['PMR', 5]],
+  },
+  ms: {
+    name: 'Policy · middle school (5-2-3, 5 prep)', prep: 5,
+    cols: [['1AC', 'A'], ['1NC', 'N'], ['2AC', 'A'], ['Block', 'N', ['2NC', '1NR']], ['1AR', 'A'], ['2NR', 'N'], ['2AR', 'A']],
+    speeches: [['1AC', 5], ['CX of 1AC', 2, 'cx'], ['1NC', 5], ['CX of 1NC', 2, 'cx'], ['2AC', 5], ['CX of 2AC', 2, 'cx'], ['2NC', 5], ['CX of 2NC', 2, 'cx'], ['1NR', 3], ['1AR', 3], ['2NR', 3], ['2AR', 3]],
+  },
+};
+const sideNames = f => fmt(f).sides || ['Aff', 'Neg'];
+const POLICY = ['hs', 'college', 'ms'];
+// The column a speech is flowed in (the 2NC and 1NR share the Block column).
+const colOf = (F, name) => F.cols.findIndex(c => c[0] === name || (c[2] || []).includes(name));
+// Rounds saved before the Block column had separate 2NC and 1NR columns: merge them.
+function migrateBlock(f) {
+  if (f.layout === 2 || !POLICY.includes(f.format)) return;
+  const to = [0, 1, 2, 3, 3, 4, 5, 6];
+  for (const sh of f.sheets) {
+    for (const m of ['cells', 'marks', 'star', 'ext', 'head']) {
+      if (!sh[m]) continue;
+      const out = {};
+      for (const [k, v] of Object.entries(sh[m])) {
+        const [r, c] = k.split(':').map(Number), k2 = r + ':' + (to[c] ?? c);
+        out[k2] = m === 'cells' && out[k2] ? out[k2] + '\n' + v : v;
+      }
+      sh[m] = out;
+    }
+    if (sh.widths) { const w = {}; for (const [c, v] of Object.entries(sh.widths)) if (+c !== 4) w[to[c] ?? c] = v; sh.widths = w; }
+  }
+  f.layout = 2;
+}
+const SHEET_KINDS = [['Advantage', 'A'], ['T', 'N'], ['DA', 'N'], ['CP', 'N'], ['K', 'N'], ['Theory', 'N'], ['Off-case', 'N']];
+const MOD = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
+const ALT = navigator.platform.startsWith('Mac') ? '⌥' : 'Alt+';
+
+/* ---------- macros: your own shortcuts for things you write often ---------- */
+// Type a macro's shortcut and a space (or Enter/Tab) and it turns into its text. ⌥/Alt+1–9 drops in the first nine.
+const DEFAULT_MACROS = [
+  { ab: 'pdb', text: 'Perm do both' }, { ab: 'pdcp', text: 'Perm do the CP' }, { ab: 'nl', text: 'No link' }, { ab: 'nu', text: 'Non-unique' },
+  { ab: 'lt', text: 'Link turn' }, { ab: 'it', text: 'Impact turn' }, { ab: 'sd', text: 'Solvency deficit' }, { ab: 'ow', text: 'Outweighs' }, { ab: 'ca', text: 'Cross-apply' },
+];
+const macros = () => Array.isArray(S.settings.flowMacros) ? S.settings.flowMacros : DEFAULT_MACROS;
+const macroFor = w => { w = String(w || '').toLowerCase(); return w ? macros().find(m => m.ab && m.ab.toLowerCase() === w && m.text) : null; };
+// ⌥/Alt+1–9 (by key position, since ⌥1 types ¡ on a Mac). undefined: not a macro key; null: a key with no macro yet.
+const macroKey = e => e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code || '') ? (macros()[+e.code.slice(5) - 1] || null) : undefined;
+// In a box being edited: if the word just before the caret is a shortcut, swap it for the macro's text.
+function expandInBox(el, after) {
+  const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return false;
+  const r = sel.getRangeAt(0), node = r.startContainer; if (node.nodeType !== 3 || !el.contains(node)) return false;
+  const before = node.textContent.slice(0, r.startOffset), m = before.match(/(^|\s)(\S+)$/), mac = m && macroFor(m[2]);
+  if (!mac) return false;
+  const w = document.createRange(); w.setStart(node, r.startOffset - m[2].length); w.setEnd(node, r.startOffset);
+  sel.removeAllRanges(); sel.addRange(w);
+  document.execCommand('insertText', false, mac.text + (after || ''));
+  return true;
+}
+function expandInBar(inp, after) {
+  const at = inp.selectionStart; if (at !== inp.selectionEnd) return false;
+  const m = inp.value.slice(0, at).match(/(^|\s)(\S+)$/), mac = m && macroFor(m[2]); if (!mac) return false;
+  inp.setRangeText(mac.text + (after || ''), at - m[2].length, at, 'end');
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+// Everything about using the flow, in one page (it used to run along the bottom of the flow).
+function openFlowHelp() {
+  const k = t => `<kbd>${t}</kbd>`;
+  const sec = (title, rows) => `<h3 class="fhh">${title}</h3><dl class="fhelp">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  openDrawer(`<div class="lbl">Flow</div><h2>How to flow</h2>
+    ${sec('Writing', [
+      [`Just type`, 'Writes in the selected box.'],
+      [k('Enter'), 'Saves the box and goes to the next line.'],
+      [k('⇧Enter'), 'A new line inside the same box.'],
+      [k('Tab') + ' / ' + k('⇧Tab'), 'Next speech / the speech before.'],
+      [k('Esc'), 'Stops writing and undoes what you typed in that box.'],
+      [k('Enter') + ' or ' + k('F2'), 'Edits the selected box.'],
+      [k('Delete'), 'Clears the selected boxes.'],
+    ])}
+    ${sec('Answering arguments', [
+      [k(MOD + 'Enter'), 'Another response to the same argument: type it on the line below. The responses get a tinted block and, with Number on, the letters 1a, 1b, 1c.'],
+      [k(MOD + '⇧Enter'), 'Adds an empty line above.'],
+      [k(MOD + '⇧Delete'), 'Deletes the line.'],
+      ['Number', 'In the toolbar: numbers each argument 1, 2, 3.'],
+    ])}
+    ${sec('Macros', [
+      ['A shortcut + ' + k('space'), 'Turns into its text: pdb becomes Perm do both.'],
+      [k(ALT + '1') + ' to ' + k(ALT + '9'), 'Puts in one of your first nine macros.'],
+      ['Macros', 'In the toolbar: add, change or remove your own.'],
+    ])}
+    ${sec('Moving and selecting', [
+      ['Arrows', 'Move. ' + k('⇧') + ' + arrows selects several boxes; ' + k(MOD) + ' + arrows jumps to the end of what’s written.'],
+      [k('Home') + ' / ' + k('End'), 'First / last speech.'],
+      [k('PgUp') + ' / ' + k('PgDn'), 'Up or down a screen.'],
+      [k(MOD + 'A'), 'Selects the whole sheet.'],
+      ['Drag', 'Selects boxes. Drag a selection’s edge to move it.'],
+      [k(MOD + 'Z') + ' / ' + k(MOD + '⇧Z'), 'Undo / redo.'],
+    ])}
+    ${sec('Marking arguments', [
+      [k(MOD + 'E'), 'Extend: copies the argument into the team’s next speech.'],
+      [k(MOD + '*'), 'Star it.'],
+      [k(MOD + 'D'), 'Mark it dropped (press again to undo).'],
+      ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
+    ])}
+    ${sec('Speech docs', [
+      [k('~'), 'Sends the selected boxes to your CardMirror speech doc: the sheet name as the heading and the boxes as analytics under it.'],
+      [k(MOD + '⇧V'), 'Flows what you copied in Verbatim or CardMirror (tags and analytics).'],
+      [k(MOD + 'C') + ' / ' + k(MOD + 'V'), 'Copy and paste, also to and from Google Sheets or Excel.'],
+    ])}
+    ${sec('Sheets and timer', [
+      ['+ Advantage, + DA …', 'Under the flow: adds a sheet. Double-click a sheet’s tab to rename, move or delete it.'],
+      ['Speech buttons', 'Above the flow: pick the speech, then Start. Aff / Neg run each side’s prep time.'],
+      ['Columns', 'Drag a column’s edge to size it; double-click the edge to reset it.'],
+    ])}`, 'flowhelp');
+}
+function openMacros() {
+  const list = macros().map(m => ({ ...m }));
+  const paint = () => {
+    $('#macList').innerHTML = list.map((m, i) => `<div class="macrow" data-mi="${i}">
+      <span class="mackey" title="${i < 9 ? `Press ${ALT}${i + 1} on the flow to put this in` : 'Only the first nine get a key'}">${i < 9 ? ALT + (i + 1) : ''}</span>
+      <input class="macab" data-mf="ab" value="${esc(m.ab || '')}" placeholder="pdb" aria-label="Shortcut" spellcheck="false" maxlength="20">
+      <input class="mactext" data-mf="text" value="${esc(m.text || '')}" placeholder="Perm do both" aria-label="Text it writes">
+      <button class="iconbtn sm" data-mdel="${i}" aria-label="Delete this macro" title="Delete">×</button></div>`).join('')
+      || '<p class="note">No macros. Add one below.</p>';
+  };
+  const store = () => { S.settings.flowMacros = list.map(m => ({ ab: String(m.ab || '').trim().replace(/\s+/g, ''), text: String(m.text || '').trim() })); save(); };
+  openDrawer(`<div class="lbl">Flow</div><h2>Macros</h2>
+    <p class="note">Shortcuts for things you write often. On the flow, type a shortcut and press space and it turns into its text. Or press <b>${ALT}1</b> to <b>${ALT}9</b> to put in one of the first nine, in this order.</p>
+    <div class="machead"><span></span><span class="lbl">Shortcut</span><span class="lbl">Writes</span><span></span></div>
+    <div id="macList" class="maclist"></div>
+    <div class="actions"><button class="btn solid" data-madd>+ Add macro</button><button class="btn" data-mreset>Back to the starting set</button></div>`, 'macros');
+  paint();
+  drawer.oninput = e => { const row = e.target.closest('[data-mi]'); if (!row || !e.target.dataset.mf) return; list[+row.dataset.mi][e.target.dataset.mf] = e.target.value; store(); };
+  drawer.onclick = e => {
+    const t = e.target;
+    if (t.closest('[data-madd]')) { list.push({ ab: '', text: '' }); paint(); store(); const r = $$('#macList .macab'); r[r.length - 1].focus(); }
+    else if (t.closest('[data-mdel]')) { list.splice(+t.closest('[data-mdel]').dataset.mdel, 1); paint(); store(); }
+    else if (t.closest('[data-mreset]')) { list.splice(0, list.length, ...DEFAULT_MACROS.map(m => ({ ...m }))); S.settings.flowMacros = null; save(); paint(); }
+  };
+}
+
+VIEWS.push('flow');
+RENDERERS.flow = renderFlow;
+Object.assign(ICONS, {
+  flow: '<rect x="3" y="4" width="18" height="16"/><path d="M9 4v16M15 4v16M5 8h2M11 11h2M17 14h2"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
+  drop: '<path d="M5 5l14 14M19 5L5 19"/>',
+  okk: '<path d="M4.5 12.5l5 5 10-11"/>',
+  ext: '<path d="M4 12h15M14 7l5 5-5 5"/>',
+  eraser: '<path d="M8 20h12M5.5 15.5l9-9 4 4-9 9H7z"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+  rowup: '<path d="M4 15h16M4 20h16M12 3v8M8 7l4-4 4 4"/>',
+  rowdown: '<path d="M4 4h16M4 9h16M12 13v8M8 17l4 4 4-4"/>',
+  rowdel: '<path d="M4 12h16M9 7l6 10M15 7L9 17"/>',
+});
+
+const fmt = f => FLOW_FORMATS[f.format] || FLOW_FORMATS.hs;
+// Case sheets are gone: drop empty ones, rename ones with writing to an advantage.
+function migrateCase(f) {
+  if (!f.sheets || !f.sheets.some(s => s.name === 'Case')) return;
+  const empty = s => !Object.values(s.cells || {}).some(t => String(t).trim());
+  for (const s of [...f.sheets]) {
+    if (s.name !== 'Case') continue;
+    if (empty(s) && f.sheets.length > 1) { f.sheets.splice(f.sheets.indexOf(s), 1); continue; }
+    let n = 'Advantage 1', k = 2; while (f.sheets.some(x => x.name === n)) n = 'Advantage ' + k++;
+    s.name = n;
+  }
+}
+const flows = () => { const a = (S.flows = S.flows || []); a.forEach(f => { migrateBlock(f); migrateCase(f); }); return a; };
+const curFlow = () => flows().find(f => f.id === ui.flowId) || flows()[0] || null;
+const curSheet = f => { const sh = f && (f.sheets.find(s => s.id === ui.sheetId) || f.sheets[0]); return sh && normSheet(sh); };
+const visCols = (f, sh) => fmt(f).cols.map((c, i) => i).filter(i => !(sh.start === 'N' && i === 0));
+const cellKey = (r, c) => r + ':' + c;
+const cellText = (sh, r, c) => (sh.cells[cellKey(r, c)] || '');
+const MAPS = ['cells', 'marks', 'star', 'ext', 'head'];
+
+function newSheet(name, start) { return { id: uid(), name, start, rows: 30, cells: {}, marks: {}, star: {}, ext: {}, widths: {} }; }
+function normSheet(sh) {
+  for (const m of MAPS) sh[m] = sh[m] || {};
+  sh.widths = sh.widths || {};
+  for (const [k, v] of Object.entries(sh.marks)) if (v === 'ext') { sh.ext[k] = 1; delete sh.marks[k]; } // older saves kept "extended" here
+  return sh;
+}
+function flowTitle(f) {
+  const bits = [f.tournament, f.round && (/^\d+$/.test(f.round) ? 'R' + f.round : f.round), f.opp && 'vs ' + f.opp].filter(Boolean);
+  return (bits.join(' ') || 'Untitled round') + (f.side ? ` (${sideNames(f)[f.side === 'A' ? 0 : 1]})` : '') + (f.share && f.owner ? ` · ${f.owner}` : '');
+}
+
+/* ---------- dropped arguments ---------- */
+// A speech is over once the timer has moved past it, or once a later speech has
+// something written in it. Until then nothing it hasn't answered counts as dropped.
+function givenCols(f) {
+  const F = fmt(f), given = new Set(), has = new Set();
+  for (const sh of f.sheets) for (const k of Object.keys(sh.cells)) if (sh.cells[k].trim()) has.add(+k.split(':')[1]);
+  const last = Math.max(-1, ...has);
+  F.cols.forEach(([name, , also], c) => {
+    const si = Math.max(...[name, ...(also || [])].map(n => F.speeches.findIndex(s => s[0] === n)));
+    if ((si > -1 && si < (f.cur || 0)) || c < last) given.add(c);
+  });
+  return given;
+}
+// The opposing speeches that answer column c: the next run of columns from the other side
+// (the 2NC and 1NR together answer the 2AC).
+function answerCols(f, c) {
+  const cols = fmt(f).cols, side = cols[c][1], out = [];
+  let i = c + 1;
+  while (i < cols.length && cols[i][1] === side) i++;
+  while (i < cols.length && cols[i][1] !== side) out.push(i++);
+  return out;
+}
+function sheetDrops(f, sh, given = givenCols(f)) {
+  normSheet(sh);
+  const vis = visCols(f, sh), res = {}, maxR = sheetRows(sh);
+  for (const c of vis) {
+    const ans = answerCols(f, c).filter(x => vis.includes(x));
+    for (let r = 0; r < maxR; r++) {
+      if (!cellText(sh, r, c).trim()) continue;
+      const k = cellKey(r, c), mark = sh.marks[k];
+      if (mark === 'drop') { res[k] = 'drop'; continue; }
+      if (mark === 'ok' || !ans.length || !ans.some(a => given.has(a))) continue;
+      // this argument's rows: down to the next row that starts something new in this column or an earlier one
+      let end = r + 1;
+      while (end < maxR && !vis.filter(x => x <= c).some(x => cellText(sh, end, x).trim())) end++;
+      let answered = false;
+      for (let rr = r; rr < end && !answered; rr++) answered = ans.some(a => cellText(sh, rr, a).trim());
+      if (!answered) res[k] = 'drop';
+    }
+  }
+  return res;
+}
+// The little strip on each sheet's tab: a tick per speech (filled once something is written there) and how many arguments are dropped.
+function sheetStrip(f, s) {
+  normSheet(s);
+  const cols = visCols(f, s), has = new Set(Object.keys(s.cells).filter(k => s.cells[k].trim()).map(k => +k.split(':')[1]));
+  const drops = Object.keys(sheetDrops(f, s, ui._given || givenCols(f))).length, F = fmt(f);
+  return `<span class="sfill" aria-hidden="true">${cols.map(c => `<i class="${has.has(c) ? 'on' : ''} ${F.cols[c][1] === 'A' ? 'a' : 'n'}" title="${esc(F.cols[c][0])}"></i>`).join('')}</span>${drops ? `<span class="sdrop" title="${drops} dropped" aria-label="${drops} dropped">${drops}</span>` : ''}`;
+}
+function sheetRows(sh) {
+  let max = 0; for (const k of Object.keys(sh.cells)) if (sh.cells[k]) max = Math.max(max, +k.split(':')[0] + 1);
+  return Math.max(sh.rows || 30, max + 1);
+}
+
+/* ---------- render ---------- */
+// Selection lives in "visual" coordinates: row r, and vc = index into visCols().
+// (ar, ac) is the active cell, (br, bc) the other corner of the selected block.
+const fsel = () => (ui.fsel = ui.fsel || { ar: 0, ac: 0, br: 0, bc: 0 });
+const fRange = () => { const s = fsel(); return { r0: Math.min(s.ar, s.br), r1: Math.max(s.ar, s.br), c0: Math.min(s.ac, s.bc), c1: Math.max(s.ac, s.bc) }; };
+
+function renderFlow() {
+  const el = $('#v-flow'), f = curFlow();
+  if (ui.fedit) commitEdit(true);
+  if (f) ui.flowId = f.id;
+  const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
+  if (!f) {
+    el.innerHTML = `<header class="vh"><div><div class="lbl">Flow</div><h1>Flow</h1></div></header>
+      <div class="emptyx"><span class="emptyic">${ic('flow')}</span><b>Flow your first round.</b><span>Every speech gets a column; Podium times speeches and prep and catches dropped arguments.</span>
+      <div class="actions"><button class="btn solid" data-fa="new">${ic('plus')} New round</button><button class="btn" data-fa="share">${ic('users')} Join a partner’s flow</button><button class="btn" data-fa="upload">Flow a doc</button><button class="btn" data-fa="fsettings">${ic('settings')} Flow settings</button></div></div>`;
+    return;
+  }
+  const F = fmt(f), sh = curSheet(f);
+  setTimeout(() => typeof paintShare === 'function' && paintShare());
+  if (ui.fselSheet !== sh.id) { ui.fsel = { ar: 0, ac: 0, br: 0, bc: 0 }; ui.fselSheet = sh.id; }
+  el.innerHTML = `
+    <div class="ftop">
+      <label class="sr" for="flowSel">Round</label>
+      <select id="flowSel">${flows().map(x => `<option value="${x.id}" ${x.id === f.id ? 'selected' : ''}>${esc(flowTitle(x))}</option>`).join('')}</select>
+      <button class="btn" data-fa="new">${ic('plus')} Round</button>
+      <button class="btn" data-fa="details">Details</button>
+      <button class="btn" data-fa="manage" title="Delete rounds and tournaments">Manage</button>
+      <span class="lbl fevent">${esc(F.name.split(' (')[0])}</span>
+      <span class="grow"></span>
+      <button class="btn" data-fa="upload" title="Flow a speech doc (.docx): tags and analytics go into a column">${ic('plus')} Flow a doc</button>
+      <button class="btn" data-fa="xlsx" title="Download this round as an Excel file">Download .xlsx</button>
+      <button class="btn solid" data-fa="dropbox" title="Save this round to your Dropbox folder">${ic('cloud')} Save to Dropbox</button>
+      <button class="btn ${f.share ? 'on' : ''}" data-fa="share" title="Flow with your partner using a share code">${ic('users')} Share<span class="shstat"></span></button>
+      <button class="iconbtn" data-fa="fsettings" title="Flow settings" aria-label="Flow settings">${ic('settings')}</button>
+    </div>
+    <div class="speechbar" role="group" aria-label="Speech timer">
+      <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
+      <div class="ftimer">
+        <div class="fclock" id="fClock" aria-live="off">${mmss(ftLeft(f))}</div>
+        <div class="flbl" id="fClockLbl">${esc(ftLabel(f))}</div>
+        <button class="btn solid" data-fa="go" id="fGo">${ui.ft && ui.ft.running ? 'Pause' : 'Start'}</button>
+        <button class="btn" data-fa="reset">Reset</button>
+        <button class="btn" data-fa="next" title="Next speech">Next ›</button>
+        <span class="fsep"></span>
+        ${F.prep ? `<button class="btn prep ${ui.ft && ui.ft.kind === 'A' ? 'on' : ''}" data-fa="prepA" title="${sideNames(f)[0]} prep time">${sideNames(f)[0]}<span class="pw"> prep</span> <b id="prepA">${mmss((f.prep || {}).A ?? F.prep * 60)}</b></button>
+        <button class="btn prep ${ui.ft && ui.ft.kind === 'N' ? 'on' : ''}" data-fa="prepN" title="${sideNames(f)[1]} prep time">${sideNames(f)[1]}<span class="pw"> prep</span> <b id="prepN">${mmss((f.prep || {}).N ?? F.prep * 60)}</b></button>` : ''}
+        <span class="grow"></span>
+        <button class="btn" data-fa="popout" title="Open the timer in its own small window that stays on top">${ic('ext')}<span class="pw"> Pop out timer</span></button>
+      </div>
+      <div class="sr" id="fAnnounce" aria-live="assertive"></div>
+    </div>
+    <div class="sheettabs" role="tablist" aria-label="Sheets">
+      ${(() => { ui._given = givenCols(f); return ''; })()}${f.sheets.map(s => `<${s.id === sh.id ? 'span' : 'button'} role="tab" class="stab ${s.id === sh.id ? 'on' : ''}" aria-selected="${s.id === sh.id}" data-sheet="${s.id}" title="${s.id === sh.id ? 'Type to rename this sheet' : 'Double-click for sheet options'}">${s.id === sh.id ? `<input class="stabname" data-shname value="${esc(s.name)}" size="${Math.max(4, s.name.length)}" aria-label="Sheet name" spellcheck="false" autocomplete="off">` : esc(s.name)}${sheetStrip(f, s)}<span class="sside ${s.start === 'A' ? 'aff' : 'neg'}">${s.start === 'A' ? 'aff' : 'neg'}</span>${f.sheets.length > 1 ? `<span class="sdel" data-delsheet="${s.id}" role="button" aria-label="Delete the ${esc(s.name)} sheet" title="Delete this sheet">×</span>` : ''}</${s.id === sh.id ? 'span' : 'button'}>`).join('')}
+      <span class="addsheet">${SHEET_KINDS.map(([n, st]) => `<button class="link" data-addsheet="${esc(n)}" data-start="${st}">+ ${esc(n)}</button>`).join('')}</span>
+      <span class="grow"></span>
+      <button class="link" data-fa="sheetmenu">Sheet options</button>
+    </div>
+    <div class="ftools" role="toolbar" aria-label="Flow tools">
+      <button class="tb" data-ft="undo" title="Undo (${MOD}Z)" aria-label="Undo">${ic('undo')}</button>
+      <button class="tb" data-ft="redo" title="Redo (${MOD}⇧Z)" aria-label="Redo">${ic('redo')}</button>
+      <span class="tsep"></span>
+      <button class="tb star" data-ft="star" title="Star — your key arguments (${MOD}⇧8)">${ic('star')}<span>Star</span></button>
+      <button class="tb drop" data-ft="drop" title="Mark dropped (${MOD}D)">${ic('drop')}<span>Dropped</span></button>
+      <button class="tb ok" data-ft="ok" title="Mark answered — not dropped">${ic('okk')}<span>Answered</span></button>
+      <button class="tb ext" data-ft="ext" title="Mark extended (${MOD}E)">${ic('ext')}<span>Extend</span></button>
+      <button class="tb" data-ft="clearmarks" title="Clear star, dropped and extended marks">${ic('eraser')}<span>Clear marks</span></button>
+      <button class="tb ${S.settings.flowNumber ? 'on' : ''}" data-ft="number" aria-pressed="${!!S.settings.flowNumber}" title="Number each argument 1, 2, 3 and letter responses to the same argument 1a, 1b"><span class="tbnum" aria-hidden="true">1a</span><span>Number</span></button>
+      <button class="tb" data-ft="macros" title="Your shortcuts: type one and press space, or ${ALT}1–9"><span class="tbnum" aria-hidden="true">${ALT.replace('+', '')}1</span><span>Macros</span></button>
+      <button class="tb" data-ft="help" title="How to flow: every key and trick"><span class="tbnum" aria-hidden="true">?</span><span>How to</span></button>
+      <span class="tsep"></span>
+      <button class="tb" data-ft="rowabove" title="Insert a line above (${MOD}⇧Enter)" aria-label="Insert line above">${ic('rowup')}</button>
+      <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
+      <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
+      <button class="tb" data-ft="resetsize" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
+
+    </div>
+    <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
+    <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
+      <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
+      <aside class="droppanel ${S.settings.flowPanelMin ? 'min' : ''}" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
+    </div>`;
+  paintSel(false);
+  if (hadFocus) $('#gridScroll').focus({ preventScroll: true });
+}
+
+// Several responses to one argument: a run of filled boxes in one column whose later lines have nothing to
+// their left. They get a bracket down their left edge and numbers 1, 2, 3, so they read as one set of answers.
+// The first visible column holds the arguments themselves, so it's never grouped.
+function cellGroups(f, sh) {
+  const vis = visCols(f, sh), rows = sheetRows(sh), out = {};
+  for (let vc = 1; vc < vis.length; vc++) {
+    const c = vis[vc], left = vis.slice(0, vc);
+    let run = [];
+    const close = () => { if (run.length > 1) run.forEach((r, i) => { out[cellKey(r, c)] = { n: i + 1, pos: i === 0 ? 'top' : i === run.length - 1 ? 'end' : 'mid' }; }); run = []; };
+    for (let r = 0; r <= rows; r++) {
+      const filled = r < rows && !!cellText(sh, r, c).trim();
+      if (!filled) { close(); continue; }
+      if (run.length && left.some(x => cellText(sh, r, x).trim())) close(); // the next argument starts here
+      run.push(r);
+    }
+  }
+  return out;
+}
+function groupAttrs(g) { return g ? ` data-gn="${g.n}"` : ''; }
+// Number arguments (Flow settings or the 1a button): in each column, every argument gets 1, 2, 3 in order.
+// Several responses to one argument share its number, lettered 1a, 1b, 1c. Bold header boxes aren't counted.
+function cellNumbers(f, sh, groups) {
+  if (!S.settings.flowNumber) return {};
+  const vis = visCols(f, sh), rows = sheetRows(sh), out = {};
+  for (const c of vis) {
+    let n = 0;
+    for (let r = 0; r < rows; r++) {
+      const k = cellKey(r, c);
+      if (!cellText(sh, r, c).trim() || sh.head[k]) continue;
+      const g = groups[k];
+      if (!g || g.pos === 'top') n++;
+      out[k] = g ? n + String.fromCharCode(96 + Math.min(g.n, 26)) + '.' : n + '.';
+    }
+  }
+  return out;
+}
+function cellBadges(sh, k, drops) {
+  return (sh.star[k] ? '<b class="bstar" aria-label="starred">★</b>' : '') + (drops[k] ? '<b class="bdrop">Dropped</b>' : '') + (sh.ext[k] ? '<b class="bext">Extended →</b>' : '');
+}
+function gridHtml(f, sh) {
+  const F = fmt(f), vis = visCols(f, sh), drops = sheetDrops(f, sh), rows = sheetRows(sh), groups = cellGroups(f, sh), nums = cellNumbers(f, sh, groups);
+  const curName = (F.speeches[f.cur || 0] || [])[0];
+  const fit = S.settings.flowColMode !== 'fixed', defW = S.settings.flowColW || 210, SN = sideNames(f);
+  let h = `<table class="fgrid ${fit ? 'fit' : ''}" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="${sh.widths[c] ? `width:${sh.widths[c]}px` : fit ? '' : `width:${defW}px`}">`).join('')}</colgroup>
+    <thead><tr><th class="corner" data-all title="Select all"></th>${vis.map((c, vc) => `<th scope="col" data-vc="${vc}" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${colOf(F, curName) === c ? 'cur' : ''}" title="${esc(F.cols[c][0])}"><span class="hn">${esc(F.cols[c][0])}</span><small>${F.cols[c][1] === 'A' ? SN[0] : SN[1]}</small><span class="rsz" data-rsz="${c}" title="Drag to resize"></span></th>`).join('')}</tr></thead><tbody>`;
+  for (let r = 0; r < rows; r++) {
+    h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
+      const k = cellKey(r, c), t = cellText(sh, r, c);
+      const cls = ['fcell', F.cols[c][1] === 'A' ? 'aff' : 'neg', drops[k] ? 'drop' : '', sh.star[k] ? 'star' : '', sh.ext[k] ? 'ext' : '', sh.head[k] ? 'hd' : '', groups[k] ? 'grp g-' + groups[k].pos : '', nums[k] ? 'num' : ''].join(' ');
+      return `<td class="${cls}" data-r="${r}" data-vc="${vc}" role="gridcell"${groupAttrs(groups[k])}${nums[k] ? ` data-num="${nums[k]}"` : ''}><div class="bd">${cellBadges(sh, k, drops)}</div><div class="ct">${esc(t)}</div></td>`;
+    }).join('') + '</tr>';
+  }
+  return h + `</tbody></table><div id="fsel" class="fsel" aria-hidden="true"><i class="fe t"></i><i class="fe r"></i><i class="fe b"></i><i class="fe l"></i></div><div id="fghost" class="fghost" hidden></div>`;
+}
+
+function dropPanelHtml(f) {
+  const F = fmt(f), given = givenCols(f), byA = [], byN = [], stars = [];
+  for (const sh of f.sheets) {
+    normSheet(sh);
+    const d = sheetDrops(f, sh, given), vis = visCols(f, sh);
+    const order = (a, b) => (+a.split(':')[1] - +b.split(':')[1]) || (+a.split(':')[0] - +b.split(':')[0]);
+    Object.keys(d).sort(order).forEach(k => {
+      const [r, c] = k.split(':').map(Number);
+      (F.cols[c][1] === 'A' ? byN : byA).push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); // an aff argument dropped by the neg, and vice versa
+    });
+    Object.keys(sh.star).filter(k => (sh.cells[k] || '').trim()).sort(order).forEach(k => { const [r, c] = k.split(':').map(Number); stars.push({ sh, r, vc: vis.indexOf(c), c, t: cellText(sh, r, c) }); });
+  }
+  const list = (items, cls) => items.length ? `<ul>${items.map(x => `<li><button class="dropitem ${cls}" data-go="${x.sh.id}:${x.r}:${x.vc}"><span class="lbl">${esc(x.sh.name)} · ${esc(F.cols[x.c][0])}</span>${esc(x.t.split('\n')[0].slice(0, 90))}</button></li>`).join('')}</ul>` : '<p class="note">Nothing yet.</p>';
+  // Each list folds up when you click its heading, and the whole panel folds to a thin strip (») beside the flow.
+  const shut = S.settings.flowPanelShut || {};
+  if (S.settings.flowPanelMin) return `<button class="dpstrip" data-dpmin title="Show the starred and dropped list" aria-label="Show the starred and dropped list"><span>«</span><span class="dpv">★ ${stars.length}</span><span class="dpv">Dropped ${byN.length + byA.length}</span></button>`;
+  const sec = (id, title, items, cls) => `<button class="dphead lbl h" data-dpsec="${id}" aria-expanded="${!shut[id]}"><span class="dparr" aria-hidden="true">${shut[id] ? '▸' : '▾'}</span>${title}<span class="cnt">${items.length}</span></button>${shut[id] ? '' : list(items, cls)}`;
+  return `<div class="dptop"><button class="link dpmin" data-dpmin title="Fold this panel away for more room" aria-label="Fold the panel away">»</button></div>${sec('st', '★ Starred', stars, 'st')}
+    ${sec('n', 'Dropped by the neg', byN, 'dr')}
+    ${sec('a', 'Dropped by the aff', byA, 'dr')}
+`;
+}
+
+// refresh marks without rebuilding the grid (keeps an open edit where it is)
+let dropT;
+function refreshDrops(now) {
+  clearTimeout(dropT);
+  const run = () => {
+    const f = curFlow(), sh = curSheet(f); if (!f || !sh || ui.view !== 'flow') return;
+    const d = sheetDrops(f, sh), vis = visCols(f, sh), groups = cellGroups(f, sh), nums = cellNumbers(f, sh, groups);
+    $$('#v-flow td.fcell').forEach(td => {
+      const c = vis[+td.dataset.vc], k = cellKey(td.dataset.r, c);
+      td.classList.toggle('drop', !!d[k]); td.classList.toggle('star', !!sh.star[k]); td.classList.toggle('ext', !!sh.ext[k]);
+      const g = groups[k]; td.classList.toggle('grp', !!g); for (const pos of ['top', 'mid', 'end']) td.classList.toggle('g-' + pos, !!g && g.pos === pos);
+      if (g) td.setAttribute('data-gn', g.n); else td.removeAttribute('data-gn');
+      td.classList.toggle('num', !!nums[k]); if (nums[k]) td.setAttribute('data-num', nums[k]); else td.removeAttribute('data-num');
+      const bd = td.firstElementChild, html = cellBadges(sh, k, d); if (bd.innerHTML !== html) bd.innerHTML = html;
+    });
+    const p = $('#dropPanel'); if (p) p.innerHTML = dropPanelHtml(f);
+  };
+  if (now) run(); else dropT = setTimeout(run, 200);
+}
+
+/* ---------- selection ---------- */
+const tdAt = (r, vc) => $(`#v-flow td.fcell[data-r="${r}"][data-vc="${vc}"]`);
+function paintSel(scroll = true) {
+  const g = $('#gridScroll'); if (!g) return;
+  const { r0, r1, c0, c1 } = fRange(), s = fsel();
+  $$('#v-flow td.insel, #v-flow td.act, #v-flow th.hsel').forEach(x => x.classList.remove('insel', 'act', 'hsel'));
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = tdAt(r, c); if (td) td.classList.add('insel'); }
+  const a = tdAt(s.ar, s.ac); if (a) a.classList.add('act');
+  $$('#v-flow thead th[data-vc]').forEach(th => { if (+th.dataset.vc >= c0 && +th.dataset.vc <= c1) th.classList.add('hsel'); });
+  $$('#v-flow th.rn').forEach(th => { if (+th.dataset.vr >= r0 && +th.dataset.vr <= r1) th.classList.add('hsel'); });
+  placeBox($('#fsel'), r0, r1, c0, c1);
+  syncBar();
+  if (scroll && a) scrollCell(a);
+}
+function boxRect(r0, r1, c0, c1) {
+  const A = tdAt(r0, c0), B = tdAt(r1, c1); if (!A || !B) return null;
+  const t = A.closest('table');
+  return { left: t.offsetLeft + A.offsetLeft, top: t.offsetTop + A.offsetTop, width: B.offsetLeft + B.offsetWidth - A.offsetLeft, height: B.offsetTop + B.offsetHeight - A.offsetTop };
+}
+function placeBox(el, r0, r1, c0, c1) {
+  const b = el && boxRect(r0, r1, c0, c1); if (!b) return;
+  Object.assign(el.style, { left: b.left - 1 + 'px', top: b.top - 1 + 'px', width: b.width + 1 + 'px', height: b.height + 1 + 'px' });
+}
+function scrollCell(td) {
+  const g = $('#gridScroll'), t = td.closest('table'), hdr = t.tHead.offsetHeight, rn = t.querySelector('th.rn').offsetWidth;
+  const x = t.offsetLeft + td.offsetLeft, y = t.offsetTop + td.offsetTop;
+  if (y - hdr < g.scrollTop) g.scrollTop = y - hdr; else if (y + td.offsetHeight > g.scrollTop + g.clientHeight) g.scrollTop = y + td.offsetHeight - g.clientHeight;
+  if (x - rn < g.scrollLeft) g.scrollLeft = x - rn; else if (x + td.offsetWidth > g.scrollLeft + g.clientWidth) g.scrollLeft = x + td.offsetWidth - g.clientWidth;
+}
+function select(r, vc, extend) {
+  const f = curFlow(), sh = curSheet(f), s = fsel();
+  r = Math.max(0, Math.min(r, sheetRows(sh) - 1)); vc = Math.max(0, Math.min(vc, visCols(f, sh).length - 1));
+  if (extend) { s.br = r; s.bc = vc; } else { s.ar = s.br = r; s.ac = s.bc = vc; }
+  paintSel();
+}
+function syncBar() {
+  const f = curFlow(), sh = curSheet(f), s = fsel(), inp = $('#fInput'); if (!inp) return;
+  const c = visCols(f, sh)[s.ac], { r0, r1, c0, c1 } = fRange();
+  $('#fRef').textContent = `${fmt(f).cols[c][0]} · ${s.ar + 1}` + (r1 > r0 || c1 > c0 ? `  (${(r1 - r0 + 1) * (c1 - c0 + 1)} boxes)` : '');
+  if (document.activeElement !== inp) inp.value = cellText(sh, s.ar, c);
+  growBar();
+}
+function growBar() { const inp = $('#fInput'); if (!inp) return; inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 90) + 'px'; }
+
+/* ---------- undo ---------- */
+const undoStacks = {}, redoStacks = {};
+function snap(sh) { return JSON.stringify({ cells: sh.cells, marks: sh.marks, star: sh.star, ext: sh.ext, head: sh.head, rows: sh.rows }); }
+function pushUndo(sh) {
+  const u = (undoStacks[sh.id] = undoStacks[sh.id] || []);
+  const s = snap(sh); if (u[u.length - 1] !== s) u.push(s);
+  if (u.length > 200) u.shift();
+  redoStacks[sh.id] = [];
+}
+function dropNoopUndo(sh) { const u = undoStacks[sh.id]; if (u && u[u.length - 1] === snap(sh)) u.pop(); }
+function undoRedo(redo) {
+  const f = curFlow(), sh = curSheet(f); if (ui.fedit) commitEdit();
+  const from = (redo ? redoStacks : undoStacks)[sh.id] || [], to = ((redo ? undoStacks : redoStacks)[sh.id] = (redo ? undoStacks : redoStacks)[sh.id] || []);
+  if (!from.length) return toast(redo ? 'Nothing to redo' : 'Nothing to undo');
+  to.push(snap(sh)); Object.assign(sh, JSON.parse(from.pop()));
+  flowEdited(); rerenderGrid();
+}
+
+/* ---------- editing ---------- */
+function rerenderGrid() {
+  const f = curFlow(), sh = curSheet(f), g = $('#gridScroll'), sx = g.scrollLeft, sy = g.scrollTop;
+  g.innerHTML = gridHtml(f, sh); g.scrollLeft = sx; g.scrollTop = sy;
+  $('#dropPanel').innerHTML = dropPanelHtml(f);
+  paintSel(); if (!ui.fedit) g.focus({ preventScroll: true });
+}
+function flowEdited() { save(); refreshDrops(); queueFlowDropbox(); }
+const readCell = el => (el.innerText || '').replace(/\n$/, '');
+function setCaretEnd(el) { el.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+function caretAt(el, end) {
+  const s = getSelection(); if (!s.rangeCount) return false;
+  const r = s.getRangeAt(0).cloneRange(), all = document.createRange(); all.selectNodeContents(el);
+  if (!s.isCollapsed) return false;
+  if (end) { all.setStart(r.endContainer, r.endOffset); return all.toString().replace(/\n$/, '') === ''; }
+  all.setEnd(r.startContainer, r.startOffset); return all.toString() === '';
+}
+function startEdit(initial) {
+  const f = curFlow(), sh = curSheet(f), s = fsel(), td = tdAt(s.ar, s.ac); if (!td) return;
+  if (ui.fedit) commitEdit();
+  const c = visCols(f, sh)[s.ac], k = cellKey(s.ar, c), ct = td.querySelector('.ct');
+  pushUndo(sh);
+  ui.fedit = { r: s.ar, vc: s.ac, k, quick: initial != null, orig: sh.cells[k] || '' };
+  s.br = s.ar; s.bc = s.ac; paintSel(false);
+  td.classList.add('editing');
+  ct.contentEditable = 'plaintext-only';
+  if (initial != null) { ct.textContent = initial; storeCell(sh, k, initial); flowEdited(); }
+  setCaretEnd(ct);
+}
+function storeCell(sh, k, t) {
+  if (t) sh.cells[k] = t; else { delete sh.cells[k]; delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; delete sh.head[k]; }
+}
+function commitEdit(silent) {
+  const e = ui.fedit; if (!e) return;
+  ui.fedit = null;
+  const td = tdAt(e.r, e.vc), ct = td && td.querySelector('.ct');
+  if (ct) { const sh = curSheet(curFlow()), t = readCell(ct); storeCell(sh, e.k, t); if (t === e.orig) dropNoopUndo(sh); ct.contentEditable = 'false'; ct.removeAttribute('contenteditable'); td.classList.remove('editing'); flowEdited(); }
+  if (!silent) { refreshDrops(true); const g = $('#gridScroll'); g && g.focus({ preventScroll: true }); syncBar(); }
+}
+function cancelEdit() {
+  const e = ui.fedit; if (!e) return;
+  const sh = curSheet(curFlow()), td = tdAt(e.r, e.vc);
+  storeCell(sh, e.k, e.orig); if (td) td.querySelector('.ct').textContent = e.orig;
+  commitEdit();
+}
+// Enter after writing: next line. If that line already has something in this column, open a new line under this one.
+function enterDown(sh, s, wrote) {
+  const c = visCols(curFlow(), sh)[s.ac];
+  if (wrote && cellText(sh, s.ar + 1, c).trim()) { insertRows(sh, s.ar + 1, 1); flowEdited(); rerenderGrid(); select(s.ar + 1, s.ac); return; }
+  if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
+  select(s.ar + 1, s.ac);
+}
+// ⌘/Ctrl+Enter: another response to the same argument. Moves down a line in this column, and if the next line
+// already holds the next argument (in this column or one to its left), opens a fresh line first so the new
+// response stays beside the argument it answers.
+function anotherResponse(sh, s) {
+  const f = curFlow(), vis = visCols(f, sh), mine = vis.slice(0, s.ac + 1);
+  if (mine.some(c => cellText(sh, s.ar + 1, c).trim())) { pushUndo(sh); insertRows(sh, s.ar + 1, 1); flowEdited(); rerenderGrid(); }
+  else if (s.ar + 1 >= sheetRows(sh)) { sh.rows = sheetRows(sh) + 10; rerenderGrid(); }
+  select(s.ar + 1, s.ac);
+  announce('Another response');
+}
+function shiftMaps(sh, fn) { for (const m of MAPS) { const out = {}; for (const [k, v] of Object.entries(sh[m])) { const [r, c] = k.split(':').map(Number), r2 = fn(r); if (r2 != null) out[cellKey(r2, c)] = v; } sh[m] = out; } }
+function insertRows(sh, at, n) { shiftMaps(sh, r => r >= at ? r + n : r); sh.rows = sheetRows(sh) + n; }
+function deleteRows(sh, r0, r1) { const n = r1 - r0 + 1; shiftMaps(sh, r => r < r0 ? r : r > r1 ? r - n : null); sh.rows = Math.max(30, (sh.rows || 30) - n); }
+
+function rangeKeys(filled) {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange(), out = [];
+  for (let r = r0; r <= r1; r++) for (let vc = c0; vc <= c1; vc++) { const k = cellKey(r, vis[vc]); if (!filled || (sh.cells[k] || '').trim()) out.push(k); }
+  return out;
+}
+function tool(name) {
+  const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  if (ui.fedit) commitEdit();
+  if (name === 'undo' || name === 'redo') return undoRedo(name === 'redo');
+  if (name === 'macros') return openMacros();
+  if (name === 'help') return openFlowHelp();
+  if (name === 'resetsize') {
+    if (!Object.keys(sh.widths || {}).length) return toast('The columns are already their original size');
+    undoable('Columns back to their original size', ['flows'], () => { sh.widths = {}; });
+    return rerenderGrid();
+  }
+  if (name === 'number') {
+    S.settings.flowNumber = !S.settings.flowNumber; save();
+    const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', S.settings.flowNumber); b.setAttribute('aria-pressed', S.settings.flowNumber); }
+    rerenderGrid(); return announce(S.settings.flowNumber ? 'Numbering arguments' : 'Numbering off');
+  }
+  const keys = rangeKeys(true), { r0, r1 } = fRange();
+  if (['star', 'ext', 'drop', 'ok', 'clearmarks'].includes(name) && !keys.length) return toast('Select a box with writing in it first');
+  pushUndo(sh);
+  if (name === 'star' || name === 'ext') {
+    const on = !keys.every(k => sh[name][k]);
+    keys.forEach(k => { if (on) sh[name][k] = 1; else delete sh[name][k]; });
+    if (name === 'ext' && S.settings.extendCopy !== false) { extendCopies(f, sh, keys, on); flowEdited(); rerenderGrid(); announce(on ? 'Extended into the next speech' : 'Unmarked extended'); return; }
+    announce((on ? (name === 'star' ? 'Starred' : 'Marked extended') : (name === 'star' ? 'Unstarred' : 'Unmarked extended')));
+  } else if (name === 'drop' || name === 'ok') {
+    const on = !keys.every(k => sh.marks[k] === name);
+    keys.forEach(k => { if (on) sh.marks[k] = name; else delete sh.marks[k]; });
+    announce(on ? (name === 'drop' ? 'Marked dropped' : 'Marked answered') : 'Back to automatic');
+  } else if (name === 'clearmarks') {
+    keys.forEach(k => { delete sh.marks[k]; delete sh.star[k]; delete sh.ext[k]; delete sh.head[k]; });
+  } else if (name === 'rowabove' || name === 'rowbelow') {
+    insertRows(sh, name === 'rowabove' ? r0 : r1 + 1, 1); flowEdited(); rerenderGrid();
+    if (name === 'rowbelow') select(r1 + 1, fsel().ac); else select(r0, fsel().ac);
+    return;
+  } else if (name === 'rowdel') {
+    deleteRows(sh, r0, r1); flowEdited(); rerenderGrid(); select(Math.min(r0, sheetRows(sh) - 1), fsel().ac); return;
+  }
+  flowEdited(); refreshDrops(true);
+}
+// ⌘D on one box: flip what it shows now (dropped ⇄ answered), or back to automatic if it was set by hand
+function toggleDropQuick() {
+  const f = curFlow(), sh = curSheet(f), keys = rangeKeys(true); if (!keys.length) return;
+  pushUndo(sh); const d = sheetDrops(f, sh);
+  keys.forEach(k => { if (sh.marks[k]) delete sh.marks[k]; else sh.marks[k] = d[k] ? 'ok' : 'drop'; });
+  flowEdited(); refreshDrops(true); announce(sheetDrops(f, sh)[keys[0]] ? 'Marked dropped' : 'Marked answered');
+}
+function clearRange() {
+  const sh = curSheet(curFlow()), keys = rangeKeys(true); if (!keys.length) return;
+  pushUndo(sh); keys.forEach(k => storeCell(sh, k, '')); flowEdited(); rerenderGrid();
+}
+function moveRange(dr, dc) {
+  if (!dr && !dc) return;
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange();
+  dc = Math.max(-c0, Math.min(dc, vis.length - 1 - c1)); dr = Math.max(-r0, dr);
+  pushUndo(sh);
+  const moved = [];
+  for (let r = r0; r <= r1; r++) for (let vc = c0; vc <= c1; vc++) {
+    const k = cellKey(r, vis[vc]), item = { r: r + dr, vc: vc + dc }; let any = false;
+    for (const m of MAPS) if (k in sh[m]) { item[m] = sh[m][k]; delete sh[m][k]; any = true; }
+    if (any) moved.push(item);
+  }
+  for (const it of moved) { const k = cellKey(it.r, vis[it.vc]); for (const m of MAPS) { if (m in it) sh[m][k] = it[m]; else delete sh[m][k]; } }
+  if (r1 + dr >= sheetRows(sh)) sh.rows = r1 + dr + 10;
+  const s = fsel(); s.ar += dr; s.br += dr; s.ac += dc; s.bc += dc;
+  flowEdited(); rerenderGrid();
+}
+
+/* ---------- copy and paste (tab-separated, like Google Sheets) ---------- */
+function toTSV() {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), { r0, r1, c0, c1 } = fRange(), rows = [];
+  for (let r = r0; r <= r1; r++) { const row = []; for (let vc = c0; vc <= c1; vc++) { const t = cellText(sh, r, vis[vc]); row.push(/[\t\n"]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t); } rows.push(row.join('\t')); }
+  return rows.join('\n');
+}
+function parseTSV(text) {
+  const rows = [[]]; let cur = '', q = false;
+  text = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"' && cur === '') q = true;
+    else if (ch === '\t') { rows[rows.length - 1].push(cur); cur = ''; }
+    else if (ch === '\n') { rows[rows.length - 1].push(cur); cur = ''; rows.push([]); }
+    else cur += ch;
+  }
+  rows[rows.length - 1].push(cur);
+  return rows;
+}
+function pasteTSV(text) {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), s = fsel(), rows = parseTSV(text);
+  pushUndo(sh);
+  rows.forEach((row, i) => row.forEach((t, j) => { const vc = s.ac + j; if (vc < vis.length) storeCell(sh, cellKey(s.ar + i, vis[vc]), t); }));
+  if (s.ar + rows.length >= sheetRows(sh)) sh.rows = s.ar + rows.length + 10;
+  s.br = s.ar + rows.length - 1; s.bc = Math.min(vis.length - 1, s.ac + Math.max(...rows.map(r => r.length)) - 1);
+  flowEdited(); rerenderGrid();
+}
+function announce(msg) { const a = $('#fAnnounce'); if (a) { a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); } }
+
+/* ---------- timer ---------- */
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function speechLen(f) { const sp = fmt(f).speeches[f.cur || 0]; return sp ? sp[1] * 60 : 0; }
+function ftLeft(f) { const t = ui.ft; if (t && t.flowId === f.id && t.kind === 'speech') return t.left; return speechLen(f); }
+function ftLabel(f) { const sp = fmt(f).speeches[f.cur || 0]; return sp ? sp[0] + ' · ' + sp[1] + ' min' : 'Round over'; }
+let ftInt = null;
+function ftStart(kind) {
+  const f = curFlow(); if (!f) return;
+  if (ui.ft && ui.ft.running) ftPause();
+  if (kind === 'speech' && !speechLen(f)) return toast('The round is over');
+  if (kind === 'speech') { if (!ui.ft || ui.ft.kind !== 'speech' || ui.ft.flowId !== f.id) ui.ft = { flowId: f.id, kind, left: speechLen(f) }; }
+  else { f.prep = f.prep || {}; const left = f.prep[kind] ?? fmt(f).prep * 60; if (left <= 0) return toast('No prep left'); ui.ft = { flowId: f.id, kind, left }; }
+  ui.ft.running = true; ui.ft.last = performance.now(); ui.ft.warned = ui.ft.left <= 60;
+  clearInterval(ftInt); ftInt = setInterval(ftTick, 200); ftPaint();
+}
+function ftPause() {
+  const t = ui.ft; if (!t || !t.running) return;
+  ftTick(); t.running = false; clearInterval(ftInt);
+  if (t.kind !== 'speech') { const f = flows().find(x => x.id === t.flowId); if (f) { f.prep = f.prep || {}; f.prep[t.kind] = t.left; save(); } }
+  ftPaint();
+}
+function ftTick() {
+  const t = ui.ft; if (!t || !t.running) return;
+  const now = performance.now(); t.left -= (now - t.last) / 1000; t.last = now;
+  const f = flows().find(x => x.id === t.flowId);
+  if (t.kind !== 'speech' && f) { f.prep = f.prep || {}; f.prep[t.kind] = Math.max(0, t.left); }
+  if (!t.warned && t.left <= 60 && t.left > 0) { t.warned = true; announce('One minute'); beep(1); }
+  if (t.left <= 0) { t.left = 0; t.running = false; clearInterval(ftInt); beep(3); announce(t.kind === 'speech' ? 'Time' : 'Prep is out'); if (t.kind !== 'speech') save(); flashTime(); }
+  ftPaint();
+}
+function ftPaint() {
+  popPaint();
+  const f = curFlow(); if (!f || ui.view !== 'flow') return;
+  const t = ui.ft && ui.ft.flowId === f.id ? ui.ft : null;
+  const clock = $('#fClock'); if (!clock) return;
+  if (t && t.kind !== 'speech') { clock.textContent = mmss(t.left); $('#fClockLbl').textContent = (t.kind === 'A' ? 'Aff' : 'Neg') + ' prep'; }
+  else { clock.textContent = mmss(ftLeft(f)); $('#fClockLbl').textContent = ftLabel(f); }
+  clock.classList.toggle('low', !!t && t.left <= 30);
+  $('#fGo').textContent = t && t.running && t.kind === 'speech' ? 'Pause' : 'Start';
+  const P = fmt(f).prep * 60, pr = f.prep || {};
+  if ($('#prepA')) { $('#prepA').textContent = mmss(pr.A ?? P); $('#prepN').textContent = mmss(pr.N ?? P); }
+  $$('#v-flow .prep').forEach(b => b.classList.toggle('on', !!t && t.running && b.dataset.fa === 'prep' + t.kind));
+}
+function flashTime() { const c = $('#fClock'); if (c) { c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 2400); } }
+let actx;
+function beep(n) {
+  if (S.settings.flowSound === false) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < n; i++) {
+      const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + i * 0.28;
+      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+      o.start(t0); o.stop(t0 + 0.22);
+    }
+  } catch { }
+}
+function setSpeech(i) {
+  const f = curFlow(); if (!f) return;
+  if (ui.ft && ui.ft.running && ui.ft.kind === 'speech') ftPause();
+  f.cur = Math.max(0, Math.min(i, fmt(f).speeches.length));
+  if (ui.ft && ui.ft.kind === 'speech') ui.ft = null;
+  save(); renderFlow();
+  const name = (fmt(f).speeches[f.cur] || [''])[0], sh = curSheet(f), c = colOf(fmt(f), name);
+  if (c > -1 && sh && visCols(f, sh).includes(c)) { const th = $(`#v-flow thead th[data-vc="${visCols(f, sh).indexOf(c)}"]`); th && th.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+}
+
+/* ---------- saving ---------- */
+function flowExport(f) {
+  const F = fmt(f);
+  return {
+    name: flowTitle(f) + (f.date ? ' ' + f.date : ''),
+    sheets: f.sheets.map(sh => {
+      const vis = visCols(f, sh), d = sheetDrops(f, sh), rows = [];
+      let last = -1; for (let r = 0; r < sheetRows(sh); r++) if (vis.some(c => cellText(sh, r, c).trim())) last = r;
+      for (let r = 0; r <= last; r++) rows.push(vis.map(c => { const k = cellKey(r, c), t = cellText(sh, r, c); return t.trim() ? { t, drop: !!d[k], ext: !!sh.ext[k], star: !!sh.star[k] } : null; }));
+      return { name: sh.name, cols: vis.map(c => F.cols[c][0]), rows };
+    }),
+  };
+}
+async function saveFlowDropbox(quiet) {
+  const f = curFlow(); if (!f) return;
+  try {
+    const r = await api('POST', './api/flows/save', flowExport(f));
+    f.savedAt = Date.now(); save();
+    if (!quiet) toast('Saved to ' + r.where);
+  } catch (e) {
+    if (quiet) return;
+    if (/No Dropbox|doesn’t exist/.test(e.message)) openFolderSettings(e.message); else toast('Couldn’t save: ' + e.message);
+  }
+}
+let fdbT;
+function queueFlowDropbox() { if (S.settings.flowAutoSave === false) return; clearTimeout(fdbT); fdbT = setTimeout(() => saveFlowDropbox(true), 20000); }
+async function downloadXlsx() {
+  const f = curFlow(); if (!f) return;
+  const r = await fetch('./api/flows/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(flowExport(f)) });
+  if (!r.ok) return toast('Couldn’t make the file');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob());
+  a.download = flowExport(f).name.replace(/[\\\/:*?"<>|]/g, ' ') + '.xlsx'; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function openFolderSettings(msg) {
+  let info = {}; try { info = await api('GET', './api/flows/folder'); } catch { }
+  openDrawer(`<div class="lbl">Saving flows</div><h2>Dropbox</h2>
+    ${msg ? `<p class="err">${esc(msg)}.</p>` : ''}
+    <p class="note">Podium saves each round as an Excel file into your Dropbox folder, so it syncs like any other Dropbox file. This needs the Dropbox app on this computer (dropbox.com/install). Podium never sees your Dropbox password.</p>
+    <div><div class="lbl h">Saving to</div><p class="mono">${info.ok ? esc(info.dir) : 'No Dropbox folder found yet'}</p></div>
+    <label><span class="lbl">Use a different folder (paste its full path; leave empty to use Dropbox)</span><input id="flowFolderIn" value="${esc(S.settings.flowFolder || '')}" placeholder="${navigator.platform.startsWith('Win') ? 'C:\\Users\\you\\Dropbox\\Debate' : '/Users/you/Dropbox/Debate'}"></label>
+    <label><span class="lbl">Save automatically while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], S.settings.flowAutoSave === false ? 'off' : 'on')}</label>
+    <div class="actions"><button class="btn solid" data-a="savefolder">Save setting</button><button class="btn" data-a="retry">Save this round now</button></div>`, 'flowfolder');
+  $('[data-seg=fauto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.settings.flowAutoSave = b.dataset.v === 'on'; save(); } });
+  drawer.onclick = async e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'savefolder') { S.settings.flowFolder = $('#flowFolderIn').value.trim(); await settle(); openFolderSettings(); toast('Saved'); }
+    if (a === 'retry') { await settle(); closeDrawer(); saveFlowDropbox(); }
+  };
+}
+
+/* ---------- rounds and sheets ---------- */
+const advInput = n => `<label class="advrow"><span class="advn">${n}</span><input name="adv${n}" placeholder="${n === 1 ? 'e.g. Economy' : n === 2 ? 'e.g. Pandemics' : 'Advantage ' + n}" aria-label="Advantage ${n}"></label>`;
+function openRoundForm(f, pre) {
+  const isNew = !f;
+  const d = f || { tournament: '', round: '', opp: '', side: 'A', format: S.settings.flowFormat || 'hs', judge: '', date: today(), ...(pre || {}) };
+  openDrawer(`<div class="lbl">${isNew ? 'New round' : 'Round details'}</div><h2>${isNew ? 'Start a flow' : esc(flowTitle(f))}</h2>
+    <form id="roundForm" autocomplete="off">
+      <label><span class="lbl">Tournament</span><input name="tournament" value="${esc(d.tournament)}" placeholder="e.g. Glenbrooks"></label>
+      <div class="row2"><label><span class="lbl">Round</span><input name="round" value="${esc(d.round)}" placeholder="e.g. 3 or Octas"></label>
+        <label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label></div>
+      <div class="row2"><label><span class="lbl">Opponent</span><input name="opp" value="${esc(d.opp)}" placeholder="School and team code"></label>
+        <label><span class="lbl">Judge</span><input name="judge" value="${esc(d.judge)}"></label></div>
+      ${isNew ? `<div class="advask"><span class="lbl">The 1AC’s advantages (or contentions)</span>
+        <p class="note">Each one gets its own sheet. Leave them empty to start with one Advantage 1 sheet; you can add more later with + Advantage.</p>
+        <div id="advList">${[1, 2].map(advInput).join('')}</div>
+        <button type="button" class="link" data-a="addadv">+ Another advantage</button></div>` : ''}
+      <label><span class="lbl">Your side</span>${seg('side', [['A', 'Aff / Pro / Gov'], ['N', 'Neg / Con / Opp']], d.side)}</label>
+      <label><span class="lbl">Event and speech times</span><select name="format">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === d.format ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <div class="actions"><button class="btn solid">${isNew ? 'Start flowing' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-a="delround">Delete round</button>'}</div>
+    </form>`, 'round');
+  $('#roundForm').addEventListener('submit', e => {
+    e.preventDefault(); const fm = e.target, side = segVal($('[data-seg=side]', fm));
+    const vals = { tournament: fm.tournament.value.trim(), round: fm.round.value.trim(), opp: fm.opp.value.trim(), judge: fm.judge.value.trim(), date: fm.date.value, side };
+    if (isNew) {
+      const advs = $$('#advList input', fm).map(i => i.value.trim()).filter(Boolean);
+      const nf = { id: uid(), created: Date.now(), format: fm.format.value, layout: 2, cur: 0, prep: {}, ...vals, sheets: advs.length ? advs.map(n => newSheet(n, 'A')) : [newSheet('Advantage 1', 'A')] };
+      flows().unshift(nf); ui.flowId = nf.id; ui.sheetId = nf.sheets[0].id;
+    } else { Object.assign(f, vals); if (fm.format.value !== f.format) changeFormat(f, fm.format.value); }
+    save(); closeDrawer(); renderFlow();
+    if (isNew) setTimeout(() => { select(0, 0); $('#gridScroll').focus(); }, 0);
+  });
+  if (isNew) setTimeout(() => { const i = $('#advList input'); if (i) i.focus(); }, 0);
+  drawer.onclick = e => {
+    if (e.target.closest('[data-a=addadv]')) { const l = $('#advList'), n = l.children.length + 1; l.insertAdjacentHTML('beforeend', advInput(n)); l.lastElementChild.querySelector('input').focus(); return; }
+    if (e.target.closest('[data-a=delround]')) undoable(`Deleted ${flowTitle(f)}`, ['flows'], () => {
+      S.flows = flows().filter(x => x !== f); ui.flowId = null; ui.sheetId = null; save(); closeDrawer(); renderFlow();
+    });
+  };
+}
+function openSheetMenu() {
+  const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  openDrawer(`<div class="lbl">Sheet</div><h2>${esc(sh.name)}</h2>
+    <label><span class="lbl">Name</span><input id="shName" value="${esc(sh.name)}"></label>
+    <label><span class="lbl">Starts in</span>${seg('start', [['A', fmt(f).cols[0][0] + ' (aff case)'], ['N', fmt(f).cols[1][0] + ' (neg off-case)']], sh.start)}</label>
+    <div class="actions"><button class="btn" data-a="left">‹ Move left</button><button class="btn" data-a="right">Move right ›</button><button class="btn" data-a="del">Delete sheet</button></div>`, 'sheet');
+  $('#shName').addEventListener('input', e => { sh.name = e.target.value.trim() || sh.name; save(); renderFlow(); });
+  $('[data-seg=start]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sh.start = b.dataset.v; save(); renderFlow(); } });
+  drawer.onclick = e => {
+    const a = e.target.closest('[data-a]')?.dataset.a, i = f.sheets.indexOf(sh);
+    if (a === 'left' && i > 0) { f.sheets.splice(i, 1); f.sheets.splice(i - 1, 0, sh); save(); renderFlow(); }
+    if (a === 'right' && i < f.sheets.length - 1) { f.sheets.splice(i, 1); f.sheets.splice(i + 1, 0, sh); save(); renderFlow(); }
+    if (a === 'del' && deleteSheet(f, sh)) closeDrawer();
+  };
+}
+
+function deleteSheet(f, sh) {
+  if (!sh) return false;
+  if (f.sheets.length === 1) { toast('A round needs at least one sheet'); return false; }
+  undoable(`Deleted the ${sh.name} sheet`, ['flows'], () => {
+    const i = f.sheets.indexOf(sh); f.sheets.splice(i, 1);
+    if (ui.sheetId === sh.id || !f.sheets.some(x => x.id === ui.sheetId)) ui.sheetId = f.sheets[Math.max(0, i - 1)].id;
+    save(); renderFlow();
+  });
+  return true;
+}
+
+// Extending an argument writes it again in the same team's next speech, on the same line
+// (a 1NC argument extended shows up in the Block too). Un-extending takes the copy back out if it wasn't changed.
+function extendCopies(f, sh, keys, on) {
+  const F = fmt(f), vis = visCols(f, sh);
+  for (const k of keys) {
+    const [r, c] = k.split(':').map(Number), side = F.cols[c][1];
+    const next = vis.find(x => x > c && F.cols[x][1] === side); if (next == null) continue;
+    const t = cellText(sh, r, c);
+    let rr = r; while (cellText(sh, rr, next).trim() && cellText(sh, rr, next) !== t) rr++;
+    const k2 = cellKey(rr, next);
+    if (on) { if (!cellText(sh, rr, next).trim()) { sh.cells[k2] = t; sh.rows = Math.max(sheetRows(sh), rr + 2); } }
+    else if (cellText(sh, rr, next) === t) storeCell(sh, k2, '');
+  }
+}
+
+/* ---------- wiring ---------- */
+const gridEl = () => $('#gridScroll');
+const curRows = () => sheetRows(curSheet(curFlow()));
+const curCols = () => { const f = curFlow(); return visCols(f, curSheet(f)).length; };
+const cellFromPoint = (x, y) => { for (const el of document.elementsFromPoint(x, y)) { const td = el.closest && el.closest('#v-flow td.fcell'); if (td) return td; } return null; };
+// copy/paste through a hidden text box, so the browser's own Cut/Copy/Paste works in every browser
+function clipBox() {
+  let t = $('#fclip');
+  if (!t) { t = document.createElement('textarea'); t.id = 'fclip'; t.className = 'fclip'; t.tabIndex = -1; t.setAttribute('aria-hidden', 'true'); document.body.append(t); }
+  return t;
+}
+// ⌘ + arrow: jump to the edge of the writing, like Sheets
+function jump(dr, dc) {
+  const f = curFlow(), sh = curSheet(f), vis = visCols(f, sh), s = fsel();
+  let r = s.br, c = s.bc; const rows = curRows(), cols = vis.length;
+  const filled = (r, c) => !!cellText(sh, r, vis[c]).trim(), ok = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols;
+  const startFilled = filled(r, c), nextFilled = ok(r + dr, c + dc) && filled(r + dr, c + dc);
+  if (startFilled && nextFilled) { while (ok(r + dr, c + dc) && filled(r + dr, c + dc)) { r += dr; c += dc; } }
+  else { r += dr; c += dc; while (ok(r, c) && !filled(r, c)) { r += dr; c += dc; } if (!ok(r, c)) { r -= dr; c -= dc; } }
+  return [Math.max(0, r), Math.max(0, c)];
+}
+
+function onGridKey(e) {
+  if (e.target.id !== 'gridScroll' || e.isComposing) return;
+  const s = fsel(), mod = e.metaKey || e.ctrlKey, k = e.key;
+  const handled = () => { e.preventDefault(); e.stopPropagation(); };
+  const mk = macroKey(e);
+  if (mk !== undefined) {
+    handled(); if (!mk || !mk.text) return toast('No macro on that key yet. Add one under Macros.');
+    const f = curFlow(), sh = curSheet(f), cur = sh.cells[cellKey(s.ar, visCols(f, sh)[s.ac])] || '';
+    return startEdit((cur ? cur.replace(/\s+$/, '') + ' ' : '') + mk.text);
+  }
+  const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (arrows[k]) {
+    handled(); const [dr, dc] = arrows[k];
+    if (mod) { const [r, c] = jump(dr, dc); return select(r, c, e.shiftKey); }
+    return e.shiftKey ? select(s.br + dr, s.bc + dc, true) : select(s.ar + dr, s.ac + dc);
+  }
+  if (mod && !e.altKey) {
+    const kl = k.toLowerCase();
+    if (kl === 'z') { handled(); return undoRedo(e.shiftKey); }
+    if (kl === 'y') { handled(); return undoRedo(true); }
+    if (kl === 'a') { handled(); Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); return paintSel(false); }
+    if (kl === 'd') { handled(); return toggleDropQuick(); }
+    if (kl === 'e') { handled(); return tool('ext'); }
+    if (k === '*' || (e.shiftKey && k === '8')) { handled(); return tool('star'); }
+    if (k === 'Enter' && e.shiftKey) { handled(); return tool('rowabove'); }
+    if (k === 'Enter') { handled(); return anotherResponse(curSheet(curFlow()), s); }
+    if ((k === 'Backspace' || k === 'Delete') && e.shiftKey) { handled(); return tool('rowdel'); }
+    if (kl === 'c' || kl === 'x') {
+      e.stopPropagation(); // let the browser copy from the hidden box
+      const t = clipBox(); t.value = toTSV(); t.focus(); t.select();
+      setTimeout(() => { if (kl === 'x') clearRange(); gridEl() && gridEl().focus({ preventScroll: true }); }, 0);
+      return;
+    }
+    if (kl === 'v' && e.shiftKey) { handled(); return pasteFromDoc(); }
+    if (kl === 'v') { e.stopPropagation(); const t = clipBox(); t.value = ''; t.focus(); return; } // the paste lands in the hidden box
+    return;
+  }
+  if (k === 'Enter' || k === 'F2') { handled(); return e.shiftKey && k === 'Enter' ? select(s.ar - 1, s.ac) : startEdit(); }
+  if (k === 'Tab') { handled(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
+  if (k === 'Delete' || k === 'Backspace') { handled(); return clearRange(); }
+  if (k === 'Escape') { if (s.ar !== s.br || s.ac !== s.bc) { handled(); select(s.ar, s.ac); } return; }
+  if (k === 'Home') { handled(); return select(s.ar, 0, e.shiftKey); }
+  if (k === 'End') { handled(); return select(s.ar, curCols() - 1, e.shiftKey); }
+  if (k === 'PageDown' || k === 'PageUp') { handled(); return select(s.ar + (k === 'PageDown' ? 15 : -15), s.ac, e.shiftKey); }
+  if (k === '~' || k === '`') { handled(); return sendToSpeech(); }
+  if (k.length === 1 && !e.altKey) { handled(); return startEdit(k); }
+  if (k === 'Process' || k === 'Unidentified' || k === 'Dead') { e.stopPropagation(); startEdit(); } // accents and other keyboards: let the browser type into the box
+}
+
+function onEditKey(e) {
+  const ed = ui.fedit; if (!ed || !e.target.classList.contains('ct') || e.isComposing) return;
+  const k = e.key, mod = e.metaKey || e.ctrlKey, sh = curSheet(curFlow()), s = fsel();
+  e.stopPropagation();
+  const mk = macroKey(e);
+  if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) document.execCommand('insertText', false, mk.text); return; }
+  if (k === ' ' && !mod && !e.altKey && expandInBox(e.target, ' ')) { e.preventDefault(); return; }
+  if ((k === 'Enter' || k === 'Tab') && !e.shiftKey) expandInBox(e.target);
+  if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
+  if (k === 'Enter' && mod && e.shiftKey) { e.preventDefault(); commitEdit(); return tool('rowabove'); }
+  if (k === 'Enter' && mod) { e.preventDefault(); commitEdit(); return anotherResponse(sh, s); }
+  if (k === 'Enter') { e.preventDefault(); const wrote = !!readCell(e.target).trim(); commitEdit(); return enterDown(sh, s, wrote); }
+  if (k === 'Tab') { e.preventDefault(); commitEdit(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
+  if (k === 'Escape') { e.preventDefault(); return cancelEdit(); }
+  if (mod && !e.altKey) {
+    const kl = k.toLowerCase();
+    if (kl === 'd') { e.preventDefault(); commitEdit(); return toggleDropQuick(); }
+    if (kl === 'e') { e.preventDefault(); commitEdit(); return tool('ext'); }
+    if (k === '*' || (e.shiftKey && k === '8')) { e.preventDefault(); commitEdit(); return tool('star'); }
+    return;
+  }
+  const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  if (arrows[k] && !e.shiftKey) {
+    // typed straight into a box: arrows leave it, like Sheets. Opened with Enter: arrows move the caret until it hits the edge.
+    const [dr, dc] = arrows[k], edge = ed.quick || ((dr < 0 || dc < 0) ? caretAt(e.target, false) : caretAt(e.target, true));
+    if (!edge || (!ed.quick && dc)) return;
+    e.preventDefault(); commitEdit(); return select(s.ar + dr, s.ac + dc);
+  }
+}
+
+function bindGridPointer(v) {
+  let drag = null;
+  v.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const g = gridEl(); if (!g || !g.contains(e.target)) return;
+    const f = curFlow(), sh = curSheet(f), s = fsel();
+    // resize a column
+    const rz = e.target.closest('.rsz');
+    if (rz) {
+      e.preventDefault(); const th = rz.closest('th'), col = th.closest('table').querySelectorAll('col')[+th.dataset.vc + 1];
+      const zoom = th.getBoundingClientRect().width / th.offsetWidth || 1;
+      drag = { kind: 'rsz', c: +rz.dataset.rsz, col, x: e.clientX, w: th.offsetWidth, zoom }; rz.setPointerCapture(e.pointerId); return;
+    }
+    // drag a selection's edge to move it
+    if (e.target.classList.contains('fe')) {
+      e.preventDefault(); const td = cellFromPoint(e.clientX, e.clientY);
+      const { r0, r1, c0, c1 } = fRange(), r = td ? +td.dataset.r : r0, c = td ? +td.dataset.vc : c0;
+      drag = { kind: 'move', r: Math.min(Math.max(r, r0), r1), c: Math.min(Math.max(c, c0), c1), dr: 0, dc: 0 };
+      e.target.setPointerCapture(e.pointerId); g.classList.add('moving'); return;
+    }
+    if (ui.fedit) { const td = e.target.closest('td.fcell'); if (td && +td.dataset.r === ui.fedit.r && +td.dataset.vc === ui.fedit.vc) return; commitEdit(true); }
+    const corner = e.target.closest('th.corner'), colh = e.target.closest('thead th[data-vc]'), rowh = e.target.closest('th.rn'), td = e.target.closest('td.fcell');
+    if (!corner && !colh && !rowh && !td) return;
+    e.preventDefault(); g.focus({ preventScroll: true });
+    if (corner) { Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); paintSel(false); return; }
+    if (colh) { const vc = +colh.dataset.vc; if (e.shiftKey) Object.assign(s, { ar: 0, br: curRows() - 1, bc: vc }); else Object.assign(s, { ar: 0, br: curRows() - 1, ac: vc, bc: vc }); paintSel(false); drag = { kind: 'cols' }; return; }
+    if (rowh) { const r = +rowh.dataset.vr; if (e.shiftKey) Object.assign(s, { ac: 0, bc: curCols() - 1, br: r }); else Object.assign(s, { ar: r, br: r, ac: 0, bc: curCols() - 1 }); paintSel(false); drag = { kind: 'rows' }; return; }
+    select(+td.dataset.r, +td.dataset.vc, e.shiftKey); drag = { kind: 'sel' };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const g = gridEl(); if (!g) { drag = null; return; }
+    if (drag.kind === 'rsz') { const w = Math.max(90, Math.min(700, Math.round(drag.w + (e.clientX - drag.x) / drag.zoom))); drag.col.style.width = w + 'px'; drag.wNow = w; paintSel(false); return; }
+    // scroll when dragging past the edge
+    const b = g.getBoundingClientRect();
+    if (e.clientY > b.bottom - 24) g.scrollTop += 18; else if (e.clientY < b.top + 40) g.scrollTop -= 18;
+    if (e.clientX > b.right - 24) g.scrollLeft += 18; else if (e.clientX < b.left + 50) g.scrollLeft -= 18;
+    const td = cellFromPoint(Math.min(Math.max(e.clientX, b.left + 50), b.right - 4), Math.min(Math.max(e.clientY, b.top + 40), b.bottom - 4));
+    if (!td) return;
+    const r = +td.dataset.r, vc = +td.dataset.vc, s = fsel();
+    if (drag.kind === 'sel') { if (s.br !== r || s.bc !== vc) select(r, vc, true); }
+    else if (drag.kind === 'cols') { if (s.bc !== vc) { s.bc = vc; paintSel(false); } }
+    else if (drag.kind === 'rows') { if (s.br !== r) { s.br = r; paintSel(false); } }
+    else if (drag.kind === 'move') {
+      const { r0, r1, c0, c1 } = fRange();
+      drag.dr = Math.max(-r0, r - drag.r); drag.dc = Math.max(-c0, Math.min(vc - drag.c, curCols() - 1 - c1));
+      const gh = $('#fghost');
+      if (drag.dr || drag.dc) { gh.hidden = false; placeBox(gh, r0 + drag.dr, Math.min(r1 + drag.dr, curRows() - 1), c0 + drag.dc, c1 + drag.dc); } else gh.hidden = true;
+    }
+  });
+  const end = () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    const g = gridEl(); g && g.classList.remove('moving');
+    if (d.kind === 'rsz' && d.wNow) { const sh = curSheet(curFlow()); sh.widths[d.c] = d.wNow; save(); }
+    if (d.kind === 'move') { const gh = $('#fghost'); if (gh) gh.hidden = true; if (d.dr || d.dc) moveRange(d.dr, d.dc); }
+  };
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', end);
+  v.addEventListener('dblclick', e => {
+    if (e.target.closest('[data-shname]')) return;
+    if (e.target.closest('[data-sheet]')) return openSheetMenu();
+    if (e.target.closest('.rsz')) { const th = e.target.closest('th'), sh = curSheet(curFlow()); delete sh.widths[e.target.dataset.rsz]; save(); rerenderGrid(); return; }
+    const td = e.target.closest('td.fcell'); if (!td || ui.fedit) return;
+    select(+td.dataset.r, +td.dataset.vc); startEdit();
+  });
+}
+
+(function bindFlow() {
+  const v = $('#v-flow');
+  v.addEventListener('click', e => {
+    const fa = e.target.closest('[data-fa]')?.dataset.fa;
+    if (fa === 'new') return openRoundForm();
+    if (fa === 'details') return openRoundForm(curFlow());
+    if (fa === 'manage') return openManage('flows');
+    if (fa === 'xlsx') return downloadXlsx();
+    if (fa === 'dropbox') return saveFlowDropbox();
+    if (fa === 'sheetmenu') return openSheetMenu();
+    if (fa === 'popout') return popOut();
+    if (fa === 'fsettings') return openFlowSettings();
+    if (fa === 'share') return openShare();
+    if (fa === 'upload') return openDocFlow();
+    if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
+    if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
+    if (fa === 'next') return setSpeech((curFlow().cur || 0) + 1);
+    if (fa === 'prepA' || fa === 'prepN') { const k = fa.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
+    const ft = e.target.closest('[data-ft]'); if (ft) { tool(ft.dataset.ft); const g = gridEl(); g && g.focus({ preventScroll: true }); return; }
+    const sp = e.target.closest('[data-sp]'); if (sp) return setSpeech(+sp.dataset.sp);
+    const ds = e.target.closest('[data-delsheet]'); if (ds) { const f = curFlow(); deleteSheet(f, f.sheets.find(x => x.id === ds.dataset.delsheet)); return; }
+    if (e.target.closest('[data-shname]')) { if (Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; e.target.blur(); openSheetMenu(); } return; } // second click of a double-click that switched tabs
+    const st = e.target.closest('[data-sheet]'); if (st) { if (st.dataset.sheet === ui.sheetId && Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; return openSheetMenu(); } if (ui.sheetId !== st.dataset.sheet) ui.tabSwitched = Date.now(); ui.sheetId = st.dataset.sheet; renderFlow(); return; }
+    const as = e.target.closest('[data-addsheet]');
+    if (as) {
+      const f = curFlow(), base = as.dataset.addsheet; let name = base === 'Advantage' ? 'Advantage 1' : base, k = 2;
+      while (f.sheets.some(s => s.name === name)) name = base + ' ' + k++;
+      const sh = newSheet(name, as.dataset.start); f.sheets.push(sh); ui.sheetId = sh.id; save(); renderFlow();
+      gridEl().focus(); return;
+    }
+    const sec = e.target.closest('[data-dpsec]'), min = e.target.closest('[data-dpmin]');
+    if (sec || min) {
+      if (sec) { const shut = S.settings.flowPanelShut = S.settings.flowPanelShut || {}; shut[sec.dataset.dpsec] = !shut[sec.dataset.dpsec]; }
+      else S.settings.flowPanelMin = !S.settings.flowPanelMin;
+      save(); const p = $('#dropPanel'); p.innerHTML = dropPanelHtml(curFlow()); p.classList.toggle('min', !!S.settings.flowPanelMin);
+      const again = $(sec ? `[data-dpsec="${sec.dataset.dpsec}"]` : '[data-dpmin]', p); if (again) again.focus();
+      paintSel(false); return;
+    }
+    const go = e.target.closest('[data-go]');
+    if (go) { const [sid, r, c] = go.dataset.go.split(':'); ui.sheetId = sid; renderFlow(); select(+r, +c); gridEl().focus({ preventScroll: true }); }
+  });
+  v.addEventListener('change', e => { if (e.target.id === 'flowSel') { ui.flowId = e.target.value; ui.sheetId = null; if (ui.ft && !ui.ft.running) ui.ft = null; renderFlow(); } });
+  v.addEventListener('keydown', e => {
+    if (e.target.id === 'gridScroll') return onGridKey(e);
+    if (e.target.classList.contains('ct')) return onEditKey(e);
+    if (e.target.id === 'fInput') return onBarKey(e);
+    if (e.target.matches('[data-shname]')) {
+      if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); const g = gridEl(); g && g.focus({ preventScroll: true }); }
+      if (e.key === 'Escape') { const sh = curSheet(curFlow()); e.target.value = sh.name; e.target.blur(); }
+      e.stopPropagation();
+    }
+  });
+  v.addEventListener('change', e => {
+    if (!e.target.matches('[data-shname]')) return;
+    const f = curFlow(), sh = curSheet(f), n = e.target.value.trim();
+    if (n && n !== sh.name) { sh.name = n; flowEdited(); }
+    renderFlow();
+  });
+  v.addEventListener('input', e => {
+    const el = e.target;
+    if (el.matches('[data-shname]')) { el.size = Math.max(4, el.value.length); return; }
+    if (el.classList.contains('ct') && ui.fedit) {
+      const sh = curSheet(curFlow()), t = readCell(el);
+      if (t) sh.cells[ui.fedit.k] = t; else delete sh.cells[ui.fedit.k];
+      const inp = $('#fInput'); if (inp) { inp.value = t; growBar(); }
+      flowEdited();
+    }
+    if (el.id === 'fInput') {
+      const f = curFlow(), sh = curSheet(f), s = fsel(), k = cellKey(s.ar, visCols(f, sh)[s.ac]);
+      if (el.value) sh.cells[k] = el.value; else delete sh.cells[k];
+      const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = el.value;
+      growBar(); flowEdited();
+    }
+  });
+  v.addEventListener('focusin', e => {
+    if (e.target.id === 'fInput') { if (ui.fedit) commitEdit(true); pushUndo(curSheet(curFlow())); const s = fsel(); s.br = s.ar; s.bc = s.ac; paintSel(false); ui.barOrig = e.target.value; }
+  });
+  v.addEventListener('focusout', e => {
+    // clicking away from a box you're writing in saves it, like Sheets
+    if (e.target.classList.contains('ct') && ui.fedit && !v.contains(e.relatedTarget)) setTimeout(() => { if (ui.fedit && !document.activeElement.closest('#v-flow')) commitEdit(true); }, 0);
+    if (e.target.id === 'fInput') { const sh = curSheet(curFlow()), s = fsel(), k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); if (!sh.cells[k]) storeCell(sh, k, ''); if (e.target.value === (ui.barOrig || '')) dropNoopUndo(sh); refreshDrops(true); }
+  });
+  v.addEventListener('paste', e => {
+    if (e.target.classList && e.target.classList.contains('ct')) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n')); }
+  });
+  document.addEventListener('paste', e => {
+    if (e.target.id !== 'fclip') return;
+    e.preventDefault(); const text = e.clipboardData.getData('text/plain');
+    gridEl() && gridEl().focus({ preventScroll: true });
+    if (text) pasteTSV(text);
+  });
+  bindGridPointer(v);
+})();
+
+function onBarKey(e) {
+  e.stopPropagation();
+  const s = fsel(), sh = curSheet(curFlow());
+  const mk = macroKey(e);
+  if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) { e.target.setRangeText(mk.text, e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+  if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey && expandInBar(e.target, ' ')) { e.preventDefault(); return; }
+  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) expandInBar(e.target);
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.shiftKey) { e.preventDefault(); gridEl().focus(); refreshDrops(true); return anotherResponse(sh, s); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); const wrote = !!e.target.value.trim(); gridEl().focus(); refreshDrops(true); return enterDown(sh, s, wrote); }
+  if (e.key === 'Tab') { e.preventDefault(); gridEl().focus(); return select(s.ar, s.ac + (e.shiftKey ? -1 : 1)); }
+  if (e.key === 'Escape') {
+    e.preventDefault(); const k = cellKey(s.ar, visCols(curFlow(), sh)[s.ac]); storeCell(sh, k, ui.barOrig || '');
+    const td = tdAt(s.ar, s.ac); if (td) td.querySelector('.ct').textContent = ui.barOrig || '';
+    flowEdited(); gridEl().focus(); syncBar();
+  }
+}
+
+/* ---------- changing the event of a round ---------- */
+// Boxes follow their speech by name (1NC stays 1NC); speeches the new event doesn't have keep their place.
+function changeFormat(f, nf) {
+  const oldCols = fmt(f).cols, newCols = FLOW_FORMATS[nf].cols;
+  const to = oldCols.map((c, i) => { let j = newCols.findIndex(x => x[0] === c[0]); if (j < 0) j = newCols.findIndex(x => (x[2] || []).includes(c[0]) || (c[2] || []).includes(x[0])); return j > -1 ? j : Math.min(i, newCols.length - 1); });
+  for (const sh of f.sheets) {
+    normSheet(sh);
+    for (const m of MAPS) {
+      const out = {};
+      for (const [k, v] of Object.entries(sh[m])) {
+        const [r, c] = k.split(':').map(Number), k2 = cellKey(r, to[c] ?? c);
+        out[k2] = m === 'cells' && out[k2] ? out[k2] + '\n' + v : v;
+      }
+      sh[m] = out;
+    }
+    const w = {}; for (const [c, v] of Object.entries(sh.widths)) w[to[c] ?? c] = v; sh.widths = w;
+  }
+  const curName = (fmt(f).speeches[f.cur || 0] || [])[0];
+  f.format = nf; f.prep = {}; f.layout = 2;
+  const ci = FLOW_FORMATS[nf].speeches.findIndex(x => x[0] === curName);
+  f.cur = ci > -1 ? ci : Math.min(f.cur || 0, FLOW_FORMATS[nf].speeches.length);
+  if (ui.ft && ui.ft.flowId === f.id) { if (ui.ft.running) ftPause(); ui.ft = null; }
+}
+
+/* ---------- pop-out timer ---------- */
+// A small always-on-top window (Picture-in-Picture in Chrome and Edge; a popup elsewhere)
+// that shows and runs the same speech and prep timer.
+let popWin = null;
+async function popOut() {
+  if (popWin && !popWin.closed) { popWin.focus(); return; }
+  let w = null;
+  try { if (window.documentPictureInPicture) w = await documentPictureInPicture.requestWindow({ width: 320, height: 210 }); } catch { }
+  if (!w) w = window.open('', 'podium-timer', 'popup,width=340,height=240');
+  if (!w) return toast('Your browser blocked the pop-out window');
+  popWin = w;
+  const cs = getComputedStyle(document.documentElement), fg = cs.getPropertyValue('--fg').trim() || '#000', bg = cs.getPropertyValue('--bg').trim() || '#fff';
+  const d = w.document;
+  d.title = 'Podium timer';
+  d.head.innerHTML = `<meta charset="utf-8"><style>
+    *{box-sizing:border-box}html,body{margin:0;height:100%;background:${bg};color:${fg};font:12px ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+    body{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:12px 14px}
+    #pc{font:600 54px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+    #pc.low{text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:8px}
+    #pc.flash{animation:f .4s steps(2) 6}@keyframes f{50%{background:${fg};color:${bg}}}
+    #pl{text-transform:uppercase;letter-spacing:.1em;font-size:10px;opacity:.75}
+    .r{display:flex;gap:5px;flex-wrap:wrap}
+    button{font:11px inherit;font-family:inherit;border:1px solid ${fg};background:${bg};color:${fg};padding:5px 9px;cursor:pointer}
+    button.solid,button.on{background:${fg};color:${bg}}
+    button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+  </style>`;
+  d.body.innerHTML = `<div id="pl"></div><div id="pc" aria-live="off"></div>
+    <div class="r"><button class="solid" id="pgo" data-p="go">Start</button><button data-p="reset">Reset</button><button data-p="next">Next ›</button></div>
+    <div class="r"><button id="pa" data-p="prepA"></button><button id="pn" data-p="prepN"></button></div>`;
+  d.body.addEventListener('click', e => { const a = e.target.closest('[data-p]')?.dataset.p; if (a) timerAction(a); });
+  d.addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); timerAction('go'); } });
+  w.addEventListener('pagehide', () => { popWin = null; });
+  popPaint();
+}
+function timerAction(a) {
+  const f = curFlow(); if (!f) return;
+  if (a === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
+  if (a === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } return ftPaint(); }
+  if (a === 'next') { setSpeech((f.cur || 0) + 1); return ftPaint(); }
+  if (a === 'prepA' || a === 'prepN') { const k = a.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
+}
+function popPaint() {
+  if (!popWin || popWin.closed) return;
+  const d = popWin.document, q = id => d.getElementById(id); if (!q('pc')) return;
+  const f = curFlow();
+  if (!f) { q('pc').textContent = '–'; q('pl').textContent = 'No round'; return; }
+  const t = ui.ft && ui.ft.flowId === f.id ? ui.ft : null, prep = t && t.kind !== 'speech', SN = sideNames(f);
+  q('pc').textContent = mmss(prep ? t.left : ftLeft(f));
+  q('pl').textContent = (prep ? SN[t.kind === 'A' ? 0 : 1] + ' prep' : ftLabel(f)) + ' · ' + flowTitle(f);
+  q('pc').classList.toggle('low', !!t && t.left <= 30);
+  if (t && t.left <= 0 && !t.running && !q('pc').dataset.done) { q('pc').dataset.done = 1; q('pc').classList.add('flash'); setTimeout(() => q('pc') && q('pc').classList.remove('flash'), 2400); }
+  if (t && t.left > 0) delete q('pc').dataset.done;
+  q('pgo').textContent = t && t.running && t.kind === 'speech' ? 'Pause' : 'Start';
+  const P = fmt(f).prep * 60, pr = f.prep || {};
+  q('pa').hidden = q('pn').hidden = !P;
+  q('pa').innerHTML = `${SN[0]} prep <b>${mmss(pr.A ?? P)}</b>`; q('pn').innerHTML = `${SN[1]} prep <b>${mmss(pr.N ?? P)}</b>`;
+  q('pa').classList.toggle('on', !!t && t.running && t.kind === 'A'); q('pn').classList.toggle('on', !!t && t.running && t.kind === 'N');
+  popWin.document.title = mmss(prep ? t.left : ftLeft(f)) + ' · Podium timer';
+}
+
+/* ---------- flowing a speech doc ---------- */
+// Reads a .docx (Verbatim or any Word file) in the browser: block headings become sheets,
+// tags become one box each (with the author and year from the cite), analytics are kept,
+// and card text is skipped.
+async function readZip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), td = new TextDecoder();
+  let e = buf.byteLength - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('That file isn’t a Word .docx');
+  const n = dv.getUint16(e + 10, true), files = {}; let p = dv.getUint32(e + 16, true);
+  for (let i = 0; i < n; i++) {
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    files[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), at: dv.getUint32(p + 42, true) };
+    p += 46 + nl + xl + cl;
+  }
+  return async name => {
+    const x = files[name]; if (!x) return null;
+    const start = x.at + 30 + dv.getUint16(x.at + 26, true) + dv.getUint16(x.at + 28, true), data = u8.subarray(start, start + x.size);
+    if (x.method === 0) return td.decode(data);
+    return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  };
+}
+const WNS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+async function docParagraphs(file) {
+  if (/\.(txt|md)$/i.test(file.name)) return (await file.text()).split(/\r?\n/).map(t => ({ text: t.trim(), level: 0, allBold: false, lead: '' }));
+  const get = await readZip(await file.arrayBuffer()), xml = await get('word/document.xml');
+  if (!xml) throw new Error('That file isn’t a Word .docx');
+  const P = new DOMParser(), names = {}, sx = await get('word/styles.xml');
+  if (sx) for (const st of P.parseFromString(sx, 'application/xml').getElementsByTagNameNS(WNS, 'style')) {
+    const nm = st.getElementsByTagNameNS(WNS, 'name')[0];
+    names[st.getAttributeNS(WNS, 'styleId')] = (nm ? nm.getAttributeNS(WNS, 'val') : st.getAttributeNS(WNS, 'styleId')).toLowerCase();
+  }
+  const out = [];
+  for (const p of P.parseFromString(xml, 'application/xml').getElementsByTagNameNS(WNS, 'p')) {
+    const ps = p.getElementsByTagNameNS(WNS, 'pStyle')[0], id = ps ? ps.getAttributeNS(WNS, 'val') : '', sn = (names[id] || id).toLowerCase();
+    const hm = sn.match(/heading\s*(\d)/), level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    let text = '', lead = '', leading = true, allBold = true;
+    for (const r of p.getElementsByTagNameNS(WNS, 'r')) {
+      let t = ''; for (const c of r.childNodes) t += c.localName === 't' ? c.textContent : (c.localName === 'tab' || c.localName === 'br') ? ' ' : '';
+      if (!t) continue;
+      const rp = r.getElementsByTagNameNS(WNS, 'rPr')[0], b = rp && rp.getElementsByTagNameNS(WNS, 'b')[0], rs = rp && rp.getElementsByTagNameNS(WNS, 'rStyle')[0];
+      const strong = (b && !/^(0|false)$/.test(b.getAttributeNS(WNS, 'val') || '')) || /cite|strong/.test(rs ? (names[rs.getAttributeNS(WNS, 'val')] || '') : '');
+      if (!strong && t.trim()) { allBold = false; leading = false; }
+      if (strong && leading) lead += t;
+      text += t;
+    }
+    out.push({ text: text.replace(/\s+/g, ' ').trim(), level, allBold: allBold && !!text.trim(), lead: lead.trim() });
+  }
+  return out;
+}
+function docArgs(paras) {
+  const styled = paras.some(p => p.level === 4), items = []; let state = 'none', last = null;
+  for (const p of paras) {
+    if (!p.text) continue;
+    if (p.level >= 1 && p.level <= 3) { items.push({ head: p.level, text: p.text }); state = 'none'; continue; }
+    if (p.level === 4 || (!styled && p.allBold && p.text.length < 400)) { last = { text: p.text }; items.push(last); state = 'tag'; continue; }
+    if (p.kind === 'undertag') continue;
+    if (p.kind === 'analytic') { items.push({ text: p.text, analytic: true }); state = 'card'; continue; } // CardMirror analytic (its explanation paragraphs are skipped like card text)
+    if (p.kind === 'cite') { if (last && state !== 'none' && !last.cite && p.lead) last.cite = p.lead.slice(0, 80).replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
+    if (p.kind === 'body') { state = 'card'; continue; }
+    if (state === 'tag') { if (p.lead && p.lead.length < 80) last.cite = p.lead.replace(/[\s,.;:–—-]+$/, ''); state = 'card'; continue; }
+    if (state === 'card') continue; // card text
+    items.push({ text: p.text, analytic: true });
+  }
+  return items;
+}
+function openDocFlow(file) {
+  const f = curFlow(); if (!f) return toast('Start a round first');
+  const F = fmt(f), curName = (F.speeches[f.cur || 0] || [])[0], ci = Math.max(0, colOf(F, curName));
+  openDrawer(`<div class="lbl">Flow a doc</div><h2>Auto-flow a speech doc</h2>
+    <p class="note">Pick a Word file (.docx, Verbatim works) or a .txt. Each tag becomes one box with its author and year, analytics are kept as they are, and card text is skipped. Block headings can each get their own sheet.</p>
+    <label><span class="lbl">File</span><input type="file" id="docFile" accept=".docx,.txt,.md"></label>
+    <label><span class="lbl">Put it in this speech</span><select id="docCol">${F.cols.map((c, i) => `<option value="${i}" ${i === ci ? 'selected' : ''}>${esc(c[0])}</option>`).join('')}</select></label>
+    <label class="chk"><input type="checkbox" id="docSheets" checked> A sheet for each block heading, so each advantage or off-case position gets its own sheet (matches sheets with the same name)</label>
+    <label class="chk"><input type="checkbox" id="docCite" checked> Add the author and year after each tag</label>
+    <div id="docPrev" class="note"></div>
+    <div class="actions"><button class="btn solid" id="docGo" disabled>Flow it</button></div>`, 'docflow');
+  let items = null;
+  const load = async fl => {
+    $('#docPrev').textContent = 'Reading…'; $('#docGo').disabled = true;
+    try { items = docArgs(await docParagraphs(fl)); } catch (err) { items = null; $('#docPrev').textContent = err.message; return; }
+    const args = items.filter(x => !x.head), heads = items.filter(x => x.head);
+    if (!args.length) { $('#docPrev').textContent = 'Found no tags or analytics in that file.'; return; }
+    $('#docPrev').innerHTML = `<b>${args.length}</b> boxes (${args.filter(a => a.cite).length} cards, ${args.filter(a => !a.cite).length} analytics)${heads.length ? `, <b>${heads.length}</b> headings` : ''}<ul class="docprev">${items.slice(0, 60).map(x => x.head ? `<li class="h">${esc(x.text)}</li>` : `<li>${esc(x.text.slice(0, 120))}${x.cite ? ` <i>— ${esc(x.cite)}</i>` : ''}</li>`).join('')}${items.length > 60 ? '<li>…</li>' : ''}</ul>`;
+    $('#docGo').disabled = false;
+  };
+  $('#docFile').addEventListener('change', e => e.target.files[0] && load(e.target.files[0]));
+  if (file) { const dt = new DataTransfer(); dt.items.add(file); $('#docFile').files = dt.files; load(file); }
+  $('#docGo').addEventListener('click', () => {
+    if (!items) return;
+    const n = flowDoc(f, items, +$('#docCol').value, $('#docSheets').checked, $('#docCite').checked);
+    closeDrawer(); renderFlow(); toast(`Flowed ${n} boxes`);
+  });
+}
+function flowDoc(f, items, col, split, withCite) {
+  const deepest = split ? Math.max(0, ...items.filter(x => x.head).map(x => x.head)) : 0;
+  const start = col === 0 ? 'A' : 'N', touched = new Set(), next = {};
+  let sh = curSheet(f), n = 0;
+  const target = name => {
+    let s = f.sheets.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (!s) { s = newSheet(name.slice(0, 40), start); f.sheets.push(s); }
+    return normSheet(s);
+  };
+  const put = (s, text, head) => {
+    if (!touched.has(s.id)) { pushUndo(s); touched.add(s.id); if (col === 0) s.start = 'A'; }
+    if (next[s.id] == null) { let last = -1; for (const k of Object.keys(s.cells)) { const [r, c] = k.split(':').map(Number); if (c === col && s.cells[k].trim() && r > last) last = r; } next[s.id] = last + 1; }
+    const r = next[s.id]++; s.cells[cellKey(r, col)] = text; if (head) s.head[cellKey(r, col)] = 1; s.rows = Math.max(sheetRows(s), r + 6); n++;
+  };
+  for (const x of items) {
+    if (x.head) { if (split && x.head === deepest) sh = target(x.text); else if (!split) put(sh, x.text, true); continue; }
+    put(sh, x.text + (withCite && x.cite ? ' — ' + x.cite : ''));
+  }
+  if (touched.size) { if (!touched.has(curSheet(f).id)) ui.sheetId = [...touched][0]; flowEdited(); }
+  return n;
+}
+(function bindDocDrop() {
+  const v = $('#v-flow');
+  v.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); v.classList.add('dropping'); } });
+  v.addEventListener('dragleave', e => { if (!v.contains(e.relatedTarget)) v.classList.remove('dropping'); });
+  v.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; v.classList.remove('dropping'); if (!fl) return; e.preventDefault(); if (/\.(docx|txt|md)$/i.test(fl.name)) openDocFlow(fl); else toast('Drop a .docx or .txt file'); });
+})();
+
+/* ---------- ~ : flow what you copied in Verbatim or CardMirror ---------- */
+// Copy tags, analytics or a whole block in Verbatim (Word) or CardMirror, click a box on the flow and press ~.
+// Block headings come in as a bold header box, with each tag (plus author and year) and analytic under it.
+function htmlParagraphs(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('style,script,head,title,meta').forEach(n => n.remove());
+  let blocks = [...doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li')].filter(el => !el.querySelector('p,li,h1,h2,h3,h4,h5,h6'));
+  if (!blocks.length) return (doc.body.innerText || doc.body.textContent || '').split(/\n/).map(t => ({ text: t.trim(), level: 0, allBold: false, lead: '' }));
+  const boldy = (n, root) => {
+    for (let x = n.parentElement; x && x !== root.parentElement; x = x.parentElement) {
+      if (/^(B|STRONG)$/.test(x.tagName)) return true;
+      const st = (x.getAttribute('style') || '').toLowerCase(), cl = (x.getAttribute('class') || '').toLowerCase();
+      if (/font-weight:\s*(bold|[6-9]00)/.test(st) || /cite|strong|bold/.test(cl)) return true;
+    }
+    return false;
+  };
+  return blocks.map(el => {
+    const tag = el.tagName, cl = (el.getAttribute('class') || '').toLowerCase(), data = (el.getAttribute('data-style') || el.getAttribute('data-type') || '').toLowerCase(), cls = cl + ' ' + data;
+    let level = /^H[1-6]$/.test(tag) ? Math.min(4, +tag[1]) : 0;
+    if (/pocket/.test(cls)) level = 1; else if (/\bhat\b/.test(cls)) level = 2; else if (/\bblock\b/.test(cls)) level = 3; else if (/\btag\b|analytic/.test(cls)) level = 4;
+    let text = '', lead = '', leading = true, allBold = true;
+    const w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      const t = n.nodeValue; if (!t) continue; text += t;
+      const b = boldy(n, el);
+      if (!b && t.trim()) { allBold = false; leading = false; }
+      if (b && leading) lead += t;
+    }
+    // CardMirror marks every paragraph's role in its class: pmd-tag, pmd-cite-para, pmd-card-body, pmd-analytic, pmd-undertag.
+    // Its short cite is the span.pmd-cite inside the cite paragraph.
+    const kind = /pmd-cite-para/.test(cl) ? 'cite' : /pmd-card-body/.test(cl) ? 'body' : /pmd-analytic\b/.test(cl) ? 'analytic' : /pmd-undertag/.test(cl) ? 'undertag' : '';
+    const pc = kind === 'cite' && [...el.querySelectorAll('.pmd-cite')].map(x => x.textContent).join(' ').replace(/\s+/g, ' ').trim();
+    if (kind === 'analytic') level = 0;
+    return { text: text.replace(/\s+/g, ' ').trim(), level, kind, allBold: allBold && !!text.trim(), lead: (pc || lead).replace(/\s+/g, ' ').trim() };
+  });
+}
+async function pasteFromDoc() {
+  const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  let html = '', text = '';
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      if (it.types.includes('text/html')) html = await (await it.getType('text/html')).text();
+      if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text();
+    }
+  } catch {
+    try { text = await navigator.clipboard.readText(); } catch { return toast('Let Podium read the clipboard (the browser asks once), then press ~ again'); }
+  }
+  const paras = html ? htmlParagraphs(html) : text.split(/\r?\n/).map(t => ({ text: t.trim(), level: 0, allBold: false, lead: '' }));
+  const items = docArgs(paras);
+  if (!items.length) return toast('Copy tags or analytics in Verbatim or CardMirror first, then press ' + MOD + '⇧V');
+  insertItems(items, 'your doc');
+}
+// Puts boxes in the selected column from the selected line down (adding lines if those are taken).
+function insertItems(items, from) {
+  const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  const s = fsel(), vis = visCols(f, sh), col = vis[Math.min(s.ac, vis.length - 1)], r0 = s.ar, n = items.length;
+  pushUndo(sh);
+  let free = true; for (let r = r0; r < r0 + n; r++) if (cellText(sh, r, col).trim()) free = false;
+  if (!free) insertRows(sh, r0, n);
+  items.forEach((x, i) => {
+    const k = cellKey(r0 + i, col);
+    sh.cells[k] = x.text + (x.cite ? ' — ' + x.cite : '');
+    if (x.head) sh.head[k] = 1; else delete sh.head[k];
+  });
+  sh.rows = Math.max(sheetRows(sh), r0 + n + 5);
+  flowEdited(); rerenderGrid(); select(r0 + n, s.ac); gridEl() && gridEl().focus({ preventScroll: true });
+  announce(`Flowed ${n} boxes`); toast(`Flowed ${n} ${n === 1 ? 'box' : 'boxes'} from ${from}`);
+}
+
+
+/* ---------- flow settings ---------- */
+async function openFlowSettings() {
+  const st = S.settings;
+  openDrawer(`<div class="lbl">Flow</div><h2>Flow settings</h2>
+    <label><span class="lbl">Default event for new rounds</span><select id="setFmt">${Object.entries(FLOW_FORMATS).map(([k, v]) => `<option value="${k}" ${k === (st.flowFormat || 'hs') ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+    <label><span class="lbl">Columns</span>${seg('fcols', [['fit', 'Fit every speech on screen'], ['fixed', 'Fixed width']], st.flowColMode === 'fixed' ? 'fixed' : 'fit')}</label>
+    <label><span class="lbl">Column width (fixed): <b id="fcwV">${st.flowColW || 210}px</b></span><input type="range" id="fcw" min="110" max="420" step="10" value="${st.flowColW || 210}"></label>
+    <label><span class="lbl">Flow text size: <b id="ffsV">${st.flowFs || 13}px</b></span><input type="range" id="ffs" min="10" max="20" step="1" value="${st.flowFs || 13}"></label>
+    <label><span class="lbl">Number arguments (1, 2, 3; responses to one argument 1a, 1b)</span>${seg('fnum', [['off', 'Off'], ['on', 'On']], st.flowNumber ? 'on' : 'off')}</label>
+    <label><span class="lbl">Dropped and starred list beside the flow</span>${seg('fpanel', [['on', 'Show'], ['off', 'Hide (more room)']], st.flowPanel === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Extend copies the argument into the team’s next speech</span>${seg('fextc', [['on', 'On'], ['off', 'Off']], st.extendCopy === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
+    <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
+    <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
+    <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
+    <div><div class="lbl h">~ sends to your CardMirror speech doc</div>
+      <p class="note">Select boxes on the flow and press <b>~</b>: the sheet’s name goes into CardMirror’s speech doc as a block heading, with each box under it as an analytic (header boxes come in as tags). CardMirror must be open with a speech doc marked. The first time, CardMirror asks whether to allow Podium: pick <b>Always Allow</b>.</p>
+      <label><span class="lbl">Send the sheet name as a heading</span>${seg('fcmhead', [['on', 'On'], ['off', 'Off']], st.cmHeading === false ? 'off' : 'on')}</label>
+      <p class="note">To flow what you copied in Verbatim or CardMirror instead, press <b>${MOD}⇧V</b> on the flow.</p></div>`, 'flowsettings');
+  const reflow = () => { save(); if (ui.view === 'flow') renderFlow(); };
+  const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); reflow(); });
+  segSet('fcols', v => { st.flowColMode = v; });
+  segSet('fpanel', v => { st.flowPanel = v === 'on'; });
+  segSet('fnum', v => { st.flowNumber = v === 'on'; if (ui.view === 'flow' && $('#gridScroll')) { rerenderGrid(); const b = $('[data-ft=number]'); if (b) { b.classList.toggle('on', st.flowNumber); b.setAttribute('aria-pressed', st.flowNumber); } } });
+  segSet('fextc', v => { st.extendCopy = v === 'on'; });
+  segSet('fsound', v => { st.flowSound = v === 'on'; });
+  segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
+  segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
+  $('#fsMacros').addEventListener('click', openMacros);
+  $('#setFmt').addEventListener('change', e => { st.flowFormat = e.target.value; save(); });
+  $('#fcw').addEventListener('input', e => { st.flowColW = +e.target.value; $('#fcwV').textContent = e.target.value + 'px'; if (st.flowColMode !== 'fixed') { st.flowColMode = 'fixed'; $$('[data-seg=fcols] button', drawer).forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); } reflow(); });
+  $('#ffs').addEventListener('input', e => { st.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });
+}
+
+/* ---------- ~ : send the selected boxes to CardMirror's speech doc ---------- */
+async function sendToSpeech() {
+  const f = curFlow(), sh = curSheet(f); if (!sh) return;
+  const keys = rangeKeys(true).map(k => k.split(':').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  if (!keys.length) return toast('Select the boxes to send, then press ~');
+  const items = [];
+  if (S.settings.cmHeading !== false && (sh.name || '').trim()) items.push({ role: 'block', text: sh.name.trim() });
+  for (const [r, c] of keys) {
+    const k = cellKey(r, c), t = (sh.cells[k] || '').replace(/\s*\n\s*/g, ' ').trim();
+    if (t) items.push({ role: sh.head && sh.head[k] ? 'tag' : 'analytic', text: t });
+  }
+  let res; try { res = await api('POST', './api/cardmirror/speech', { items }); } catch { res = { ok: false, error: 'podium' }; }
+  const n = keys.length, what = `${n} ${n === 1 ? 'box' : 'boxes'}`;
+  if (res && res.ok && res.pending) { announce('Waiting for approval in CardMirror'); return toast('CardMirror is asking whether to allow Podium. Pick Always Allow and it goes in'); }
+  if (res && res.ok) { announce(`Sent ${what} to the speech doc`); return toast(`Sent ${what} to ${res.title ? '“' + res.title + '”' : 'your speech doc'}`); }
+  const msg = {
+    'not-running': 'Open CardMirror first, then press ~ again',
+    'no-speech': 'Mark a speech doc in CardMirror first, then press ~ again',
+    'not-allowed': 'CardMirror is blocking Podium. Allow it in CardMirror: Settings → Plugins → External apps',
+    'inserts-disabled': 'CardMirror is set not to accept inserts. Turn on “Accept inserts from external apps” in its Settings → Plugins',
+    'doc-readonly': 'Your speech doc is read-only in CardMirror',
+    'target-not-found': 'The speech doc closed. Mark one in CardMirror and try again',
+  }[res && res.error] || 'Couldn’t reach CardMirror. Is it open?';
+  toast(msg);
+}

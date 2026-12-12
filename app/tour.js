@@ -1,0 +1,92 @@
+/* ================= Introduction tour =================
+   Walks a new user through every part of Podium: it opens each page and points at it.
+   Starts after the terms on first open; Settings → "Take the tour" runs it again. */
+const TOUR = [
+  { title: 'Welcome to Podium', body: 'Your debate workspace: plan your week, research, prep, flow rounds, and get help from the debate engine. This quick tour shows you every part. It takes about a minute: → or Next moves on, Esc skips it.' },
+  { view: 'home', el: '.nav [data-view=home]', title: 'Home', body: 'Where Podium opens: today’s tasks, countdowns to your tournaments, prep steps coming due, your checklists and last flow. On a tournament day your next round is on top, with a button that starts its flow already filled in. The strip on top shows your debate hours, tasks done, your streak and your speaking speed. Press H to come back here.' },
+  { view: 'home', el: '#v-home [data-h=cmdk]', title: 'Find anything', body: '⌘K (Ctrl+K) finds any page, action, tournament, flow, checklist or task: type a few letters and press Enter. Each page and action shows its shortcut key there. ⌘F (Ctrl+F) finds words on the page you’re on, and ? lists every shortcut.' },
+  { view: 'tasks', el: '.nav [data-view=tasks]', title: 'Tasks', body: 'Your to-do list. Type a task and press Enter, and pick a category: Debate, School, Work or Personal. ▶ times how long a task takes. Tasks with a date can show up on your Google Calendar. Under the list, the file checklist tracks the parts of a file you’re making.' },
+  { view: 'calendar', el: '.nav [data-view=calendar]', title: 'Calendar', body: 'Your tasks by month or week, with your Google Calendar events once you connect it (bottom left). Click a day to see it or add a task to it. Your tournaments show on their days with a countdown, and Tabroom’s upcoming ones can be switched on. Each tournament’s prep steps show on their due dates.' },
+  { view: 'tracker', el: '.nav [data-view=tracker]', title: 'Tracker', body: 'Times your work: daily and weekly totals, a 14-day chart by category, and a weekly debate-hours goal.' },
+  { view: 'notes', el: '.nav [data-view=notes]', title: 'Notes', body: 'Debate notes, one document each, a little like Google Docs: titles and headings, bold, underlining, highlighting and lists. They save as you type. The search bar looks through every note and suggests the words your notes use most. Import a Google Doc by its link or a Word file, and download any note as Word. No AI.' },
+  { view: 'tourn', el: '.nav [data-view=tourn]', title: 'Tournaments', body: 'Upcoming lists the tournaments on Tabroom, with an icon for online or in person: press I’m going and Calendar counts down the days. Each one gets a prep checklist, and on the day your next round sits on top. For yours, paste a Tabroom link and pairings come in as they’re posted; sign in to Tabroom (optional) to get results and schools too, or click who won. You get every team’s record, the top teams, the elim bracket, who you might hit next, and trends like aff and neg win rates. Season follows your team across tournaments. Click any judge’s name for their profile, and Prep sheet gives you one printable page for a round.' },
+  { view: 'judge', el: '#v-judge', title: 'Judge profiles and prep sheets', body: 'Everything on one judge on one page: your rounds in front of them, what they said in their RFDs, how they vote, where you’ve preffed them and your notes. A round prep sheet puts an opponent and a judge on one printable page, with your history against both and your blocks for what they run. Open them from Tournaments, Judge prefs, RFDs or ⌘K.' },
+  { view: 'prefs', el: '.nav [data-view=prefs]', title: 'Judge prefs', body: 'One pref sheet per tournament. Paste the judge list from Tabroom or a spreadsheet, then put each judge in a tier (with the tournament’s limits checked as you go) or rank them all in order for ordinals. All judges keeps every judge you’ve preffed, where you put them each time, and your notes and tags, and Fill from past prefs starts a new sheet from it.' },
+  { view: 'rfds', el: '.nav [data-view=rfds]', title: 'RFDs', body: 'Write down each judge’s reasons for decision, round by round, with who won. The page counts the words and phrases that come up most in your wins (green) and your losses (red), so you can see what keeps winning and losing you rounds. Import a feedback doc you already keep, and export everything as a Word file in the same layout. Common judging words like dropped or winning are left out of the counts, and you can edit that list. The Season stats tab shows your win rate by side, argument, judge and tournament. No AI.' },
+  { view: 'map', el: '.nav [data-view=map]', title: 'Research map', body: 'A whiteboard for arguments. Double-click to add a box, drag the ○ on a box to connect it to another, and keep sources and research tasks on each box. + Board starts from templates for affs, DAs, CPs, Ks, T and theory, or maps a file for you (From a file).' },
+  { view: 'prep', el: '.nav [data-view=prep]', title: 'Debate prep', body: 'A study guide for the topic: how each position works and how to answer it, what every speech does, theory, and how to cut cards.' },
+  { view: 'prep', prepTab: 'cutting', el: '#prepTabs [data-v=cutting]', title: 'Cut a card', body: 'In Debate prep. Paste a link, or open a PDF or Word file. Podium pulls out the article and writes the cite. Select words and press F9 to underline, F10 for emphasis, F11 to highlight, as in Verbatim. Then copy it, send it to CardMirror or save it in a Word file. No AI, so it uses none of your Claude plan.' },
+  { view: 'cards', el: '.nav [data-view=cards]', title: 'Card search', body: 'Search cards other debaters disclosed on openCaselist: download seasons once and search them offline, sign in with Tabroom to search live, or search Logos and Haku. Opponent disclosures shows what schools at your upcoming tournaments just disclosed. No AI, so it uses none of your Claude plan. Open one to see it in Calibri, switch to Read mode, or copy it with the highlighting kept. Always read the source and recut a card yourself before you use it.' },
+  { view: 'files', el: '.nav [data-view=files]', title: 'Files', body: 'Search your own folders. Add your Dropbox or backfile folders, then find any file or card by name, tag, cite or text, and filter by position: Aff, DA, CP, K, T and more. Copy a card straight into your speech doc.' },
+  { view: 'engine', el: '.nav [data-view=engine]', title: 'Engine', body: 'Chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Edit any message, retry a reply, and watch your Claude plan usage. It walks you through setup the first time.' },
+  { view: 'flow', el: '.nav [data-view=flow]', title: 'Flow', body: 'Flow rounds in any event, with a speech timer and prep time. Sheets for each position, marks for dropped and extended arguments, Flow a doc to drop a speech doc straight in, and ~ to send boxes to your CardMirror speech doc. Reset size puts the columns back to their original width. The gear has Flow settings.' },
+  { view: 'flow', el: '[data-fa=share]', title: 'Share with your partner', body: 'Press Share for a code. Your partner enters it to flow the same round with you live, or to flow their own round that you both see.' },
+  { view: 'drills', el: '.nav [data-view=drills]', title: 'Drills', body: 'Speaking drills, with everything else out of the way (Esc leaves focus). Load a doc and it comes in read mode (Clear doc goes back to the practice passages). Speed words flashes it one word at a time at a pace you set; Drills has overenunciation, filler word, backwards, tongue twisters you cycle through and a 15-minute routine; Card drills are real cards where the highlighting is the exercise; a drill timer; WPM test keeps your average speed.' },
+  { view: 'drills', el: '#v-drills [data-seg=drtab] [data-v=rec]', title: 'Record', body: 'In Drills, the Record tab records a practice speech with camera and mic (or mic only), with a speech timer for your format. Watch it back, mark moments with notes (M, or one tap for Dropped arg or Unclear), see them on a timeline and track your words a minute. Attach a recording to a drill or round, or share it with your team through a shared folder.' },
+  { el: '#teamBox', title: 'Team sync', body: 'One code keeps your debate tasks, file checklists, research maps, tournaments, judge prefs and RFDs in sync with your partner, encrypted. You see who checked off what.' },
+  { el: '#appSettings', title: 'Settings', body: 'In tabs: your name, font, colors and background, compact mode, text size, card font, full view, updates, Google Calendar, and the Mac app. The moon next to it switches light and dark mode.' },
+  { el: '#verLbl', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; click the version here to see every change.' },
+  { title: 'You’re set', body: 'The sidebar groups pages under Plan, Tournaments, Research, Flow and Practice, numbered from the top; the number row jumps between them: 1 to 9, then 0, -, =, [ and ] (point at a page to see its key). H goes Home, ⌘K finds any page or action, ⌘F finds on the page, F hides the sidebar, and ? lists every shortcut. Deleted something by mistake? Press Undo on the message at the bottom. Run this tour again any time from Settings → About.' },
+];
+let tourAt = -1, tourBox = null;
+function startTour() {
+  if (tourBox) tourBox.remove();
+  tourBox = document.createElement('div');
+  tourBox.className = 'tour'; tourBox.setAttribute('role', 'dialog'); tourBox.setAttribute('aria-modal', 'true'); tourBox.setAttribute('aria-labelledby', 'tourH');
+  tourBox.innerHTML = '<div class="tourhole"></div><div class="tourcard"></div>';
+  document.body.appendChild(tourBox);
+  document.body.classList.add('touring');
+  tourBox.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); endTour(); }
+    if (e.key === 'ArrowRight') { e.stopPropagation(); tourGo(tourAt + 1); }
+    if (e.key === 'ArrowLeft') { e.stopPropagation(); tourGo(tourAt - 1); }
+  }, true);
+  tourBox.addEventListener('click', e => {
+    const a = e.target.closest('[data-tour]'); if (!a) return;
+    const v = a.dataset.tour;
+    if (v === 'next') tourGo(tourAt + 1); else if (v === 'back') tourGo(tourAt - 1); else endTour();
+  });
+  addEventListener('resize', tourPlace);
+  tourGo(0);
+}
+function endTour() {
+  if (!tourBox) return;
+  tourBox.remove(); tourBox = null; tourAt = -1;
+  document.body.classList.remove('touring');
+  removeEventListener('resize', tourPlace);
+  S.settings.tourDone = true; save();
+}
+function tourGo(i) {
+  if (i < 0) return;
+  if (i >= TOUR.length) return endTour();
+  tourAt = i;
+  const st = TOUR[i];
+  if (ui.drawer) closeDrawer();
+  if (st.prepTab) ui.prepTab = st.prepTab;
+  if (st.view && ui.view !== st.view) go(st.view); else if (st.prepTab && ui.view === 'prep') renderPrep();
+  const last = i === TOUR.length - 1;
+  $('.tourcard', tourBox).innerHTML = `
+    <div class="lbl">${i === 0 ? 'Introduction' : last ? 'Done' : `${i} of ${TOUR.length - 2}`}</div>
+    <h2 id="tourH">${esc(st.title)}</h2>
+    <p>${esc(st.body)}</p>
+    <div class="tourdots" aria-hidden="true">${TOUR.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="actions">${i && !last ? '<button class="link" data-tour="skip">Skip tour</button>' : ''}<span class="grow"></span>
+      ${i ? '<button class="btn" data-tour="back">Back</button>' : '<button class="link" data-tour="skip">Not now</button>'}
+      <button class="btn solid" data-tour="next">${i === 0 ? 'Show me' : last ? 'Start using Podium' : 'Next'}</button></div>`;
+  // let the page render (and the sidebar slide in) before measuring
+  setTimeout(() => { tourPlace(); const n = $('[data-tour=next]', tourBox); n && n.focus(); }, 60);
+}
+function tourPlace() {
+  if (!tourBox) return;
+  const st = TOUR[tourAt], hole = $('.tourhole', tourBox), card = $('.tourcard', tourBox);
+  const el = st.el && document.querySelector(st.el);
+  const r = el && el.getClientRects().length ? el.getBoundingClientRect() : null;
+  tourBox.classList.toggle('center', !r || !r.width);
+  if (!r || !r.width) { hole.style.cssText = 'opacity:0;left:50%;top:50%;width:0;height:0'; card.style.cssText = 'left:50%;top:50%;transform:translate(-50%,-50%)'; return; }
+  const pad = 6;
+  hole.style.cssText = `opacity:1;left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
+  const cw = card.offsetWidth, ch = card.offsetHeight, W = innerWidth, H = innerHeight;
+  let x = r.right + 18, y = r.top + r.height / 2 - ch / 2;
+  if (x + cw > W - 12) { x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)); y = r.bottom + 16; if (y + ch > H - 12) y = r.top - ch - 16; }
+  card.style.cssText = `left:${Math.round(x)}px;top:${Math.round(Math.max(12, Math.min(H - ch - 12, y)))}px;transform:none`;
+}

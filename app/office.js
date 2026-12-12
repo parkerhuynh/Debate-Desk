@@ -1,0 +1,335 @@
+/* Podium in the browser: the Word and Excel file code from server.js, made to run in a browser.
+   tools/build-web.js puts this file, then those functions copied from server.js, then office-tail.js, into office.js.
+   server.js uses Node's Buffer, zlib and path; the small stand-ins below give it just what those functions use. */
+(function () {
+'use strict';
+const TE = new TextEncoder(), TD = new TextDecoder();
+class Buffer extends Uint8Array {
+  static alloc(n) { return new Buffer(n); }
+  static isBuffer(b) { return b instanceof Buffer; }
+  static from(x, enc) {
+    if (typeof x === 'string') {
+      if (enc === 'base64') { const s = atob(x.replace(/[^A-Za-z0-9+/]/g, '')), b = new Buffer(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+      const u = TE.encode(x), b = new Buffer(u.length); b.set(u); return b;
+    }
+    const u = x instanceof ArrayBuffer ? new Uint8Array(x) : x, b = new Buffer(u.length); b.set(u); return b;
+  }
+  static concat(list) { const b = new Buffer(list.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of list) { b.set(x, o); o += x.length; } return b; }
+  get dv() { return new DataView(this.buffer, this.byteOffset, this.byteLength); }
+  writeUInt32LE(v, o) { this.dv.setUint32(o, v >>> 0, true); return o + 4; }
+  writeUInt16LE(v, o) { this.dv.setUint16(o, v & 0xffff, true); return o + 2; }
+  readUInt32LE(o) { return this.dv.getUint32(o, true); }
+  readUInt16LE(o) { return this.dv.getUint16(o, true); }
+  slice(a, b) { return this.subarray(a, b); } // like Node: a view, not a copy
+  toString(enc, a, b) { return TD.decode(this.subarray(a || 0, b == null ? this.length : b)); }
+}
+// "Deflate" that stores the bytes as they are (deflate's stored blocks): every zip reader opens it. Word and Excel
+// files from the browser come out bigger than the desktop app's, and the same inside.
+function deflateRawSync(data) {
+  const parts = []; let i = 0;
+  do {
+    const n = Math.min(65535, data.length - i), h = new Buffer(5);
+    h[0] = i + n >= data.length ? 1 : 0; h.writeUInt16LE(n, 1); h.writeUInt16LE(~n & 0xffff, 3);
+    parts.push(h, data.subarray(i, i + n)); i += n;
+  } while (i < data.length);
+  return Buffer.concat(parts);
+}
+// Reads back only stored blocks (what deflateRawSync writes). Real compressed Word files are opened with
+// DecompressionStream before they reach this code (see PRE below).
+function inflateRawSync(data) {
+  const parts = []; let p = 0, last = 0;
+  while (!last) {
+    const h = data[p]; last = h & 1; if ((h >> 1) & 3) throw new Error('compressed data needs DecompressionStream');
+    const n = data[p + 1] | (data[p + 2] << 8); parts.push(data.subarray(p + 5, p + 5 + n)); p += 5 + n;
+  }
+  return Buffer.concat(parts);
+}
+const zlib = { deflateRawSync, inflateRawSync };
+const require = n => { if (n === 'zlib') return zlib; throw new Error(n + ' isn’t in the browser'); };
+const path = {
+  extname: s => { const m = String(s).match(/(\.[^./\\]*)$/); return m ? m[1] : ''; },
+  basename: (s, ext) => { let b = String(s).split(/[\\/]/).pop(); if (ext && b.endsWith(ext)) b = b.slice(0, -ext.length); return b; },
+};
+// A Word file's parts, already unzipped in the browser (async), for docxParas to read (it asks synchronously).
+let PRE = {};
+function readZipEntries(buf, want) { const o = {}; for (const w of want) if (PRE[w] != null) o[w] = PRE[w]; return o; }
+// drillDoc reads files that aren't Word files with cutFile: text and Markdown only in the browser.
+function cutFile(name, b64) {
+  const ext = path.extname(name).toLowerCase(), title = path.basename(name, ext);
+  if (ext === '.pdf') return { error: 'PDFs open in the Podium desktop app. Here, copy the PDF’s text and use Paste text instead.' };
+  if (ext === '.doc' || ext === '.rtf') return { error: 'Save it as a Word .docx file first.' };
+  return { title, paras: textParas(Buffer.from(b64, 'base64').toString('utf8')) };
+}
+
+/* ---- copied from server.js by tools/build-web.js: edit them there ---- */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zipFiles(files) {
+  const zlib = require('zlib'), locals = [], centrals = []; let off = 0;
+  for (const [name, content] of files) {
+    const data = Buffer.from(content, 'utf8'), comp = zlib.deflateRawSync(data), nm = Buffer.from(name, 'utf8'), crc = crc32(data);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(0, 10); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26); lh.writeUInt16LE(0, 28);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(0, 12); ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nm, comp); centrals.push(ch, nm); off += 30 + nm.length + comp.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+const xmlEsc = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+function flowXlsx(flow) {
+  const sheets = (Array.isArray(flow.sheets) ? flow.sheets : []).slice(0, 60);
+  if (!sheets.length) throw Object.assign(new Error('This round has no sheets'), { status: 400 });
+  const used = new Set();
+  const names = sheets.map((sh, i) => {
+    let n = String(sh.name || 'Sheet ' + (i + 1)).replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 31) || 'Sheet ' + (i + 1);
+    let k = 2; while (used.has(n.toLowerCase())) n = n.slice(0, 27) + ' (' + k++ + ')';
+    used.add(n.toLowerCase()); return n;
+  });
+  const sheetXml = sh => {
+    const cols = (sh.cols || []).slice(0, 20), rows = (sh.rows || []).slice(0, 2000);
+    const cell = (r, c, v, st) => `<c r="${colName(c)}${r}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+    let out = `<row r="1">${cols.map((n, c) => cell(1, c, n, 1)).join('')}</row>`;
+    rows.forEach((row, i) => {
+      const cs = (row || []).slice(0, cols.length).map((x, c) => x && x.t ? cell(i + 2, c, (x.star ? '★ ' : '') + (x.drop ? '[DROPPED] ' : '') + (x.ext ? '[EXTENDED] ' : '') + x.t, x.drop ? 2 : x.star ? 4 : x.ext ? 3 : 0) : '').join('');
+      if (cs) out += `<row r="${i + 2}">${cs}</row>`;
+    });
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="${Math.max(1, cols.length)}" width="36" customWidth="1"/></cols><sheetData>${out}</sheetData></worksheet>`;
+  };
+  const files = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${names.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${xmlEsc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFCE4E2"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF3CC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><bottom style="medium"><color rgb="FF000000"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)]),
+  ];
+  return zipFiles(files);
+}
+const safeFileName = n => (String(n || 'Flow').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 120) || 'Flow') + '.xlsx';
+function zipWrite(entries) { // [[name, Buffer]]
+  const zlib = require('zlib'), parts = [], central = []; let off = 0;
+  for (const [name, data] of entries) {
+    const nb = Buffer.from(name), comp = zlib.deflateRawSync(data), crc = crc32(data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8);
+    h.writeUInt32LE(0x00210000, 10); h.writeUInt32LE(crc, 14); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nb.length, 26); h.writeUInt16LE(0, 28);
+    parts.push(h, nb, comp);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(0x00210000, 12); c.writeUInt32LE(crc, 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nb.length, 28); c.writeUInt32LE(off, 42);
+    central.push(c, nb); off += 30 + nb.length + comp.length;
+  }
+  const cd = Buffer.concat(central), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entries.length, 8); e.writeUInt16LE(entries.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+function zipReadAll(buf) { // every entry, as [name, Buffer], in order
+  const zlib = require('zlib'), out = [];
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--; if (e < 0) throw new Error('not a zip');
+  let p = buf.readUInt32LE(e + 16); const n = buf.readUInt16LE(e + 10);
+  for (let i = 0; i < n; i++) {
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nl).toString(); p += 46 + nl + xl + cl;
+    const ds = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28), raw = buf.slice(ds, ds + csize);
+    out.push([name, method === 8 ? zlib.inflateRawSync(raw) : Buffer.from(raw)]);
+  }
+  return out;
+}
+const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const wrun = (t, pr) => `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`;
+function cardXML(card, tagStyle) {
+  const cite = (card.citeRuns || []).map(([f, t]) => wrun(t, f & 2 ? '<w:b/><w:sz w:val="26"/>' : '<w:sz w:val="22"/>')).join('');
+  const paras = [[]];
+  for (const [f, t] of card.runs || []) String(t).split('\n').forEach((x, i) => { if (i) paras.push([]); if (x) paras[paras.length - 1].push([f, x]); });
+  const body = paras.filter(p => p.length).map(p => `<w:p>${p.map(([f, t]) => wrun(t, (f & 2 ? '<w:b/>' : '') + ((f & 3) === 3 ? '<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>' : '') + `<w:sz w:val="${f & 3 ? 22 : 16}"/>` + (f & 4 ? '<w:highlight w:val="yellow"/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : ''))).join('')}</w:p>`).join('');
+  return `<w:p><w:pPr><w:pStyle w:val="${tagStyle}"/></w:pPr>${wrun(card.tag || '', '<w:b/><w:sz w:val="26"/>')}</w:p><w:p>${cite}</w:p>${body}`;
+}
+const NEW_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="52"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:u w:val="double"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200"/><w:outlineLvl w:val="3"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style></w:styles>`;
+function newDocx(blockTitle, cardsXml) {
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blockTitle ? `<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr>${wrun(blockTitle)}</w:p>` : ''}${cardsXml}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  return zipWrite([
+    ['[Content_Types].xml', Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')],
+    ['_rels/.rels', Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')],
+    ['word/_rels/document.xml.rels', Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')],
+    ['word/document.xml', Buffer.from(doc)],
+    ['word/styles.xml', Buffer.from(NEW_STYLES)],
+  ]);
+}
+const RFD_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:aliases w:val="Pocket"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:pBdr><w:top w:val="single" w:sz="24" w:space="1" w:color="auto"/><w:left w:val="single" w:sz="24" w:space="4" w:color="auto"/><w:bottom w:val="single" w:sz="24" w:space="1" w:color="auto"/><w:right w:val="single" w:sz="24" w:space="4" w:color="auto"/></w:pBdr><w:spacing w:before="480"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="52"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:aliases w:val="Hat"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:spacing w:before="480"/><w:jc w:val="center"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/><w:u w:val="double"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:aliases w:val="Block"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:spacing w:before="200"/><w:jc w:val="center"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`;
+function rfdDocx(b) {
+  const para = (style, text) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${wrun(text)}</w:p>`, plain = t => `<w:p>${t ? wrun(t) : ''}</w:p>`;
+  let body = String(b.title || '').trim() ? para('Heading1', String(b.title).trim()) : '';
+  for (const g of Array.isArray(b.groups) ? b.groups : []) {
+    body += para('Heading2', String(g.name || 'Rounds'));
+    for (const r of Array.isArray(g.rounds) ? g.rounds : []) {
+      body += para('Heading3', String(r.head || 'Round'));
+      if (r.judge) body += `<w:p>${wrun('Judge: ', '<w:b/>')}${wrun(String(r.judge))}</w:p>`;
+      const res = r.result === 'W' ? 'Win' : r.result === 'L' ? 'Loss' : '', col = r.result === 'W' ? '188038' : 'C81E1E';
+      if (!r.voted && (r.decision || res)) body += `<w:p>${wrun([r.decision, res && (r.decision ? `(${res.toLowerCase()})` : res)].filter(Boolean).join(' '), res ? `<w:b/><w:color w:val="${col}"/>` : '<w:b/>')}</w:p>`;
+      let marked = !res || !r.voted; // the notes' own "Voted neg" line gets the win / loss colour
+      for (const l of Array.isArray(r.lines) ? r.lines : []) {
+        if (!marked && /^\s*voted\s+(aff|neg|pro|con)\b/i.test(l)) { marked = true; body += `<w:p>${wrun(String(l), `<w:b/><w:color w:val="${col}"/>`)}</w:p>`; continue; }
+        body += plain(String(l));
+      }
+    }
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const buf = newDocx('', '');
+  return zipWrite(zipReadAll(buf).map(([n, d]) => [n, n === 'word/document.xml' ? Buffer.from(doc) : n === 'word/styles.xml' ? Buffer.from(RFD_STYLES) : d]));
+}
+const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
+function runFlags(rpr, styleName) {
+  let f = 0;
+  if (/<w:u\s+w:val="(?!none|0|false)[^"]+"/.test(rpr) || /underline|emphasis/.test(styleName)) f |= 1;
+  if (/<w:b(?:\s+w:val="(?!0|false)[^"]*")?\s*\/>/.test(rpr) || /emphasis|strong|cite|bold/.test(styleName)) f |= 2;
+  if (/<w:highlight w:val="(?!none)[^"]+"/.test(rpr) || /<w:shd [^>]*w:fill="(?!auto|FFFFFF)[0-9A-F]{6}"/i.test(rpr)) f |= 4;
+  return f;
+}
+function docxParas(buf) {
+  const z = readZipEntries(buf, ['word/document.xml', 'word/styles.xml']), xml = z['word/document.xml'];
+  if (!xml) return null;
+  const names = {}, sflags = {};
+  for (const m of (z['word/styles.xml'] || '').matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[^>]*>([\s\S]*?)<\/w:style>/g)) {
+    const nm = m[2].match(/<w:name w:val="([^"]+)"/); names[m[1]] = (nm ? nm[1] : m[1]).toLowerCase();
+    sflags[m[1]] = runFlags((m[2].match(/<w:rPr>([\s\S]*?)<\/w:rPr>/) || ['', ''])[1], names[m[1]]);
+  }
+  const out = [];
+  for (const pm of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
+    const px = pm[1], ps = px.match(/<w:pStyle w:val="([^"]+)"/), sn = ps ? (names[ps[1]] || ps[1]).toLowerCase() : '';
+    const hm = sn.match(/heading\s*(\d)/);
+    const level = /pocket|^title$/.test(sn) ? 1 : /\bhat\b/.test(sn) ? 2 : /\bblock\b/.test(sn) ? 3 : /\btag\b|analytic/.test(sn) ? 4 : hm ? Math.min(4, +hm[1]) : 0;
+    let text = '', marked = '', lead = '', leading = true; const runs = [];
+    for (const rm of px.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)) {
+      const rx = rm[1];
+      let t = '';
+      for (const tm of rx.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(tab|br)\b[^>]*\/>/g)) t += tm[2] ? ' ' : xmlText(tm[1]);
+      if (!t) continue;
+      const rpr = (rx.match(/<w:rPr>([\s\S]*?)<\/w:rPr>/) || ['', ''])[1];
+      const rs = rpr.match(/<w:rStyle w:val="([^"]+)"/), rsn = rs ? (names[rs[1]] || rs[1]).toLowerCase() : '';
+      // the run's own settings win over its character style's (w:b w:val="0" turns bold off)
+      const own = runFlags(rpr, ''), off = f => new RegExp(`<w:${f}\\s+w:val="(0|false|none)"`).test(rpr);
+      let fl = (rs ? sflags[rs[1]] || 0 : 0) | own;
+      if (off('u')) fl &= ~1; if (off('b')) fl &= ~2;
+      const bold = !!(fl & 2) || /cite|strong/.test(rsn), hl = !!(fl & 4);
+      if (!bold && t.trim()) leading = false;
+      if (bold && leading) lead += t;
+      text += t; marked += hl ? '\u0001' + t + '\u0002' : t;
+      const last = runs[runs.length - 1]; if (last && last[0] === fl) last[1] += t; else runs.push([fl, t]);
+    }
+    const num = px.match(/<w:numPr>[\s\S]*?<w:numId w:val="(\d+)"/);
+    out.push({ list: num && num[1] !== '0' ? num[1] : '', level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
+  }
+  return out;
+}
+function drillDoc(name, b64) {
+  const buf = Buffer.from(String(b64 || ''), 'base64'), ext = path.extname(String(name || '')).toLowerCase(), title = path.basename(String(name || ''), ext);
+  if (ext === '.docx') {
+    const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
+    const read = [], all = []; let anyHl = false;
+    for (const p of ps) {
+      if (!p.text) continue;
+      if (p.level >= 1 && p.level <= 3) continue; // pockets, hats, blocks: not read aloud
+      if (p.level === 4) { read.push({ k: 'tag', t: p.text }); all.push({ k: 'tag', t: p.text }); continue; }
+      all.push({ k: 'read', t: p.text });
+      const hl = (p.runs || []).filter(r => r[0] & 4).map(r => r[1]).join(' ').replace(/\s+/g, ' ').trim();
+      if (hl) { anyHl = true; read.push({ k: 'read', t: hl }); }
+    }
+    const items = (anyHl ? read : all).slice(0, 5000);
+    return { title, items, mode: anyHl ? 'read mode' : 'every word (nothing was highlighted)' };
+  }
+  const c = cutFile(name, b64); if (c.error) return c;
+  return { title: c.title || title, items: (c.paras || []).map(t => ({ k: 'read', t: String(t) })).filter(x => x.t.trim()).slice(0, 5000), mode: '' };
+}
+function textParas(text) {
+  return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(p => p.replace(/-\n(?=[a-z])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()).filter(p => p.length > 1);
+}
+async function notesImport(b) {
+  let buf, title = '';
+  if (b && b.data) { buf = Buffer.from(String(b.data), 'base64'); title = path.basename(String(b.name || '')).replace(/\.[^.]+$/, ''); }
+  else {
+    const link = String((b && b.link) || '').trim(), id = (link.match(/\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})/) || [])[1];
+    if (!id) return { error: /spreadsheets|presentation/.test(link) ? 'That’s a Google Sheet or Slides link. Paste a Google Docs link (docs.google.com/document/…).' : 'Paste a Google Docs link (docs.google.com/document/…).' };
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 30000);
+    try {
+      const r = await prefsFetch(`https://docs.google.com/document/d/${id}/export?format=docx`, ac);
+      if (!r || r.status === 401 || r.status === 403) return { error: 'That doc is private. In Google Docs press Share and set General access to “Anyone with the link”, or use File → Download → Microsoft Word and pick that file.' };
+      if (!r.ok) return { error: `Google Docs answered ${r.status}. Check the link, or download the doc as Word and pick that file.` };
+      buf = Buffer.from(await r.arrayBuffer());
+      const cd = r.headers.get('content-disposition') || '', fn = (cd.match(/filename\*=UTF-8''([^;]+)/i) || [])[1] || (cd.match(/filename="([^"]+)"/i) || [])[1];
+      if (fn) { try { title = decodeURIComponent(fn); } catch { title = fn; } title = title.replace(/\.docx$/i, ''); }
+    } catch (e) { return { error: e.name === 'AbortError' ? 'Google Docs took too long to answer.' : 'Couldn’t reach Google Docs.' }; }
+    finally { clearTimeout(t); }
+    if (buf.slice(0, 2).toString() !== 'PK') return { error: 'That doc is private. Set it to “Anyone with the link can view”, or download it as Word and pick that file.' };
+  }
+  if (buf.slice(0, 2).toString() !== 'PK') return { error: 'That isn’t a Word (.docx) file. An older .doc file needs saving as .docx first.' };
+  const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
+  // numbered or bulleted: the list's format in numbering.xml
+  const nx = readZipEntries(buf, ['word/numbering.xml'])['word/numbering.xml'] || '', absFmt = {}, numAbs = {};
+  for (const m of nx.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) absFmt[m[1]] = (m[2].match(/<w:numFmt w:val="([^"]+)"/) || [])[1] || 'bullet';
+  for (const m of nx.matchAll(/<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g)) numAbs[m[1]] = (m[2].match(/<w:abstractNumId w:val="(\d+)"/) || [])[1];
+  const kind = n => !n ? '' : /decimal|roman|letter/i.test(absFmt[numAbs[n]] || '') ? 'ol' : 'ul';
+  return { title, paras: ps.slice(0, 20000).map(p => ({ level: p.level, list: kind(p.list), runs: p.runs })) };
+}
+const NOTE_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
+  [['Title', 'Title', 52, 0], ['Heading1', 'heading 1', 40, 0], ['Heading2', 'heading 2', 32, 1], ['Heading3', 'heading 3', 26, 2]].map(([id, nm, sz, lvl]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nm}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${sz * 6}" w:after="120"/>${id === 'Title' ? '' : `<w:outlineLvl w:val="${lvl}"/>`}</w:pPr><w:rPr><w:b/><w:sz w:val="${sz}"/></w:rPr></w:style>`).join('') +
+  `<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="567"/><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="auto"/></w:pBdr></w:pPr><w:rPr><w:i/></w:rPr></w:style></w:styles>`;
+function notesDocx(b) {
+  const rpr = f => (f & 2 ? '<w:b/>' : '') + (f & 8 ? '<w:i/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + (f & 4 ? '<w:highlight w:val="yellow"/>' : '');
+  const runs = rs => (Array.isArray(rs) ? rs : []).map(([f, t]) => String(t).split('\n').map((x, i) => (i ? '<w:r><w:br/></w:r>' : '') + (x ? wrun(x, rpr(+f || 0)) : '')).join('')).join('');
+  let body = String(b.title || '').trim() ? `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>${wrun(String(b.title).trim())}</w:p>` : '', n = 0;
+  for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
+    const st = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote' }[p.style];
+    if (p.style !== 'ol') n = 0;
+    const lead = p.style === 'li' ? wrun('•\t') : p.style === 'ol' ? wrun(++n + '.\t') : '';
+    const ppr = st ? `<w:pStyle w:val="${st}"/>` : lead ? '<w:tabs><w:tab w:val="left" w:pos="567"/></w:tabs><w:ind w:left="567" w:hanging="283"/><w:spacing w:after="40"/>' : '';
+    body += `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${lead}${runs(p.runs)}</w:p>`;
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(NOTE_STYLES) : d]));
+}
+/* ---- end of the server.js copies ---- */
+async function unzipText(bytes, want) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {};
+  let e = bytes.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) return out;
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  for (let i = 0; i < n && p + 46 <= bytes.length; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), at = dv.getUint32(p + 42, true);
+    const name = TD.decode(bytes.subarray(p + 46, p + 46 + nl));
+    if (want.includes(name)) {
+      const start = at + 30 + dv.getUint16(at + 26, true) + dv.getUint16(at + 28, true), data = bytes.subarray(start, start + csize);
+      try { out[name] = method === 0 ? TD.decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); } catch { }
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+window.PodiumOffice = {
+  flowXlsx: flow => flowXlsx(flow),
+  safeFileName: n => safeFileName(n),
+  rfdDocx: b => rfdDocx(b),
+  notesDocx: b => notesDocx(b),
+  // Notes import: a Word file works here; a Google Docs link needs the desktop app (Google doesn't let pages fetch it).
+  async notesImport(b) {
+    if (!b || !b.data) return { error: 'In the browser, open the doc in Google Docs, use File → Download → Microsoft Word, then pick that file here. Importing by link needs the Podium desktop app.' };
+    if (typeof DecompressionStream === 'undefined') return { error: 'This browser can’t open Word files. Update it, or copy and paste the text.' };
+    PRE = await unzipText(Buffer.from(String(b.data), 'base64'), ['word/document.xml', 'word/styles.xml', 'word/numbering.xml']);
+    try { return await notesImport(b); } finally { PRE = {}; }
+  },
+  async drillDoc(name, b64) {
+    if (/\.docx$/i.test(name)) {
+      if (typeof DecompressionStream === 'undefined') return { error: 'This browser can’t open Word files. Update it, or use Paste text.' };
+      PRE = await unzipText(Buffer.from(b64, 'base64'), ['word/document.xml', 'word/styles.xml']);
+    }
+    try { return drillDoc(name, b64); } finally { PRE = {}; }
+  },
+  fileText: b64 => Buffer.from(b64, 'base64').toString('utf8').replace(/^﻿/, ''),
+};
+})();

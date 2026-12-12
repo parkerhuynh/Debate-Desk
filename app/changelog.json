@@ -1,0 +1,234 @@
+[
+  { "v": "3.0.1", "date": "2026-12-12", "items": [
+    "New Notes page under Plan (key 4): simple documents with headings, bold, underline, highlight and lists that save as you type. Search every note, import a Google Doc or Word file, and download any note as Word. Later pages move down one key (Drills is now ]).",
+    "First launch: a card about Podium cuts itself (underlined, shrunk, highlighted, emphasized) before you press Start.",
+    "Settings > About: export your settings to a file and import them on another computer or from a teammate. The file never holds your name, sign-ins, team code, folders or calendars.",
+    "New blue logo option in Settings > Look. In the desktop app it changes the Dock or taskbar icon too.",
+    "Podium works in a phone's browser now: open the app page on the Podium website and Add to Home Screen. On a phone (and in a narrow window) a tab bar at the bottom replaces the sidebar. Card search, Files and the Engine still need the desktop app.",
+    "When you share a round, you see which cell your partner is on, with their name and color.",
+    "The version line and the buttons at the bottom of the sidebar are centered."
+  ]},
+  { "v": "3.0.0", "date": "2026-12-12", "items": [
+    "Podium 3.0: the first public version. Everything from the 2.x updates is in it: judge prefs and profiles, round prep sheets, RFDs and season stats, openCaselist card search with disclosure alerts, Drills with recording and speech review, team sync, and keys for every page.",
+    "The Terms of Service and Privacy Policy cover all of it: Tabroom and openCaselist sign-in, disclosure alerts, Google Sheets import, team sync, and where recordings are saved and shared."
+  ]},
+  { "v": "2.4.1", "date": "2026-12-12", "items": [
+    "Updated Terms of Service and Privacy Policy: they now cover Tabroom sign-in, the openCaselist website sign-in, disclosure alerts, Google Sheets import, team sync of judge prefs and RFDs, and where recordings are saved and shared. You'll be asked to agree once more."
+  ]},
+  { "v": "2.4.0", "date": "2026-12-12", "items": [
+    "Judge profiles: everything on one judge on one page: your rounds in front of them, what they said, how they vote, where you've preffed them and your notes. Click a judge's name in Tournaments, Judge prefs or RFDs.",
+    "Round prep sheet: an opponent and a judge on one printable page, with your history against both and your blocks for what they run.",
+    "Season stats (the Stats tab on RFDs): your win rate by side, argument, judge and tournament.",
+    "RFDs: common judging words like dropped, winning and read are left out of the counts (you can edit the list), and each word shows a percentage next to its count.",
+    "Drills > Record: speech review. Mark moments in a recording with notes (M, or one tap for Dropped arg, Unclear and more), see them on a timeline, and track words a minute for each speech next to your WPM tests.",
+    "Team sync now shares RFDs, and you can share a recording with your team through a folder you both have in Dropbox, Google Drive or OneDrive.",
+    "Card search: Opponent disclosures shows what schools at your upcoming tournaments just disclosed on openCaselist. The openCaselist sign-in explains a wrong password, and the desktop app can sign in on the openCaselist website in a popup.",
+    "Flow: Reset size puts a sheet's columns back to their original width (Undo works).",
+    "The introduction tour covers every part of Podium, including the new pages, Record and the shortcut keys."
+  ]},
+  { "v": "2.3.5", "date": "2026-12-12", "items": [
+    "First launch: the Podium logo, a Start button and a boot-up sequence.",
+    "RFDs (page 6): keep the reasons judges gave for each round, see what keeps coming up in your wins and losses, and export them to Word. The page keys after it move down one: Research map 7, Debate prep 8, Card search 9, Files 0, Engine -, Flow =, Drills [.",
+    "Look and feel: easier-to-read labels, a softer dark mode, new empty states, a tidier Home and calendar, hover tints, faded empty date boxes, and Full view moved to a button in the sidebar.",
+    "Drills > Record: the camera turns off when you leave Drills or the Record tab. If an old copy of the app is still opening, the Record tab says which version it is and how to replace it."
+  ]},
+  { "v": "2.3.4", "date": "2026-12-12", "items": [
+    "Drills > Record: a speech timer with each format's speech lengths (editable, and it can stop at time), attach recordings to a drill or round, and clearer help when macOS has the camera turned off.",
+    "Every page has a key now: - opens Flow and = opens Drills. ⌘K shows each page's and action's key and can start drills, recordings, the timer or a new pref sheet. Press ? for a list of every shortcut.",
+    "Forms in side panels use the same even spacing as the pref sheet form, layouts work better in narrow windows, and today's date on the calendar is readable in dark mode."
+  ]},
+  { "v": "2.3.3", "date": "2026-12-12", "items": [
+    "Judge prefs: delete a pref sheet from the sheet, or several at once with Delete sheets. Undo puts them back."
+  ]},
+  { "v": "2.3.2", "date": "2026-12-12", "items": [
+    "Drills: a Record tab, like Photo Booth. Record a practice speech with camera and mic (or mic only), watch it back, and it saves to Movies/Podium Recordings on a Mac or Videos/Podium Recordings on Windows."
+  ]},
+  { "v": "2.3.1", "date": "2026-12-12", "items": [
+    "Fixed: the Home and Drills icons in the sidebar could go missing.",
+    "Click the Podium logo to go Home.",
+    "Card search: Logos and Haku are back as a third way to search, next to the openCaselist archive and live search.",
+    "Card search: signing in to openCaselist with Tabroom is sturdier.",
+    "Judge prefs: the new-sheet form is tidied into even sections.",
+    "Judge prefs: start a pref sheet from a Google Sheets link (shared with anyone with the link), a PDF or a CSV. Judges, tiers or ordinals, and tier limits fill in.",
+    "Judge prefs: delete judges. Tick several on a sheet and remove them, or delete a judge everywhere from All judges. Undo works."
+  ]},
+  { "v": "2.3.0", "date": "2026-12-12", "items": [
+    "Podium is in beta: the first time you open it, a one-time notice says so. Keep your own copies of anything important.",
+    "Judge prefs (page 5): one pref sheet per tournament. Paste the judge list, then put judges in tiers (as many as you like, with the tournament's limits checked) or rank them in order for ordinals. All judges keeps every judge you've preffed, where you put them, and your notes and tags. Team sync shares them with your partner.",
+    "Card search uses openCaselist now, with no AI: download seasons of the openCaselist archive once and search them offline, or sign in with Tabroom to search a caselist live. Logos and Haku are gone.",
+    "Drills: new Card drills, real cards where each one is its own exercise and the highlighting is part of it (read only the green, then only the yellow). ← → move between them.",
+    "Sidebar: Tournaments and Flow each have their own section, like Plan, Research and Practice, and the pages are numbered 1, 2, 3… straight down from the top. The number keys follow the same order (1 to 9, then 0 for the tenth), and so does the tour."
+  ]},
+  { "v": "2.2.5", "date": "2026-12-12", "items": [
+    "Sidebar: pages are grouped under Plan, Research and Practice, and the shortcut numbers stay hidden until you point at a page. The number keys still work."
+  ]},
+  { "v": "2.2.4", "date": "2026-12-12", "items": [
+    "New users: Podium asks you to agree to the terms and privacy policy first, then asks your name, then gives a tour of every part (now with Home, Find anything, Drills and more).",
+    "Home: the panels are all the same size in an even grid, and a box turns black and lifts when you point at it. The stat tiles do too."
+  ]},
+  { "v": "2.2.3", "date": "2026-12-12", "items": [
+    "Drills: tongue twisters come one at a time, big, with Back, Next, Shuffle and a Perfect ×3 counter (← → work too). There are 32 of them now.",
+    "Drills: six practice passages to cycle through (Next passage), when no doc is loaded.",
+    "Drills: Backwards shows the text the normal way; start at the ▸ at the end of each paragraph and read toward the first word.",
+    "Drills: every drill has its own icon, and a loaded doc has a Clear doc button."
+  ]},
+  { "v": "2.2.2", "date": "2026-12-12", "items": [
+    "Buttons are spaced out everywhere: no more buttons touching each other (the name prompt, empty pages, Home, side panels)."
+  ]},
+  { "v": "2.2.1", "date": "2026-12-12", "items": [
+    "Fixed: the 2.1.0 and 2.2.0 release notes didn't load, which also stopped the desktop app from building. Everything in 2.1.0 and 2.2.0 is in this version."
+  ]},
+  { "v": "2.2.0", "date": "2026-12-12", "items": [
+    "Drills (page 11): speaking drills in focus mode. Load a doc and it comes in read mode (tags and highlighted words). Speed words flashes it one word at a time at the pace you set; Drills has overenunciation, pen drill, filler word, backwards, normal, tongue twisters and stamina, each timed, plus a 15-minute daily routine; WPM test tracks your average speed; a drill-only timer.",
+    "Home says good morning (afternoon, evening) with your name, asked once. New strip on top: debate hours against your goal, tasks done this week, your streak and your speaking speed, plus a Speaking panel and a daily tip.",
+    "⌘F (Ctrl+F) finds words on the page you're on, with every match marked.",
+    "Card search looks like Files: the white card box in your card font (Calibri by default), opened right in the list.",
+    "Read-through is now called Read mode.",
+    "Tournaments: online and in-person icons by each name, and the state and circuit filters are boxed.",
+    "Flow: the selected cell covers the bar of a set of responses."
+  ]},
+  { "v": "2.1.0", "date": "2026-12-12", "items": [
+    "Home: Podium opens on a page with today's and overdue tasks (add one right there), tournament countdowns, prep steps coming due, file checklists and your last flow. Press H to come back.",
+    "⌘K (Ctrl+K) finds anything: pages, actions, tournaments, flows, checklists, boards and tasks.",
+    "Tournament day: your next round, side, opponent, room and judge sit on top of Home and the tournament, with Start the flow (filled in for you).",
+    "Before the tournament: each upcoming tournament gets a short checklist (register, judges, travel, files, pack) with due dates counted back from the first day. Due steps show on Calendar and Home.",
+    "Calendar has a week view (Month / Week), and a note with Connect it when Google isn't connected.",
+    "Flow: each sheet tab shows which speeches have something on them and how many arguments are dropped.",
+    "Settings are in tabs (Look, Cards, Tasks, Flow, Updates, About), each setting's name above its choices. New: Compact, for tighter spacing on small screens.",
+    "Undo instead of 'Are you sure?': deleting a task, round, sheet, tournament, checklist, board, box or chat can be undone from the toast.",
+    "Empty pages say what to do next, with buttons (Tasks, Flow, Research map, Tournaments, File checklist)."
+  ]},
+  { "v": "2.0.4", "date": "2026-12-12", "items": [
+    "Fixed: Upcoming tournaments said \"Couldn't read Tabroom's tournament list.\" Podium now reads the list the way Tabroom actually sends it, and says so plainly if Tabroom asks for a browser check."
+  ]},
+  { "v": "2.0.3", "date": "2026-12-12", "items": [
+    "Upcoming tournaments (Tournaments → Upcoming): every tournament posted on Tabroom, soonest first, as a list or a month. Pick a state or circuit, search by name or city, and press I'm going to add one to your tournaments with its dates and Tabroom link. The list refreshes every hour while it's open.",
+    "Calendar: your tournaments show on their days, with a countdown on top (\"5 days to Glenbrooks\", \"starts today\", \"day 2 of 3\"). Switches show or hide My tournaments and Tabroom tournaments; click a Tabroom one to add it.",
+    "Tournaments have a first and last day, and Tournaments is page 10 (key 0).",
+    "Files: whole files that match come first, above the cards, even with Cards picked (with T: T---Citizenship and the like). Open them, see their cards, or show them in the folder.",
+    "Card font: cards show and copy in Calibri by default (Carlito is included for computers without Calibri). Change it in Settings → Card font.",
+    "Neatening: Perms/Theory is capitalized in checklists, and choice buttons in side panels (like the day's category on Calendar) wrap into a tidy grid instead of breaking apart."
+  ]},
+  { "v": "2.0.2", "date": "2026-12-12", "items": [
+    "Sign in to Tabroom (optional, on a linked tournament): results come in on their own, with winners, ballots, speaks when Tabroom shows them, and every entry's school. Your password goes straight to Tabroom and is never saved. Podium keeps only the sign-in session on this computer, never shares it through Team sync, only reads pages, and Sign out of Tabroom deletes it.",
+    "Flow: rename an advantage or off-case sheet by typing right on its tab. Enter goes back to the flow, Esc undoes. Double-click a tab for its other options.",
+    "No more Case sheets: a new round with no advantages starts on Advantage 1. Empty Case sheets in old rounds are removed, and ones with writing become Advantage 1.",
+    "File checklist parts for the neg: DA is 1NC shell, uniqueness, link, internal link, impact. CP is 1NC shell, solvency, net benefits, perms/theory. K is 1NC shell, link, impact, alternative, perms/theory."
+  ]},
+  { "v": "2.0.1", "date": "2026-12-12", "items": [
+    "Tournaments sync with Tabroom: paste the tournament's Tabroom link, pick your event, and each round's pairings come in on their own as they're posted (checked every 5 minutes while the page is open, or press Sync from Tabroom). Results you've entered stay. Tabroom keeps results behind a login, so you still click who won.",
+    "Manage, on the Tournaments and Flow pages: every tournament and flow in one list, to delete one or several at once.",
+    "File checklist: rename a checklist (its off-case or advantage name) or any of its parts by clicking the name, and neg positions list just the basic parts (a DA's uniqueness, link, internal link and impact; a CP's text, solvency and net benefit; a K's link, impact, alternative and framework; T and theory's interpretation, violation, standards and voters).",
+    "Cut a card moved into Debate prep: its Cutting tab is now Cut a card, with the cutting tips folded underneath."
+  ] },
+  { "v": "2.0.0", "date": "2026-12-12", "items": [
+    "Cut a card, with no AI: paste a link (or open a PDF, Word or text file, or paste text) and Podium pulls out the article and writes the cite. Select words and press F9 to underline, F10 for emphasis, F11 to highlight and F12 to clear, as in Verbatim (or U, E, H, X). Unread text shrinks as on a real card. Then copy the card, send it to CardMirror, or save it into a Word file in your folders and check off a part of your file checklist.",
+    "Tournaments: paste entries and pairings from Tabroom and click who won. See how many teams entered, every team's record round by round, the top teams and the break, the elim bracket, who you'll likely hit next and your elim path, and trends: aff and neg win rates by round, split panels, records needed to break, top schools, upsets and speaks. Season follows your team across tournaments: by side, judge, opponent and the positions on your flows.",
+    "Team sync: one code keeps your debate tasks, file checklists, research maps and tournaments the same on your partner's computer, encrypted like shared flows. Things your partner changed show their name, and the Team sync panel lists what they did.",
+    "Cards look like real CardMirror cards everywhere: the same font (Times New Roman, or Tinos where it's missing) and sizes, in a white box you can select and copy."
+  ] },
+  { "v": "1.19.1", "date": "2026-12-11", "items": [
+    "Files: cards show in house format, as in Verbatim: unread text small, underlining and emphasis kept, highlights in yellow, and the author and date big in the cite. Copy card pastes it the same way. Your folders are read again once to pick up the formatting."
+  ] },
+  { "v": "1.19.0", "date": "2026-12-11", "items": [
+    "Flow: starting a new round asks for the 1AC's advantages first, and each one gets its own sheet. The + Case button is gone (+ Advantage adds one later).",
+    "Flow: macros. Make your own shortcuts for things you write often: type one and press space (pdb becomes Perm do both), or press Option/Alt+1 to 9. Edit them with Macros in the flow toolbar.",
+    "Flow: ~ to CardMirror now puts your analytics under the sheet's heading in the speech doc, all in one piece.",
+    "Flow: the line of instructions under the flow is gone. Everything is on its own page now: How to in the flow toolbar."
+  ] },
+  { "v": "1.18.2", "date": "2026-12-11", "items": [
+    "Flow: the speech timer row is centered, and its buttons are wider and easier to click (they shrink only on small screens)."
+  ] },
+  { "v": "1.18.1", "date": "2026-12-11", "items": [
+    "Flow: the speech timer is now a single row: speech buttons, clock, start/reset/next, prep timers and pop out all in one line, more compact so it fits on smaller screens."
+  ] },
+  { "v": "1.18.0", "date": "2026-12-11", "items": [
+    "New Files tab (key 9): add the folders you keep files in, such as Dropbox, a team folder or backfiles, and search every Word file, PDF and text file in them by name, tag, cite or card text. Filter by position (Aff, DA, CP, K, T, Theory, Case neg, Impact turns), open a card to read it with its highlighting, and copy it into your speech doc. Everything stays on your computer.",
+    "Tasks: a file checklist under your to-do list. Pick the kind of file you're making from the dropdown (1AC, DA, CP, K, T, theory, case neg and more) to get a checklist of its parts, then check each part off as you hand it in, with a note or link to where it is."
+  ] },
+  { "v": "1.17.2", "date": "2026-12-11", "items": [
+    "Security: other websites can no longer change anything in Podium, even when the browser leaves out where a request came from, and can't show Podium inside a frame to trick clicks.",
+    "Security: your data folder (saved state, Google sign-in token, logs) is now readable by your account only, not by other people who use the same computer."
+  ] },
+  { "v": "1.17.1", "date": "2026-12-11", "items": [
+    "Flow: the speech timer bar is now one thin line: speech buttons, clock, start/reset/next, prep timers and pop out all sit side by side (it wraps on narrow windows)."
+  ] },
+  { "v": "1.17.0", "date": "2026-12-11", "items": [
+    "Flow: Number arguments. Click Number in the flow toolbar (or turn it on in Flow settings) to number each argument in a column 1, 2, 3. Several responses to one argument share its number and are lettered 1a, 1b, 1c."
+  ] },
+  { "v": "1.16.2", "date": "2026-12-11", "items": [
+    "Flow: several responses to one argument now join into one block, with a light tint, no lines between them and a bar down the left side, instead of numbers."
+  ] },
+  { "v": "1.16.1", "date": "2026-12-11", "items": [
+    "Flow: several responses to one argument now share a bracket down their left side and are numbered 1, 2, 3, so they read as one set of answers.",
+    "The sidebar's pages are now evenly spaced."
+  ] },
+  { "v": "1.16.0", "date": "2026-12-11", "items": [
+    "Updates: a banner says when a new version is ready. What’s new shows its release notes, and Restart to update installs it in a few seconds. The notes are on GitHub’s releases page too.",
+    "Engine setup: one button per step (install Claude Code, sign in, install the tools, get the plugin), so no Terminal is needed. Each step still shows the command if you prefer it.",
+    "Research map: + Board → From a file. The Engine reads any file (Word, PDF, an article) and maps its arguments, cards and open questions. Or read a Word file’s headings and tags instantly.",
+    "Flow: ⌘/Ctrl+Enter adds another response to the same argument, keeping each response beside what it answers.",
+    "Flow: fold the starred and dropped lists, or the whole panel, for more room.",
+    "The line between Tracker and Debate prep in the sidebar is gone."
+  ] },
+  { "v": "1.15.0", "date": "2026-12-11", "items": [
+    "Podium is now a real desktop app for Mac and Windows: download it from GitHub Releases and open it. No Node.js and no Terminal needed.",
+    "It has its own window and Dock icon, updates itself, and brings over your tasks, maps, flows and Google connection from the old folder the first time.",
+    "The terms box's checkbox line no longer splits into columns."
+  ] },
+  { "v": "1.14.1", "date": "2026-12-11", "items": [
+    "Engine: now makes real .docx files with the debate-engine skill. It was being blocked from copying the skill's script, so no file got made.",
+    "Engine: installs the Word-file library it needs if it's missing, and lists any step it wasn't allowed to do under the reply.",
+    "Engine: only lists the documents it made, not its working files. The model picker notes Opus is best for cutting."
+  ] },
+  { "v": "1.14.0", "date": "2026-12-11", "items": [
+    "Introduction tour: a walk through every part of Podium. It starts for new users, and Settings → Take the tour runs it any time.",
+    "Engine: edit any message you sent. The old version stays, and ‹ 1/2 › switches between versions, like the Claude app.",
+    "Engine: Retry a reply, Copy messages and code, tables, rename chats (click the title or ✎), search chats, and pick the model next to Send.",
+    "Engine: a Claude plan usage meter shows how much of your 5-hour and weekly limits you've used, and when they reset.",
+    "Engine: paste or drop files straight into the message box."
+  ] },
+  { "v": "1.13.0", "date": "2026-12-11", "items": [
+    "What's new: after each update, this window shows what changed. Click the version at the bottom of the sidebar to see it again.",
+    "Engine: a step-by-step setup checklist that ticks off each step as it's done, and a Setup guide in the Engine sidebar.",
+    "Terms and privacy: updated to cover partner sharing, the Engine and CardMirror."
+  ] },
+  { "v": "1.12.1", "date": "2026-12-11", "items": [
+    "Engine: fixed \"no such file\" when Podium starts from the Dock or at login."
+  ] },
+  { "v": "1.12.0", "date": "2026-12-11", "items": [
+    "New Engine tab (key 8): chat with Claude and the debate-engine skill. Cut cards, build blocks and files, write theory, prep for a team, or ask anything.",
+    "Attach articles, PDFs and Word files. Files it makes show up under the reply with Open buttons.",
+    "Chats are saved, and a follow-up continues the conversation. Stop cancels a reply."
+  ] },
+  { "v": "1.11.0", "date": "2026-12-11", "items": [
+    "Share a round with your partner: press Share on the Flow page for a code.",
+    "Your partner can flow the same round with you live, or flow their own round that you both see.",
+    "Everything is encrypted with the code before it leaves your computer."
+  ] },
+  { "v": "1.10.0", "date": "2026-12-11", "items": [
+    "~ on the flow sends the selected boxes to your CardMirror speech doc: the sheet name as a heading, the boxes as analytics.",
+    "Flowing what you copied in Verbatim or CardMirror moved to Cmd/Ctrl+Shift+V.",
+    "Policy: the 2NC and 1NR share one Block column. Older rounds were converted.",
+    "Extend now writes the argument again in the same team's next speech.",
+    "Flow settings have their own gear on the Flow page. Settings has a gear icon, plus font, accent color and background choices."
+  ] },
+  { "v": "1.9.0", "date": "2026-12-10", "items": [
+    "Advantage sheets, each with its own × to delete.",
+    "~ reads CardMirror's copied cards as well as Verbatim's.",
+    "Opening Podium again brings its window to the front instead of opening a new one. Install as app gives it its own Dock icon."
+  ] },
+  { "v": "1.8.0", "date": "2026-12-10", "items": [
+    "~ flows the tags and analytics you copied, under a header box.",
+    "Delete individual sheets."
+  ] },
+  { "v": "1.7.1", "date": "2026-12-10", "items": [
+    "Opening animation, smoother page changes, and the version at the bottom of the sidebar.",
+    "On Flow and Card search the sidebar hides until you move to the left edge."
+  ] },
+  { "v": "1.7.0", "date": "2026-12-10", "items": [
+    "Full view, and a flow that fits every speech on screen. Column width and text size are in settings.",
+    "Speeches change with the event: policy, LD, PF, parli and middle school.",
+    "Pop-out timer, and flowing a speech doc (.docx) straight onto the flow."
+  ] }
+]
