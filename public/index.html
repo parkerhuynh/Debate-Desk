@@ -17,19 +17,21 @@
 <a class="skip" href="#main" onclick="setTimeout(()=>document.querySelector('.view.on')?.focus())">Skip to content</a>
 <nav class="nav" aria-label="Pages">
   <div class="brand"><span class="blogo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></span>Podium</div>
-  <button class="v" data-view="home"><i data-ic="home"></i><span>Home</span><kbd>H</kbd></button>
-  <button class="v" data-view="tasks"><i data-ic="tasks"></i><span>Tasks</span><kbd>1</kbd></button>
-  <button class="v" data-view="calendar"><i data-ic="calendar"></i><span>Calendar</span><kbd>2</kbd></button>
-  <button class="v" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>3</kbd></button>
-  <button class="v" data-view="tracker"><i data-ic="clock"></i><span>Tracker</span><kbd>4</kbd></button>
-  <div class="navsep"></div>
-  <button class="v" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>5</kbd></button>
-  <button class="v" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>6</kbd></button>
-  <button class="v" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
-  <button class="v" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>8</kbd></button>
-  <button class="v" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
-  <button class="v" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>10</kbd></button>
-  <button class="v" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>11</kbd></button>
+  <button class="v" title="Home (H)" data-view="home"><i data-ic="home"></i><span>Home</span><kbd>H</kbd></button>
+  <div class="navgrp">Plan</div>
+  <button class="v" title="Tasks (1)" data-view="tasks"><i data-ic="tasks"></i><span>Tasks</span><kbd>1</kbd></button>
+  <button class="v" title="Calendar (2)" data-view="calendar"><i data-ic="calendar"></i><span>Calendar</span><kbd>2</kbd></button>
+  <button class="v" title="Tournaments (10)" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>10</kbd></button>
+  <button class="v" title="Tracker (4)" data-view="tracker"><i data-ic="clock"></i><span>Tracker</span><kbd>4</kbd></button>
+  <div class="navgrp">Research</div>
+  <button class="v" title="Research map (3)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>3</kbd></button>
+  <button class="v" title="Debate prep (5)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>5</kbd></button>
+  <button class="v" title="Card search (6)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>6</kbd></button>
+  <button class="v" title="Files (9)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
+  <button class="v" title="Engine (8)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>8</kbd></button>
+  <div class="navgrp">Practice</div>
+  <button class="v" title="Flow (7)" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
+  <button class="v" title="Drills (11)" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>11</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>

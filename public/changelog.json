@@ -1,4 +1,7 @@
 [
+  { "v": "2.2.5", "date": "2026-12-12", "items": [
+    "Sidebar: pages are grouped under Plan, Research and Practice, and the shortcut numbers stay hidden until you point at a page. The number keys still work."
+  ]},
   { "v": "2.2.4", "date": "2026-12-12", "items": [
     "New users: Podium asks you to agree to the terms and privacy policy first, then asks your name, then gives a tour of every part (now with Home, Find anything, Drills and more).",
     "Home: the panels are all the same size in an even grid, and a box turns black and lifts when you point at it. The stat tiles do too."

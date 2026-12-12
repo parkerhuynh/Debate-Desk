@@ -21,7 +21,7 @@ const TOUR = [
   { el: '#teamBox', title: 'Team sync', body: 'One code keeps your debate tasks, file checklists, research maps and tournaments in sync with your partner, encrypted. You see who checked off what.' },
   { el: '#appSettings', title: 'Settings', body: 'In tabs: your name, font, colors and background, compact mode, text size, card font, full view, updates, Google Calendar, and the Mac app. The moon next to it switches light and dark mode.' },
   { el: '#verLbl', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; click the version here to see every change.' },
-  { title: 'You’re set', body: 'Keys 1 to 9 and 0 jump between pages, H goes Home, ⌘K finds anything, ⌘F finds on the page, and F hides the sidebar. Deleted something by mistake? Press Undo on the message at the bottom. Run this tour again any time from Settings → About.' },
+  { title: 'You’re set', body: 'The sidebar groups pages under Plan, Research and Practice; keys 1 to 9 and 0 jump between them (point at a page to see its number), H goes Home, ⌘K finds anything, ⌘F finds on the page, and F hides the sidebar. Deleted something by mistake? Press Undo on the message at the bottom. Run this tour again any time from Settings → About.' },
 ];
 let tourAt = -1, tourBox = null;
 function startTour() {

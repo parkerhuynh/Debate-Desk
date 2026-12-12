@@ -1262,3 +1262,11 @@ html.calm .homep:hover,html.calm .hstat:hover{transform:none}
 @media (max-width:760px){.homegrid{grid-template-columns:1fr}}
 .homegrid{grid-auto-rows:330px}
 .homebars{flex:none;height:90px;max-width:100%}.homeq>.actions{margin-top:0}
+
+/* 2.2.5 sidebar groups */
+.navgrp{font:10px var(--mono);text-transform:uppercase;letter-spacing:.16em;opacity:.45;padding:16px 20px 4px}
+.nav .v{padding-top:8px;padding-bottom:8px}
+.nav .v kbd,.nav .v.on kbd{opacity:0;transition:opacity .2s}
+.nav .v:hover kbd,.nav .v:focus-visible kbd{opacity:.55}
+@media (max-width:900px){.nav .v kbd{display:none}}
+@media (max-width:900px){.navgrp{font-size:0;padding:6px 0;margin:6px 14px 0;border-top:1px solid currentColor;opacity:.2}}
