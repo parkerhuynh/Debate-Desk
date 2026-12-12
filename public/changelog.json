@@ -1,4 +1,13 @@
 [
+  { "v": "2.3.1", "date": "2026-12-12", "items": [
+    "Fixed: the Home and Drills icons in the sidebar could go missing.",
+    "Click the Podium logo to go Home.",
+    "Card search: Logos and Haku are back as a third way to search, next to the openCaselist archive and live search.",
+    "Card search: signing in to openCaselist with Tabroom is sturdier.",
+    "Judge prefs: the new-sheet form is tidied into even sections.",
+    "Judge prefs: start a pref sheet from a Google Sheets link (shared with anyone with the link), a PDF or a CSV. Judges, tiers or ordinals, and tier limits fill in.",
+    "Judge prefs: delete judges. Tick several on a sheet and remove them, or delete a judge everywhere from All judges. Undo works."
+  ]},
   { "v": "2.3.0", "date": "2026-12-12", "items": [
     "Podium is in beta: the first time you open it, a one-time notice says so. Keep your own copies of anything important.",
     "Judge prefs (page 5): one pref sheet per tournament. Paste the judge list, then put judges in tiers (as many as you like, with the tournament's limits checked) or rank them in order for ordinals. All judges keeps every judge you've preffed, where you put them, and your notes and tags. Team sync shares them with your partner.",
