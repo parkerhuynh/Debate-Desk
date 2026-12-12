@@ -66,7 +66,7 @@ async function keyFor(code) {
 }
 
 /* ---------- connection ---------- */
-const SH = { mq: null, peers: {}, shadow: {}, parts: {}, codes: new Set(), byTopic: {}, up: false, pendingRender: false };
+const SH = { mq: null, peers: {}, shadow: {}, parts: {}, codes: new Set(), byTopic: {}, up: false, pendingRender: false, cursors: {}, myCur: null };
 const sharedFlows = code => flows().filter(f => f.share === code);
 function shareCodes() { return new Set(flows().filter(f => f.share).map(f => f.share)); }
 function shareConnect() {
@@ -112,10 +112,12 @@ async function onShareMsg(topic, data) {
   if (code.startsWith('team:')) { if (m.t === 'bye') delete SH.peers[code][m.c]; else teamMsg(m); return paintTeam(); } // team sync: team.js
   if (m.t === 'hello') { // someone joined: hand them the rounds under this code
     for (const f of sharedFlows(code)) shareSend(code, { t: 'flow', flow: f });
+    SH.myCur = null; // and where you are, on the next tick
     if (!seenBefore) toast(`${m.n || 'Your partner'} joined the shared round`);
   } else if (m.t === 'flow') receiveFlow(code, m.flow);
   else if (m.t === 'diff') receiveDiff(m);
-  else if (m.t === 'bye') delete SH.peers[code][m.c];
+  else if (m.t === 'cur') { (SH.cursors[code] = SH.cursors[code] || {})[m.c] = { name: m.n || 'Partner', fid: m.fid, sid: m.sid, k: m.k, edit: !!m.edit }; paintCursors(); }
+  else if (m.t === 'bye') { delete SH.peers[code][m.c]; paintCursors(); }
   paintShare();
 }
 function receiveFlow(code, nf) {
@@ -200,11 +202,65 @@ setInterval(() => {
     if (d) { SH.shadow[f.id] = now; shareSend(f.share, { t: 'diff', fid: f.id, ...d }); }
   }
   if (SH.pendingRender && !ui.fedit && ui.view === 'flow') { const p = SH.pendingRender; SH.pendingRender = false; p === 'flow' ? renderFlow() : rerenderGrid(); }
+  sendCursor(); paintCursors();
 }, 500);
+
+/* ---------- where your partner is: a colored box on their cell with their name ---------- */
+// Only the cell you're on is sent (the sheet and the cell's row:column, never what's in it), and only to people
+// with the round's code. Columns are the format's, so the same cell is the same box on both computers even if
+// one of you hides a column.
+const SH_COLORS = ['var(--c3)', 'var(--c2)', 'var(--c1)', 'var(--c4)', 'var(--c0)'];
+const peerColor = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SH_COLORS[h % SH_COLORS.length]; };
+function myCursor() {
+  const f = ui.view === 'flow' && !document.hidden && typeof curFlow === 'function' ? curFlow() : null;
+  if (!f || !f.share) return null;
+  const sh = curSheet(f), e = ui.fedit, s = fsel(), c = visCols(f, sh)[e ? e.vc : s.ac];
+  return { code: f.share, fid: f.id, sid: sh.id, k: e ? e.k : c == null ? '' : cellKey(s.ar, c), edit: !!e };
+}
+function sendCursor() {
+  if (!SH.up) return;
+  const now = myCursor(), was = SH.myCur, sig = x => x ? [x.code, x.fid, x.sid, x.k, x.edit].join('|') : '';
+  if (sig(now) === sig(was)) return;
+  if (was && (!now || was.code !== now.code)) shareSend(was.code, { t: 'cur', fid: null }); // you left that round
+  if (now) shareSend(now.code, { t: 'cur', fid: now.fid, sid: now.sid, k: now.k, edit: now.edit });
+  SH.myCur = now;
+}
+function paintCursors() {
+  const g = $('#v-flow .fgrid'), f = ui.view === 'flow' && typeof curFlow === 'function' ? curFlow() : null;
+  const want = [];
+  if (g && f && f.share) {
+    const sh = curSheet(f), peers = SH.peers[f.share] || {}, cur = SH.cursors[f.share] || {};
+    for (const [id, p] of Object.entries(cur)) {
+      if (!peers[id] || p.fid !== f.id || !p.k) continue;
+      const col = peerColor(id);
+      if (p.sid !== sh.id) { want.push({ id, tab: p.sid, name: p.name, col }); continue; }
+      const [r, c] = p.k.split(':').map(Number), vc = visCols(f, sh).indexOf(c);
+      if (vc >= 0) want.push({ id, r, vc, name: p.name, col, edit: p.edit });
+    }
+  }
+  // redraw only when something moved, or the grid was drawn again under the boxes
+  const sig = JSON.stringify(want), have = $$('#v-flow .pcur, #v-flow .ptab').length;
+  if (g && g.dataset.pcur === sig && have === want.length) return;
+  $$('#v-flow .pcur, #v-flow .ptab').forEach(x => x.remove());
+  $$('#v-flow td.fcell.peer').forEach(td => { td.classList.remove('peer'); td.style.removeProperty('--pc'); });
+  if (!g) return;
+  g.dataset.pcur = sig;
+  for (const w of want) {
+    const tag = document.createElement('span');
+    tag.style.setProperty('--pc', w.col); tag.textContent = w.name + (w.edit ? ' ✎' : '');
+    if (w.tab) { // they're on another sheet: a dot on that sheet's tab
+      const t = $(`#v-flow [data-sheet="${w.tab}"]`); if (!t) continue;
+      tag.className = 'ptab'; tag.title = w.name + ' is on this sheet'; tag.textContent = ''; t.appendChild(tag); continue;
+    }
+    const td = tdAt(w.r, w.vc); if (!td) continue;
+    td.classList.add('peer'); td.style.setProperty('--pc', w.col);
+    tag.className = 'pcur'; tag.setAttribute('aria-hidden', 'true'); td.appendChild(tag);
+  }
+}
 // Tell partners you're still here; forget the ones gone quiet.
 setInterval(() => {
   for (const c of SH.codes) shareSend(c, { t: 'here' });
-  for (const c in SH.peers) for (const [id, p] of Object.entries(SH.peers[c])) if (Date.now() - p.seen > 75000) delete SH.peers[c][id];
+  for (const c in SH.peers) for (const [id, p] of Object.entries(SH.peers[c])) if (Date.now() - p.seen > 75000) { delete SH.peers[c][id]; if (SH.cursors[c]) delete SH.cursors[c][id]; }
   paintShare();
 }, 30000);
 addEventListener('pagehide', () => { for (const c of SH.codes) shareSend(c, { t: 'bye' }); });
