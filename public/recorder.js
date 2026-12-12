@@ -85,7 +85,8 @@ function recMount() {
   if (!REC.list) recLoad();
   // a thumbnail with no picture is an audio recording
   $$('.recth video').forEach(v => v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) v.closest('.recitem').classList.add('aud'); }, { once: true }));
-  if (recOldApp) return recMsg(`To record, get the newest Podium app: <a href="https://github.com/parkerhuynh/Podium/releases/latest" target="_blank" rel="noopener">download it here</a>, then open it from your Applications folder. (This copy of the app can’t ask macOS for the camera.)`);
+  // Usually the new app is installed but the old one is still running: on a Mac, closing the window doesn't quit it.
+  if (recOldApp) return recMsg(`<b>This window is still the old Podium app</b>, which can’t ask macOS for the camera. Quit Podium completely (<b>Podium › Quit Podium</b>, or <kbd>⌘Q</kbd>), then open it again from Applications. If you see this again, <a href="https://github.com/parkerhuynh/Podium/releases/latest" target="_blank" rel="noopener">download the newest app</a>, drag it into Applications (replace the old one), and open it from there.`);
   if (!REC.sel || (REC.mr && REC.mr.state === 'recording')) recPreview();
   recClock();
 }

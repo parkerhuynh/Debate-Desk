@@ -112,9 +112,14 @@ function menu() {
   ]));
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Opening Podium while it's already running brings that window forward. If the one running is an older
+// version (say you just installed an update without quitting), it hands over: it quits and opens the new one.
+if (!app.requestSingleInstanceLock({ v: app.getVersion(), exec: process.execPath })) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+  app.on('second-instance', (e, argv, cwd, data) => {
+    if (data && data.v && data.exec && newer(data.v, app.getVersion())) { app.relaunch({ execPath: data.exec, args: [] }); quitting = true; return app.quit(); }
+    if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+  });
   app.whenReady().then(async () => {
     app.setName('Podium');
     menu();
