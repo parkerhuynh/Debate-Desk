@@ -488,6 +488,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
   if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/rfds/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, rfdDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/cut/save' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutSave(b)); } catch (e) { return send(res, 200, { error: 'Couldn’t save: ' + (e.code === 'EEXIST' ? 'that file already exists.' : e.code === 'EBUSY' || e.code === 'EPERM' ? 'the file is open or locked.' : e.message) }); } }
   if (p === '/api/cut/cardmirror' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cardToCM(b.card || {})); }
 
@@ -1310,6 +1311,31 @@ function newDocx(blockTitle, cardsXml) {
     ['word/document.xml', Buffer.from(doc)],
     ['word/styles.xml', Buffer.from(NEW_STYLES)],
   ]);
+}
+/* --- RFDs: the rounds you logged, as a Word file laid out like a team's feedback doc (Verbatim-style headings:
+   the title as a Pocket, each tournament a Hat, each round a Block, then the decision and the judge's notes) --- */
+const RFD_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:aliases w:val="Pocket"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:pBdr><w:top w:val="single" w:sz="24" w:space="1" w:color="auto"/><w:left w:val="single" w:sz="24" w:space="4" w:color="auto"/><w:bottom w:val="single" w:sz="24" w:space="1" w:color="auto"/><w:right w:val="single" w:sz="24" w:space="4" w:color="auto"/></w:pBdr><w:spacing w:before="480"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="52"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:aliases w:val="Hat"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:spacing w:before="480"/><w:jc w:val="center"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/><w:u w:val="double"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:aliases w:val="Block"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:spacing w:before="200"/><w:jc w:val="center"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`;
+// b: { title, groups: [{ name, rounds: [{ head, judge, result: 'W'|'L'|'', decision, lines: [] }] }] }
+function rfdDocx(b) {
+  const para = (style, text) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${wrun(text)}</w:p>`, plain = t => `<w:p>${t ? wrun(t) : ''}</w:p>`;
+  let body = String(b.title || '').trim() ? para('Heading1', String(b.title).trim()) : '';
+  for (const g of Array.isArray(b.groups) ? b.groups : []) {
+    body += para('Heading2', String(g.name || 'Rounds'));
+    for (const r of Array.isArray(g.rounds) ? g.rounds : []) {
+      body += para('Heading3', String(r.head || 'Round'));
+      if (r.judge) body += `<w:p>${wrun('Judge: ', '<w:b/>')}${wrun(String(r.judge))}</w:p>`;
+      const res = r.result === 'W' ? 'Win' : r.result === 'L' ? 'Loss' : '', col = r.result === 'W' ? '188038' : 'C81E1E';
+      if (!r.voted && (r.decision || res)) body += `<w:p>${wrun([r.decision, res && (r.decision ? `(${res.toLowerCase()})` : res)].filter(Boolean).join(' '), res ? `<w:b/><w:color w:val="${col}"/>` : '<w:b/>')}</w:p>`;
+      let marked = !res || !r.voted; // the notes' own "Voted neg" line gets the win / loss colour
+      for (const l of Array.isArray(r.lines) ? r.lines : []) {
+        if (!marked && /^\s*voted\s+(aff|neg|pro|con)\b/i.test(l)) { marked = true; body += `<w:p>${wrun(String(l), `<w:b/><w:color w:val="${col}"/>`)}</w:p>`; continue; }
+        body += plain(String(l));
+      }
+    }
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const buf = newDocx('', '');
+  return zipWrite(zipReadAll(buf).map(([n, d]) => [n, n === 'word/document.xml' ? Buffer.from(doc) : n === 'word/styles.xml' ? Buffer.from(RFD_STYLES) : d]));
 }
 // Adds a card to the end of a Word file (before its section settings), using the file's own tag style.
 function appendDocx(buf, card) {
