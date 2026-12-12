@@ -33,6 +33,9 @@ if (typeof fetch !== 'function') {
 }
 
 fs.mkdirSync(BACKUPS, { recursive: true });
+// Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
+const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
+const logosCache = new Map();
 const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
@@ -499,6 +502,24 @@ async function handleApi(req, res, u) {
   if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
 
+  if (p === '/api/cards/search' || p === '/api/cards/card') {
+    const search = p.endsWith('search');
+    const q = (u.searchParams.get(search ? 'q' : 'id') || '').trim();
+    if (!q || q.length > 300 || (!search && !/^[a-f0-9]{16,128}$/i.test(q))) return send(res, 400, { error: 'Bad request' });
+    const cursor = Math.max(0, parseInt(u.searchParams.get('cursor') || '0', 10) || 0);
+    const url = search ? `${LOGOS}/query?search=${encodeURIComponent(q)}&cursor=${cursor}` : `${LOGOS}/card?id=${q}`;
+    const hit = logosCache.get(url);
+    if (hit && Date.now() - hit.t < 30 * 60_000) return send(res, 200, hit.v);
+    let r;
+    try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Podium/' + PKG.version } }); }
+    catch { return send(res, 502, { error: 'could not reach Logos' }); }
+    if (!r.ok) return send(res, 502, { error: 'Logos answered ' + r.status });
+    const v = await r.json().catch(() => null);
+    if (!v) return send(res, 502, { error: 'unexpected reply from Logos' });
+    if (logosCache.size > 300) logosCache.clear();
+    logosCache.set(url, { t: Date.now(), v });
+    return send(res, 200, v);
+  }
   if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
 
   if (p === '/api/update-check') {
@@ -940,12 +961,12 @@ async function clSignIn(user, pass) {
   if (!user || !pass) return { error: 'Enter your Tabroom email and password.' };
   let r;
   try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': CL_UA() }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
-  catch { return { error: 'Couldn’t reach openCaselist. Check your internet connection.' }; }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return { error: j.message || 'openCaselist answered ' + r.status };
+  catch (e) { return { error: `Couldn’t reach openCaselist (${(e.cause && e.cause.code) || e.message}). Check your internet connection.` }; }
+  const txt = await r.text().catch(() => ''); let j = {}; try { j = JSON.parse(txt); } catch { }
+  if (!r.ok) return { error: (j.message || txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'no reason given') + ` (openCaselist answered ${r.status})` };
   const cookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
   const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1];
-  if (!tok) return { error: 'openCaselist didn’t send a sign-in token back.' };
+  if (!tok) return { error: `openCaselist said yes (${r.status}) but sent no sign-in token back.` };
   fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
   writeJSON(CL_SESSION, { token: tok, user, at: Date.now() });
   return { ok: true, user };
