@@ -33,6 +33,9 @@ if (typeof fetch !== 'function') {
 }
 
 fs.mkdirSync(BACKUPS, { recursive: true });
+// Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
+const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
+const logosCache = new Map();
 const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
@@ -471,6 +474,7 @@ async function handleApi(req, res, u) {
     return send(res, 200, { ok: true });
   }
 
+  if (p === '/api/prefs/import' && m === 'POST') { const b = await readBody(req); return send(res, 200, await prefsImport(b)); }
   if (p === '/api/tabroom/rounds' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRounds(b.link)); }
   if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
   if (p === '/api/tabroom/results' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabResults(b.tourn, b.round)); }
@@ -499,6 +503,24 @@ async function handleApi(req, res, u) {
   if (p === '/api/state' && m === 'GET') return send(res, 200, readJSON(STATE_FILE, {}));
   if (p === '/api/state' && (m === 'PUT' || m === 'POST')) { saveState(await readBody(req)); return send(res, 200, { ok: true }); }
 
+  if (p === '/api/cards/search' || p === '/api/cards/card') {
+    const search = p.endsWith('search');
+    const q = (u.searchParams.get(search ? 'q' : 'id') || '').trim();
+    if (!q || q.length > 300 || (!search && !/^[a-f0-9]{16,128}$/i.test(q))) return send(res, 400, { error: 'Bad request' });
+    const cursor = Math.max(0, parseInt(u.searchParams.get('cursor') || '0', 10) || 0);
+    const url = search ? `${LOGOS}/query?search=${encodeURIComponent(q)}&cursor=${cursor}` : `${LOGOS}/card?id=${q}`;
+    const hit = logosCache.get(url);
+    if (hit && Date.now() - hit.t < 30 * 60_000) return send(res, 200, hit.v);
+    let r;
+    try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Podium/' + PKG.version } }); }
+    catch { return send(res, 502, { error: 'could not reach Logos' }); }
+    if (!r.ok) return send(res, 502, { error: 'Logos answered ' + r.status });
+    const v = await r.json().catch(() => null);
+    if (!v) return send(res, 502, { error: 'unexpected reply from Logos' });
+    if (logosCache.size > 300) logosCache.clear();
+    logosCache.set(url, { t: Date.now(), v });
+    return send(res, 200, v);
+  }
   if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
 
   if (p === '/api/update-check') {
@@ -940,12 +962,12 @@ async function clSignIn(user, pass) {
   if (!user || !pass) return { error: 'Enter your Tabroom email and password.' };
   let r;
   try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': CL_UA() }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
-  catch { return { error: 'Couldn’t reach openCaselist. Check your internet connection.' }; }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return { error: j.message || 'openCaselist answered ' + r.status };
+  catch (e) { return { error: `Couldn’t reach openCaselist (${(e.cause && e.cause.code) || e.message}). Check your internet connection.` }; }
+  const txt = await r.text().catch(() => ''); let j = {}; try { j = JSON.parse(txt); } catch { }
+  if (!r.ok) return { error: (j.message || txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'no reason given') + ` (openCaselist answered ${r.status})` };
   const cookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
   const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1];
-  if (!tok) return { error: 'openCaselist didn’t send a sign-in token back.' };
+  if (!tok) return { error: `openCaselist said yes (${r.status}) but sent no sign-in token back.` };
   fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
   writeJSON(CL_SESSION, { token: tok, user, at: Date.now() });
   return { ok: true, user };
@@ -1166,6 +1188,50 @@ async function cutFetch(url) {
     if (!a.paras.length) return { ...a, error: 'Couldn’t find the article’s text on that page. Select it in your browser and paste it here instead.' };
     return a;
   } catch (e) { return { error: e.name === 'AbortError' ? 'The site took too long to answer.' : 'Couldn’t reach that site.' }; }
+  finally { clearTimeout(t); }
+}
+// Judge prefs: a judge list from a Google Sheet link (shared so anyone with the link can view) or a file (PDF, CSV,
+// text). Only reads: the text goes back to the page, which works out the columns.
+const htmlDecode = s => String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'");
+async function prefsFetch(url, ac) {
+  let at = new URL(url), r;
+  for (let hop = 0; ; hop++) {
+    r = await fetch(at, { signal: ac.signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 Podium' } });
+    const loc = r.status >= 300 && r.status < 400 && r.headers.get('location');
+    if (!loc) return r;
+    at = new URL(loc, at);
+    if (hop >= 5 || at.protocol !== 'https:' || !/(^|\.)(google\.com|googleusercontent\.com)$/i.test(at.hostname)) return null;
+    if (/accounts\.google\.com|ServiceLogin/i.test(at.href)) return null; // a private sheet sends you to sign in
+  }
+}
+async function prefsImport(b) {
+  if (b && b.data) {
+    const buf = Buffer.from(String(b.data), 'base64'), name = String(b.name || ''), base = path.basename(name).replace(/\.[^.]+$/, '');
+    if (/\.pdf$/i.test(name) || buf.slice(0, 5).toString() === '%PDF-') {
+      const tmp = path.join(os.tmpdir(), 'podium-prefs-' + crypto.randomBytes(6).toString('hex') + '.pdf');
+      try { fs.writeFileSync(tmp, buf); return { name: base, text: execFileSync('pdftotext', ['-q', '-layout', '-l', '60', tmp, '-'], { encoding: 'utf8', timeout: 30000, maxBuffer: 40e6, stdio: ['ignore', 'pipe', 'ignore'] }) }; }
+      catch { return { error: 'Reading PDFs needs pdftotext (part of Poppler). On a Mac: brew install poppler. Or open the PDF, select the judge table, copy it and paste it here.' }; }
+      finally { try { fs.rmSync(tmp, { force: true }); } catch { } }
+    }
+    if (/\.xlsx?$/i.test(name)) return { error: 'Save the spreadsheet as CSV first (File → Save As or Download → CSV), then add that file.' };
+    return { name: base, text: buf.toString('utf8').replace(/^\uFEFF/, '') };
+  }
+  const link = String((b && b.link) || '').trim(), id = (link.match(/\/spreadsheets\/d\/([\w-]{20,})/) || [])[1];
+  if (!id) return { error: 'Paste a Google Sheets link (docs.google.com/spreadsheets/…).' };
+  const gid = String((b && b.gid) || (link.match(/[#&?]gid=(\d+)/) || [])[1] || '');
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+  try {
+    // the sheet's tabs, so you can pick the tournament (best effort: the page can change)
+    let tabs = [];
+    try { const h = await prefsFetch(`https://docs.google.com/spreadsheets/d/${id}/htmlview`, ac); if (h && h.ok) { const html = await h.text(); for (const m of html.matchAll(/sheet-button-(\d+)"[^>]*>\s*<a[^>]*>([^<]+)<\/a>/g)) tabs.push({ gid: m[1], name: htmlDecode(m[2]).trim() }); } } catch { }
+    const r = await prefsFetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv${gid ? '&gid=' + gid : ''}`, ac);
+    if (!r || r.status === 401 || r.status === 403) return { error: 'That sheet is private. In Google Sheets press Share and set General access to “Anyone with the link”, or use File → Download → CSV and add the file instead.', tabs };
+    if (!r.ok) return { error: `Google Sheets answered ${r.status}. Check the link, or download the tab as CSV and add the file.`, tabs };
+    const text = await r.text();
+    if (/^\s*<(!doctype|html)/i.test(text)) return { error: 'That sheet is private. Set it to “Anyone with the link can view”, or download it as CSV and add the file.', tabs };
+    const tab = tabs.find(x => x.gid === gid) || (!gid && tabs[0]) || null;
+    return { name: tab ? tab.name : '', text, tabs, gid: tab ? tab.gid : gid };
+  } catch (e) { return { error: e.name === 'AbortError' ? 'Google Sheets took too long to answer.' : 'Couldn’t reach Google Sheets.' }; }
   finally { clearTimeout(t); }
 }
 function cutFile(name, b64) {

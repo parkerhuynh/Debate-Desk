@@ -6,6 +6,7 @@
 VIEWS.push('prefs');
 ICONS.gavel = '<path d="M14.5 3.5l6 6M12 6l6 6M9.5 8.5l6 6M13 4.5 6 11.5M19.5 11 12.5 18M9 14l-6 6"/><path d="M3 21h9"/>';
 const pu = ui.prefs = ui.prefs || { id: '', q: '', sort: 'pref', only: '', dq: '', dsort: 'name', dtag: '', sel: '' };
+pu.pick = new Set(); pu.dpick = new Set(); // ticked judges: on the sheet (ids) and in All judges (keys)
 const PF_QUOTA = [['none', 'No limits'], ['pr', '% of rounds'], ['pj', '% of judges'], ['r', 'Number of rounds'], ['j', 'Number of judges']];
 const PF_COLS = [['school', 'School'], ['rounds', 'Rounds'], ['past', 'Past prefs'], ['notes', 'Notes'], ['conflict', 'Conflict']];
 const pfSheets = () => (S.prefSheets = S.prefSheets || []);
@@ -79,16 +80,60 @@ const pfParadigm = (first, last) => `https://www.tabroom.com/index/paradigm.html
 const pfBar = sc => sc == null ? '<span class="lbl">–</span>' : `<span class="pfbar" title="${sc} out of 100: where they sat on your sheets, 100 is the top"><span class="pftrack"><i style="width:${Math.max(3, sc)}%"></i></span><b>${sc}</b></span>`;
 
 /* --- reading what you paste: Tabroom's judge list, a spreadsheet, or one name per line --- */
-function pfParse(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').filter(l => l.trim());
+// Text to rows of cells: tabs (copied tables), CSV (a Google Sheet or a downloaded file), or columns lined up with
+// spaces (a PDF's text).
+function pfCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"' && !cell) q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+// A PDF's text keeps the table's columns lined up with spaces, but a long cell can leave one space before the next.
+// Find the gaps that are blank on (nearly) every line from the header down, and cut every line at those.
+function pfColumns(lines) {
+  const hi = Math.max(0, lines.findIndex(l => /\b(first|name|judge)\b/i.test(l) && /\S\s{2,}\S/.test(l)));
+  const body = lines.slice(hi), W = Math.max(...body.map(l => l.length)), need = Math.ceil(body.length * 0.9);
+  const blank = Array.from({ length: W }, (_, x) => body.filter(l => !l[x] || l[x] === ' ').length >= need);
+  const cols = []; let st = -1;
+  for (let x = 0; x <= W; x++) { if (x < W && !blank[x]) { if (st < 0) st = x; } else if (st >= 0) { cols.push([st, x]); st = -1; } }
+  if (cols.length < 2) return lines.map(l => l.trim().split(/\s{2,}/));
+  const cut = l => { // cut at each column's start, moved back to a space if it lands inside a word
+    const at = [0]; for (let i = 1; i < cols.length; i++) { let b = cols[i][0]; while (b > at[i - 1] + 1 && l[b - 1] && l[b - 1] !== ' ' && l[b] && l[b] !== ' ') b--; at.push(b); }
+    return at.map((a, i) => l.slice(a, at[i + 1]).trim());
+  };
+  return [...lines.slice(0, hi).map(l => [l.trim()]), ...body.map(cut)];
+}
+function pfTable(text) {
+  const t = String(text || '').replace(/\r\n?/g, '\n'), lines = t.split('\n').filter(l => l.trim());
   if (!lines.length) return [];
-  const rows = lines.map(l => (l.includes('\t') ? l.split('\t') : l.includes(',') && l.split(',').length > 2 ? l.split(',') : [l]).map(c => c.trim()));
-  const h = rows[0].map(c => c.toLowerCase());
-  const col = re => h.findIndex(c => re.test(c));
-  let fi = col(/^first/), li = col(/^last/), ni = col(/^(name|judge|judge name)$/), si = col(/school|institution|team|affiliation/), ri = col(/^(rounds|rds|obligation|oblig)/),
-    ti = col(/^(pref|tier|rating|category|bucket)/), oi = col(/^(ordinal|rank|ranking|order)/), xi = col(/^(notes?|comments?)/);
-  const header = fi >= 0 || ni >= 0;
-  const body = header ? rows.slice(1) : rows;
+  let rows;
+  if (lines.some(l => l.includes('\t'))) rows = lines.map(l => l.split('\t'));
+  else if (lines.filter(l => (l.match(/,/g) || []).length >= 2).length > lines.length / 2) rows = pfCsv(t);
+  else if (lines.filter(l => /\S\s{2,}\S/.test(l)).length > lines.length / 2) rows = pfColumns(lines);
+  else rows = lines.map(l => [l]);
+  rows = rows.map(r => r.map(c => String(c ?? '').trim()));
+  while (rows.length && rows[rows.length - 1].every(c => !c)) rows.pop();
+  return rows.filter(r => r.some(c => c));
+}
+// Which row is the header (a PDF or sheet can have a title above it), and which column is which.
+function pfCols(rows) {
+  for (let k = 0; k < Math.min(rows.length, 12); k++) {
+    const h = rows[k].map(c => c.toLowerCase()), col = re => h.findIndex(c => re.test(c));
+    const c = { at: k, fi: col(/^first/), li: col(/^last/), ni: col(/^(name|judge|judge name)$/), si: col(/school|institution|team|affiliation/), ri: col(/^(rounds|rds|obligation|oblig)/),
+      ti: col(/^(pref|tier|rating|category|bucket)/), oi: col(/^(ordinal|rank|ranking|order)/), xi: col(/^(notes?|comments?)/), mn: col(/^min/), mx: col(/^max/) };
+    if (c.fi >= 0 || c.ni >= 0) return c;
+  }
+  return { at: -1, fi: -1, li: -1, ni: -1, si: -1, ri: -1, ti: -1, oi: -1, xi: -1, mn: -1, mx: -1 };
+}
+function pfParse(text) {
+  const rows = pfTable(text); if (!rows.length) return [];
+  let { at, fi, li, ni, si, ri, ti, oi, xi } = pfCols(rows);
+  const header = at >= 0;
+  const body = header ? rows.slice(at + 1) : rows;
   if (!header) { // no header row: guess from the shape
     const w = Math.max(...rows.map(r => r.length));
     if (w >= 4 && rows.every(r => r.length < 4 || /^\d*$/.test(r[3]))) { fi = 0; li = 1; si = 2; ri = 3; ti = w > 4 ? 4 : -1; }
@@ -113,7 +158,28 @@ function pfParse(text) {
     const t = ti >= 0 ? String(r[ti] || '').trim() : '', o = oi >= 0 ? pfNum(r[oi]) : 0;
     out.push({ first, last, school, rounds: ri >= 0 && r[ri] !== '' && r[ri] != null ? pfNum(r[ri]) : '', tier: /^s(trike)?$|^x$/i.test(t) ? 'S' : /^\d+$/.test(t) ? +t : 0, ord: o, notes: xi >= 0 ? r[xi] || '' : '' });
   }
+  // a "Rank" column that only a few rows fill is something else (like a key for a tier table beside the list)
+  if (out.filter(x => x.ord > 0).length < out.length / 2) out.forEach(x => x.ord = 0);
   return out;
+}
+// What an imported sheet says about the tournament's setup: tiers or ordinals, how many tiers, strikes, and any
+// min/max table next to the judges (like a "Judges · Rounds · Min · Max" block, one row per tier).
+function pfGuess(text) {
+  const rows = pfTable(text), judges = pfParse(text), c = pfCols(rows), g = {};
+  if (!judges.length) return { judges, g };
+  const tiers = judges.map(j => j.tier).filter(t => typeof t === 'number' && t > 0);
+  if (tiers.length) { g.mode = 'tiers'; g.n = Math.min(20, Math.max(...tiers)); g.rankIn = judges.some(j => j.ord > 0); }
+  else if (judges.some(j => j.ord)) g.mode = 'ordinal';
+  if (judges.some(j => j.tier === 'S')) g.strike = true;
+  if (g.mode === 'tiers' && c.at >= 0 && (c.mn >= 0 || c.mx >= 0)) {
+    const lim = rows.slice(c.at + 1, c.at + 1 + g.n).map(r => ({ min: c.mn >= 0 ? (r[c.mn] || '').replace(/%$/, '') : '', max: c.mx >= 0 ? (r[c.mx] || '').replace(/%$/, '') : '' }));
+    const vals = lim.flatMap(l => [l.min, l.max]).filter(v => v !== '' && isFinite(+v)).map(Number);
+    if (vals.length) {
+      const pct = rows.slice(c.at + 1, c.at + 1 + g.n).some(r => [r[c.mn], r[c.mx]].some(v => /%$/.test(v || '')));
+      g.limits = lim; g.quota = pct || (Math.max(...vals) <= 100 && lim.reduce((a, l) => a + (+l.min || 0), 0) <= 100) ? 'pr' : 'r';
+    }
+  }
+  return { judges, g };
 }
 function pfAddJudges(s, list) {
   let added = 0, updated = 0;
@@ -186,7 +252,7 @@ function pfSheetHTML(s) {
       <input id="pfQ" type="search" placeholder="Find a judge or school" value="${esc(pu.q)}" aria-label="Find a judge">
       ${seg('pfsort', [['pref', tiers ? 'By tier' : 'By rank'], ['name', 'Name'], ['school', 'School'], ['rounds', 'Rounds'], ['past', 'Past prefs']], pu.sort)}
       ${tiers ? seg('pfonly', [['', 'All'], ['open', 'Not placed'], ['conflict', 'Conflicts']], pu.only) : seg('pfonly', [['', 'All'], ['conflict', 'Conflicts']], pu.only)}
-      <span class="grow"></span><span class="lbl pfkeys">${tiers ? `Click a row, then 1–${Math.min(9, s.tiers.length)}${s.strike ? ', S to strike' : ''}, 0 to clear` : 'Drag rows, or click one and use Alt+↑ ↓'}</span>
+      <span class="grow"></span>${pu.pick.size ? `<span class="pfpickbar"><b>${pu.pick.size} ticked</b><button class="btn" data-pf="rmpicked">Remove from sheet</button><button class="link" data-pf="unpick">Clear</button></span>` : `<span class="lbl pfkeys">${tiers ? `Click a row, then 1–${Math.min(9, s.tiers.length)}${s.strike ? ', S to strike' : ''}, 0 to clear` : 'Drag rows, or click one and use Alt+↑ ↓'}</span>`}
     </div>${pfTableHTML(s, c)}`;
 }
 function pfLimitsHTML(s, sm) {
@@ -235,7 +301,7 @@ function pfTableHTML(s, c) {
     const h = c.past ? pfHistory(pfKey(j.first, j.last), s) : [];
     const hs = h.map(x => x.score).filter(x => x != null), avg = hs.length ? Math.round(hs.reduce((a, b) => a + b, 0) / hs.length) : null;
     out.push(`<tr data-pj="${j.id}" tabindex="0" class="${j.conflict ? 'conf' : ''}" ${drag ? 'draggable="true"' : ''}>
-      <td class="pfh">${drag ? '<span class="pfgrip" aria-hidden="true">⋮⋮</span>' : ''}${!tiers ? (rank >= 0 ? `<input class="pfrank" data-pff="rank" type="number" min="1" max="${ranked.length}" value="${rank + 1}" aria-label="Rank">` : '<span class="lbl">–</span>') : ''}</td>
+      <td class="pfh"><input type="checkbox" class="pfpick" data-pfpick ${pu.pick.has(j.id) ? 'checked' : ''} aria-label="Tick ${esc(pfName(j))}">${drag ? '<span class="pfgrip" aria-hidden="true">⋮⋮</span>' : ''}${!tiers ? (rank >= 0 ? `<input class="pfrank" data-pff="rank" type="number" min="1" max="${ranked.length}" value="${rank + 1}" aria-label="Rank">` : '<span class="lbl">–</span>') : ''}</td>
       <td class="pfn"><button class="link" data-pf="judge">${esc(pfName(j))}</button></td>
       ${c.school ? `<td class="pfsch">${esc(j.school)}</td>` : ''}
       ${c.rounds ? `<td><input class="pfrd" data-pff="rounds" type="number" min="0" value="${esc(j.rounds)}" aria-label="Rounds"></td>` : ''}
@@ -248,7 +314,7 @@ function pfTableHTML(s, c) {
       <td class="pfact">${drag ? '<button class="iconbtn" data-pf="up" title="Move up" aria-label="Move up">↑</button><button class="iconbtn" data-pf="down" title="Move down" aria-label="Move down">↓</button>' : ''}<button class="iconbtn" data-pf="rm" title="Remove from this sheet" aria-label="Remove">×</button></td></tr>`);
   }
   if (!rows.length) out.push(`<tr><td colspan="${ncol}" class="lbl">No judges match.</td></tr>`);
-  return `<table class="tntab pftab ${drag ? 'drag' : ''}"><thead><tr><th>${tiers ? '' : 'Rank'}</th><th>Judge</th>${c.school ? '<th>School</th>' : ''}${c.rounds ? '<th>Rounds</th>' : ''}<th>${tiers ? 'Tier' : s.strike ? 'Strike' : ''}</th>${tiers && s.rankIn ? '<th>In tier</th>' : ''}${!tiers && s.cumPct ? '<th>Rounds so far</th>' : ''}${c.past ? '<th>Past prefs</th>' : ''}${c.notes ? '<th>Notes</th>' : ''}${c.conflict ? '<th></th>' : ''}<th></th></tr></thead><tbody>${out.join('')}</tbody></table>`;
+  return `<table class="tntab pftab ${drag ? 'drag' : ''}"><thead><tr><th><input type="checkbox" class="pfpick" data-pfpickall ${rows.length && rows.every(j => pu.pick.has(j.id)) ? 'checked' : ''} aria-label="Tick every judge shown" title="Tick every judge shown">${tiers ? '' : ' Rank'}</th><th>Judge</th>${c.school ? '<th>School</th>' : ''}${c.rounds ? '<th>Rounds</th>' : ''}<th>${tiers ? 'Tier' : s.strike ? 'Strike' : ''}</th>${tiers && s.rankIn ? '<th>In tier</th>' : ''}${!tiers && s.cumPct ? '<th>Rounds so far</th>' : ''}${c.past ? '<th>Past prefs</th>' : ''}${c.notes ? '<th>Notes</th>' : ''}${c.conflict ? '<th></th>' : ''}<th></th></tr></thead><tbody>${out.join('')}</tbody></table>`;
 }
 function pfDbHTML() {
   const all = pfDb(), tags = [...new Set(all.flatMap(e => e.tags))].sort();
@@ -257,16 +323,16 @@ function pfDbHTML() {
   const by = { name: (a, b) => (a.last || '').localeCompare(b.last || '') || (a.first || '').localeCompare(b.first || ''), avg: (a, b) => (b.avg ?? -1) - (a.avg ?? -1), times: (a, b) => b.hist.length - a.hist.length, recent: (a, b) => ((b.hist[0] || {}).s?.date || '').localeCompare((a.hist[0] || {}).s?.date || '') };
   list.sort(by[pu.dsort] || by.name);
   const head = `<div class="tnhead"><div class="tnstat"><b>${all.length}</b><span>judges</span></div><div class="tnstat"><b>${pfSheets().length}</b><span>pref sheets</span></div>
-    <span class="grow"></span><button class="link" data-pf="dbadd">Add a judge</button><button class="link" data-pf="dbexport">Export</button></div>`;
+    <span class="grow"></span>${pu.dpick.size ? `<span class="pfpickbar"><b>${pu.dpick.size} ticked</b><button class="btn" data-pf="dbdel">Delete everywhere</button><button class="link" data-pf="dbunpick">Clear</button></span>` : ''}<button class="link" data-pf="dbadd">Add a judge</button><button class="link" data-pf="dbexport">Export</button></div>`;
   if (!all.length) return head + `<div class="emptyx"><b>Your judge database fills itself.</b><span>Every judge you put on a pref sheet shows up here, with where you preffed them at each tournament, plus your own notes and tags.</span>
     <div class="actions"><button class="btn solid" data-pf="new">New pref sheet</button><button class="btn" data-pf="dbadd">Add a judge by hand</button></div></div>`;
   return head + `<div class="pftools"><input id="pfDq" type="search" placeholder="Find a judge, school, note or tag" value="${esc(pu.dq)}" aria-label="Find a judge">
       ${seg('pfdsort', [['name', 'Name'], ['avg', 'Pref score'], ['times', 'Times preffed'], ['recent', 'Most recent']], pu.dsort)}</div>
     ${tags.length ? `<div class="tnlist pftags"><button class="chip ${!pu.dtag ? 'on' : ''}" data-pftag="">All</button>${tags.map(t => `<button class="chip ${pu.dtag === t ? 'on' : ''}" data-pftag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
-    <table class="tntab pftab"><thead><tr><th>Judge</th><th>School</th><th title="0 to 100: where they sat on your sheets, 100 is the top">Pref score</th><th>Last time</th><th>Sheets</th><th>Tags</th><th>Notes</th></tr></thead><tbody>
-    ${list.map(e => { const l = e.hist[0]; return `<tr data-pfk="${esc(e.key)}" tabindex="0"><td><button class="link" data-pf="person">${esc(`${e.first} ${e.last}`.trim())}</button></td><td>${esc(e.school)}</td><td>${pfBar(e.avg)}</td>
+    <table class="tntab pftab"><thead><tr><th><input type="checkbox" class="pfpick" data-pfdpickall ${list.length && list.every(e => pu.dpick.has(e.key)) ? 'checked' : ''} aria-label="Tick every judge shown" title="Tick every judge shown"></th><th>Judge</th><th>School</th><th title="0 to 100: where they sat on your sheets, 100 is the top">Pref score</th><th>Last time</th><th>Sheets</th><th>Tags</th><th>Notes</th><th></th></tr></thead><tbody>
+    ${list.map(e => { const l = e.hist[0]; return `<tr data-pfk="${esc(e.key)}" tabindex="0"><td class="pfh"><input type="checkbox" class="pfpick" data-pfdpick ${pu.dpick.has(e.key) ? 'checked' : ''} aria-label="Tick ${esc(`${e.first} ${e.last}`.trim())}"></td><td><button class="link" data-pf="person">${esc(`${e.first} ${e.last}`.trim())}</button></td><td>${esc(e.school)}</td><td>${pfBar(e.avg)}</td>
       <td>${l ? `${esc(l.place)} <span class="lbl">${esc(l.s.name || 'Untitled')}</span>` : '<span class="lbl">–</span>'}</td><td>${e.hist.length}${e.conflicts ? ` <span class="lbl">(${e.conflicts} conflict${e.conflicts === 1 ? '' : 's'})</span>` : ''}</td>
-      <td>${e.tags.map(t => `<span class="pftag">${esc(t)}</span>`).join('')}</td><td class="pfsnip">${esc(e.notes)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="lbl">No judges match.</td></tr>'}
+      <td>${e.tags.map(t => `<span class="pftag">${esc(t)}</span>`).join('')}</td><td class="pfsnip">${esc(e.notes)}</td><td class="pfact"><button class="iconbtn" data-pf="dbdelone" title="Delete this judge everywhere" aria-label="Delete">×</button></td></tr>`; }).join('') || '<tr><td colspan="9" class="lbl">No judges match.</td></tr>'}
     </tbody></table>`;
 }
 
@@ -274,19 +340,39 @@ function pfDbHTML() {
 function pfSettings(s, isDefaults) {
   const d = s || pfDefaults(), tiers = d.mode === 'tiers';
   const ts = typeof tourns === 'function' ? tourns() : [];
-  openDrawer(`<div class="lbl">${isDefaults ? 'Defaults for new sheets' : s.id ? 'Pref sheet' : 'New pref sheet'}</div><h2>${isDefaults ? 'Default prefs setup' : s.id ? esc(s.name || 'Untitled') : 'Add a pref sheet'}</h2>
-    <form id="pfForm" autocomplete="off">
-      ${isDefaults ? '<p class="note">New pref sheets start with these settings. Each sheet can still change its own.</p>' : `
-      <label><span class="lbl">Tournament</span><input name="name" value="${esc(d.name)}" placeholder="e.g. Glenbrooks" required></label>
-      <div class="row2"><label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label>
-        ${ts.length ? `<label><span class="lbl">Link to a tournament (optional)</span><select name="tournId"><option value="">None</option>${ts.map(t => `<option value="${t.id}" ${t.id === d.tournId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}</div>`}
-      <label><span class="lbl">How this tournament does prefs</span>${seg('pfmode', [['tiers', 'Tiers (categories)'], ['ordinal', 'Ordinals (rank all)']], d.mode)}</label>
-      <div id="pfModeBox">${pfModeFields(d)}</div>
-      <fieldset class="pfcols"><legend class="lbl">Columns to show</legend>${PF_COLS.map(([k, n]) => `<label class="tmopt"><input type="checkbox" name="col_${k}" ${(d.cols || {})[k] !== false ? 'checked' : ''}> ${n}</label>`).join('')}</fieldset>
-      <div class="actions"><button class="btn solid">${isDefaults || s.id ? 'Save' : 'Add'}</button>
-        ${!isDefaults && s.id ? '<button type="button" class="btn" data-pfd="asdefault">Use these for new sheets</button><button type="button" class="btn" data-pfd="dup">Duplicate</button><button type="button" class="btn" data-pfd="del">Delete sheet</button>' : ''}</div>
+  const isNew = !isDefaults && !s.id;
+  openDrawer(`<div class="lbl">${isDefaults ? 'Defaults for new sheets' : isNew ? 'New pref sheet' : 'Pref sheet'}</div><h2>${isDefaults ? 'Default prefs setup' : isNew ? 'Add a pref sheet' : esc(s.name || 'Untitled')}</h2>
+    <form id="pfForm" class="pfform" autocomplete="off">
+      ${isDefaults ? '<p class="note">New pref sheets start with these settings. Each sheet can still change its own.</p>' : ''}
+      ${isNew ? `<section class="pfsec"><div class="pfsech">Start from a sheet or PDF <span>optional</span></div>${pfImportBox()}</section>` : ''}
+      ${isDefaults ? '' : `<section class="pfsec"><div class="pfsech">Tournament</div>
+        <label class="pff"><span class="lbl">Name</span><input name="name" value="${esc(d.name)}" placeholder="e.g. Glenbrooks" required></label>
+        <div class="pfgrid"><label class="pff"><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label>
+          <label class="pff"><span class="lbl">Linked tournament</span><select name="tournId"><option value="">None</option>${ts.map(t => `<option value="${t.id}" ${t.id === d.tournId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label></div></section>`}
+      <section class="pfsec"><div class="pfsech">Prefs format</div>
+        ${seg('pfmode', [['tiers', 'Tiers'], ['ordinal', 'Ordinals']], d.mode)}
+        <div id="pfModeBox" class="pfsec">${pfModeFields(d)}</div></section>
+      <section class="pfsec"><div class="pfsech">Columns to show</div>
+        <div class="pfchecks two">${PF_COLS.map(([k, n]) => `<label class="pfchk"><input type="checkbox" name="col_${k}" ${(d.cols || {})[k] !== false ? 'checked' : ''}> ${n}</label>`).join('')}</div></section>
+      <div class="actions"><button class="btn solid">${isNew ? 'Add sheet' : 'Save'}</button>
+        ${!isDefaults && s.id ? '<button type="button" class="btn" data-pfd="asdefault">Use for new sheets</button><button type="button" class="btn" data-pfd="dup">Duplicate</button><button type="button" class="btn" data-pfd="del">Delete</button>' : ''}</div>
     </form>`, 'prefs');
   const f = $('#pfForm');
+  let pending = null; // judges from an imported sheet or PDF, added when you press Add sheet
+  if (isNew) pfBindImport(f, (r) => {
+    const { judges, g } = pfGuess(r.text); pending = judges;
+    if (!judges.length) return 'No judges found in that. Check that it has a First / Last (or Name) column.';
+    if (r.name && !f.name.value.trim()) f.name.value = r.name;
+    const o = Object.assign({}, d, read());
+    if (g.mode) { o.mode = g.mode; $$('[data-seg=pfmode] button', f).forEach(x => x.classList.toggle('on', x.dataset.v === g.mode)); }
+    if (g.n) o.tiers = Array.from({ length: g.n }, (_, i) => ({ label: String(i + 1), min: g.limits && g.limits[i] ? g.limits[i].min : '', max: g.limits && g.limits[i] ? g.limits[i].max : '' }));
+    if (g.strike) o.strike = true;
+    if (g.rankIn != null) o.rankIn = g.rankIn;
+    o.quota = g.quota || (g.n ? 'none' : o.quota);
+    $('#pfModeBox').innerHTML = pfModeFields(o);
+    const bits = [`${judges.length} judge${judges.length === 1 ? '' : 's'}`, g.mode === 'tiers' ? `${g.n} tiers${g.strike ? ' and strikes' : ''}` : g.mode === 'ordinal' ? 'ordinals' : '', g.limits ? 'tier limits' : '', judges.some(j => j.tier || j.ord) ? 'your prefs' : ''].filter(Boolean);
+    return `Found ${bits.join(', ')}. Check the settings below, then press Add sheet.`;
+  });
   const read = () => {
     const mode = segVal($('[data-seg=pfmode]', f)) || 'tiers', o = { mode, cols: {} };
     for (const [k] of PF_COLS) o.cols[k] = f['col_' + k].checked;
@@ -309,7 +395,7 @@ function pfSettings(s, isDefaults) {
     const vals = Object.assign(o, { name: f.name.value.trim(), date: f.date.value, tournId: f.tournId ? f.tournId.value : '' });
     if (!vals.name) return;
     let t = s.id ? s : null;
-    if (!t) { t = pfNew(vals); pu.id = t.id; }
+    if (!t) { t = pfNew(vals); pu.id = t.id; if (pending && pending.length) pfAddJudges(t, pending); }
     else {
       if (t.mode === 'tiers' && vals.mode === 'ordinal') { // start the ranking from the tiers you already set
         const o = j => j.conflict ? 1e6 : j.tier === 'S' ? 1e5 : !j.tier ? 1e4 : j.tier, ix = new Map(t.judges.map((j, i) => [j, i]));
@@ -319,7 +405,7 @@ function pfSettings(s, isDefaults) {
       for (const j of t.judges) { if (j.tier === 'S' && !t.strike) j.tier = 0; if (typeof j.tier === 'number' && (t.mode !== 'tiers' || j.tier > t.tiers.length)) j.tier = 0; }
     }
     save(); closeDrawer(); renderPrefs();
-    if (!s.id) pfPaste(t);
+    if (!s.id) { if (pending && pending.length) toast(`Added ${t.judges.length} judges`); else pfPaste(t); }
   };
   drawer.onclick = e => {
     const a = e.target.closest('[data-pfd]')?.dataset.pfd; if (!a || !s || !s.id) return;
@@ -330,30 +416,69 @@ function pfSettings(s, isDefaults) {
   if (!isDefaults && f.name && !d.name) f.name.focus();
 }
 function pfModeFields(d) {
-  if (d.mode !== 'tiers') return `<label class="tmopt"><input type="checkbox" name="strike" ${d.strike ? 'checked' : ''}> Strikes allowed too</label>
-    <label class="tmopt"><input type="checkbox" name="cumPct" ${d.cumPct !== false ? 'checked' : ''}> Show the running share of rounds next to each rank</label>
-    <label><span class="lbl">Draw a line every … % of rounds (0 for none)</span><input type="number" name="cuts" min="0" max="50" step="1" value="${+d.cuts || 0}"></label>
+  if (d.mode !== 'tiers') return `<div class="pfchecks">
+      <label class="pfchk"><input type="checkbox" name="strike" ${d.strike ? 'checked' : ''}> Strikes allowed too</label>
+      <label class="pfchk"><input type="checkbox" name="cumPct" ${d.cumPct !== false ? 'checked' : ''}> Show the running share of rounds</label></div>
+    <div class="pfgrid"><label class="pff"><span class="lbl">Cut line every (%)</span><input type="number" name="cuts" min="0" max="50" step="1" value="${+d.cuts || 0}" placeholder="0 = none"></label><span></span></div>
     <p class="note">Rank 1 is the judge you want most. Drag rows, type a rank, or use Alt+↑ ↓. Tabroom turns ordinals into percentiles using rounds, so the running share shows where each judge falls.</p>`;
   const tiers = d.tiers && d.tiers.length ? d.tiers : pfDefaults().tiers, q = d.quota || 'none', u = q === 'pr' || q === 'pj' ? '%' : '';
-  const lim = (x, nm) => q === 'none' ? '' : `<input name="tmin" type="number" min="0" step="any" value="${esc(x.min ?? '')}" placeholder="min${u}" aria-label="${nm} minimum"><input name="tmax" type="number" min="0" step="any" value="${esc(x.max ?? '')}" placeholder="max${u}" aria-label="${nm} maximum">`;
-  return `<div class="row2"><label><span class="lbl">Number of tiers</span><input id="pfTierN" type="number" min="1" max="20" value="${tiers.length}"></label>
-      <label><span class="lbl">Tier limits</span><select name="quota">${PF_QUOTA.map(([k, n]) => `<option value="${k}" ${k === q ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-    <label class="tmopt"><input type="checkbox" name="strike" ${d.strike ? 'checked' : ''}> Add a strike tier</label>
-    <label class="tmopt"><input type="checkbox" name="cumul" ${d.cumul ? 'checked' : ''}> Limits count this tier and every tier above it</label>
-    <label class="tmopt"><input type="checkbox" name="rankIn" ${d.rankIn ? 'checked' : ''}> Rank judges inside each tier too</label>
-    <div class="pftiers"><div class="lbl">Tier names${q === 'none' ? '' : ' and limits'}</div>
+  const lim = (x, nm) => q === 'none' ? '' : `<input name="tmin" type="number" min="0" step="any" value="${esc(x.min ?? '')}" placeholder="–" aria-label="${nm} minimum"><input name="tmax" type="number" min="0" step="any" value="${esc(x.max ?? '')}" placeholder="–" aria-label="${nm} maximum">`;
+  return `<div class="pfgrid"><label class="pff"><span class="lbl">Number of tiers</span><input id="pfTierN" type="number" min="1" max="20" value="${tiers.length}"></label>
+      <label class="pff"><span class="lbl">Tier limits</span><select name="quota">${PF_QUOTA.map(([k, n]) => `<option value="${k}" ${k === q ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div class="pfchecks">
+      <label class="pfchk"><input type="checkbox" name="strike" ${d.strike ? 'checked' : ''}> Add a strike tier</label>
+      <label class="pfchk"><input type="checkbox" name="rankIn" ${d.rankIn ? 'checked' : ''}> Rank judges inside each tier too</label>
+      <label class="pfchk" ${q === 'none' ? 'hidden' : ''}><input type="checkbox" name="cumul" ${d.cumul ? 'checked' : ''}> Limits count this tier and every tier above</label></div>
+    <div class="pftiers ${q === 'none' ? '' : 'lim'}">
+      <div class="pftierrow head"><span>#</span><span>Tier name</span>${q === 'none' ? '' : `<span>Min${u}</span><span>Max${u}</span>`}</div>
       ${tiers.map((t, i) => `<div class="pftierrow" data-pftier="${i}"><span class="lbl">${i + 1}</span><input name="tl" value="${esc(t.label)}" aria-label="Name of tier ${i + 1}">${lim(t, 'Tier ' + (i + 1))}</div>`).join('')}
-      ${d.strike && q !== 'none' ? `<div class="pftierrow" data-pfstrike><span class="lbl">S</span><input value="Strike" disabled aria-label="Strike tier">${lim(d.strikeLim || {}, 'Strike')}</div>` : ''}</div>
-    <p class="note">Tier 1 is the judges you want most. Name tiers anything (1, 2, 3 or A, B, C, or 1+, 1, 2…). Limits come from the tournament’s pref rules, e.g. “at least 30% of rounds in tier 1”.</p>`;
+      ${d.strike && q !== 'none' ? `<div class="pftierrow" data-pfstrike><span class="lbl">✕</span><input value="Strike" disabled aria-label="Strike tier">${lim(d.strikeLim || {}, 'Strike')}</div>` : ''}</div>
+    <p class="note">Tier 1 is the judges you want most. Name tiers anything (1, 2, 3 or A, B, C). Limits come from the tournament’s pref rules, e.g. “at least 30% of rounds in tier 1”.</p>`;
+}
+// Bring in a judge list: a Google Sheet link (picks the tab) or a PDF, CSV or text file.
+function pfImportBox() {
+  return `<div class="pfimp"><div class="pfimprow"><input class="pfimplink" type="url" placeholder="Google Sheets link" aria-label="Google Sheets link"><button type="button" class="btn" data-pfi="link">Load</button></div>
+    <div class="pfimprow"><select class="pfimptab" hidden aria-label="Tab"></select></div>
+    <div class="pfimprow"><button type="button" class="btn" data-pfi="file">Choose a PDF or CSV file</button><span class="lbl">or drop one here</span><input class="pfimpfile" type="file" accept=".pdf,.csv,.tsv,.txt,text/csv,application/pdf" hidden></div>
+    <p class="note pfimpmsg" role="status" hidden></p></div>`;
+}
+function pfBindImport(root, use) {
+  const box = $('.pfimp', root), msg = $('.pfimpmsg', box), link = $('.pfimplink', box), tab = $('.pfimptab', box), file = $('.pfimpfile', box);
+  const say = t => { msg.hidden = !t; msg.textContent = t || ''; };
+  const got = r => {
+    if (r.tabs && r.tabs.length > 1) { tab.hidden = false; tab.innerHTML = r.tabs.map(x => `<option value="${esc(x.gid)}" ${x.gid === r.gid ? 'selected' : ''}>Tab: ${esc(x.name)}</option>`).join(''); }
+    if (r.error) return say(r.error);
+    say(use(r) || '');
+  };
+  const load = async gid => { if (!link.value.trim()) return link.focus(); say('Loading the sheet…'); got(await api('POST', '/api/prefs/import', { link: link.value.trim(), gid }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }))); };
+  const read = async f => {
+    if (!f) return; if (f.size > 20e6) return say('That file is too big.');
+    if (/\.(csv|tsv|txt)$/i.test(f.name) || /^text\//.test(f.type)) return got({ name: f.name.replace(/\.[^.]+$/, ''), text: await f.text() });
+    say('Reading the file…');
+    const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(f); });
+    got(await api('POST', '/api/prefs/import', { name: f.name, data: b64 }).catch(() => ({ error: 'Couldn’t reach Podium’s server.' })));
+  };
+  box.addEventListener('click', e => { const a = e.target.closest('[data-pfi]')?.dataset.pfi; if (a === 'link') load(); if (a === 'file') file.click(); });
+  link.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
+  tab.addEventListener('change', () => load(tab.value));
+  file.addEventListener('change', () => read(file.files[0]));
+  box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('over'); });
+  box.addEventListener('dragleave', () => box.classList.remove('over'));
+  box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('over'); read(e.dataTransfer.files[0]); });
 }
 function pfPaste(s) {
-  openDrawer(`<div class="lbl">${esc(s.name || 'Pref sheet')}</div><h2>Paste the judge list</h2>
-    <p class="note">On Tabroom, open the tournament’s prefs page, select the judge table and copy it. A spreadsheet works too, or one judge per line (“First Last, School”). If the list has a header row, columns named First, Last, Name, School, Rounds, Tier (or Pref), Ordinal and Notes come across.</p>
-    <textarea id="pfPasteT" rows="12" placeholder="First\tLast\tSchool\tRounds&#10;Jane\tDoe\tExample High\t4"></textarea>
-    <p id="pfPasteN" class="note" role="status"></p>
-    <div class="actions"><button class="btn solid" data-pfp="go">Add judges</button></div>`, 'prefpaste');
-  const ta = $('#pfPasteT'); ta.focus();
-  ta.addEventListener('input', () => { const n = pfParse(ta.value).length; $('#pfPasteN').textContent = n ? `${n} judge${n === 1 ? '' : 's'} found.` : ''; });
+  openDrawer(`<div class="lbl">${esc(s.name || 'Pref sheet')}</div><h2>Add the judge list</h2>
+    <div class="pfform">
+    <section class="pfsec"><div class="pfsech">From a Google Sheet or PDF</div>${pfImportBox()}</section>
+    <section class="pfsec"><div class="pfsech">Or paste it</div>
+      <p class="note">On Tabroom, open the tournament’s prefs page, select the judge table and copy it. A spreadsheet works too, or one judge per line (“First Last, School”). Columns named First, Last, Name, School, Rounds, Tier (or Pref), Ordinal and Notes come across.</p>
+      <textarea id="pfPasteT" rows="10" placeholder="First\tLast\tSchool\tRounds&#10;Jane\tDoe\tExample High\t4"></textarea>
+      <p id="pfPasteN" class="note" role="status" hidden></p></section>
+    <div class="actions"><button class="btn solid" data-pfp="go">Add judges</button></div></div>`, 'prefpaste');
+  const ta = $('#pfPasteT'), cnt = () => { const n = pfParse(ta.value).length, el = $('#pfPasteN'); el.hidden = !n; el.textContent = n ? `${n} judge${n === 1 ? '' : 's'} found.` : ''; return n; };
+  ta.focus();
+  ta.addEventListener('input', cnt);
+  pfBindImport(drawer, r => { ta.value = pfTable(r.text).map(x => x.join('\t')).join('\n'); const n = cnt(); return n ? `Loaded. ${n} judge${n === 1 ? '' : 's'} found: check below, then press Add judges.` : 'No judges found in that. Check that it has a First / Last (or Name) column.'; });
   drawer.onclick = e => {
     if (!e.target.closest('[data-pfp]')) return;
     const list = pfParse(ta.value); if (!list.length) return toast('No judges found in that');
@@ -390,7 +515,7 @@ function pfJudge(key, s, j) {
     <label><span class="lbl">Paradigm link (optional)</span><input id="pfJu" value="${esc(e.url)}" placeholder="https://www.tabroom.com/index/paradigm.html?judge_person_id=…"></label>
     <div class="lbl h" style="margin-top:20px">Every time you’ve preffed them</div>
     ${e.hist.length ? `<table class="tntab"><tbody>${e.hist.map(h => `<tr><td><button class="link" data-pfgo="${h.s.id}" data-pfgj="${h.j.id}">${esc(h.s.name || 'Untitled')}</button> <span class="lbl">${esc(h.s.date || '')}</span></td><td>${esc(h.place)}</td><td>${pfBar(h.score)}</td></tr>${h.j.notes ? `<tr><td colspan="3" class="lbl pfhn">${esc(h.j.notes)}</td></tr>` : ''}`).join('')}</tbody></table>` : '<p class="note">Not on any pref sheet yet.</p>'}
-    ${!e.hist.length && pfPerson(key) ? '<div class="actions"><button class="btn" data-pfjdel>Remove from database</button></div>' : ''}`, 'prefjudge');
+    ${e.hist.length || pfPerson(key) ? `<div class="actions" style="margin-top:20px">${s && j ? '<button class="btn" data-pfjrm>Remove from this sheet</button>' : ''}<button class="btn" data-pfjdel>Delete judge everywhere</button></div>` : ''}`, 'prefjudge');
   const person = () => { let p = pfPerson(key); if (!p) { p = { id: key, first: e.first, last: e.last, school: e.school, notes: '', tags: [], url: '' }; pfPeople().push(p); } return p; };
   const live = () => { if (ui.view === 'prefs') { const y = $('#v-prefs').scrollTop; renderPrefs(); $('#v-prefs').scrollTop = y; } };
   $('#pfJt').addEventListener('change', ev => { person().tags = [...new Set(ev.target.value.split(',').map(x => x.trim()).filter(Boolean))]; save(); live(); });
@@ -399,7 +524,8 @@ function pfJudge(key, s, j) {
   if (s && j) $('#pfJn').addEventListener('change', ev => { j.notes = ev.target.value; save(); live(); });
   drawer.onclick = ev => {
     const g = ev.target.closest('[data-pfgo]'); if (g) { pu.id = g.dataset.pfgo; pu.sel = g.dataset.pfgj; pu.q = ''; pu.only = ''; closeDrawer(); renderPrefs(); const r = $(`#v-prefs tr[data-pj="${pu.sel}"]`); if (r) { r.scrollIntoView({ block: 'center' }); r.focus(); } return; }
-    if (ev.target.closest('[data-pfjdel]')) { S.judges = pfPeople().filter(p => p.id !== key); save(); closeDrawer(); live(); }
+    if (ev.target.closest('[data-pfjdel]')) { closeDrawer(); return pfDeleteJudges([key]); }
+    if (ev.target.closest('[data-pfjrm]') && s && j) { closeDrawer(); return undoable(`Removed ${pfName(j)}`, ['prefSheets'], () => { s.judges = s.judges.filter(x => x !== j); live(); }); }
   };
 }
 function pfExport(s) {
@@ -441,6 +567,17 @@ function pfFill(s) {
   });
 }
 
+// Delete judges from the database: off every pref sheet, with their notes and tags. Undo puts them back.
+function pfDeleteJudges(keys) {
+  const ks = new Set(keys); if (!ks.size) return;
+  const n = ks.size, on = pfSheets().filter(s => s.judges.some(j => ks.has(pfKey(j.first, j.last)))).length;
+  undoable(`Deleted ${n} judge${n === 1 ? '' : 's'}${on ? ` from ${on} sheet${on === 1 ? '' : 's'}` : ''}`, ['prefSheets', 'judges'], () => {
+    for (const s of pfSheets()) s.judges = s.judges.filter(j => !ks.has(pfKey(j.first, j.last)));
+    S.judges = pfPeople().filter(p => !ks.has(p.id));
+    for (const k of ks) pu.dpick.delete(k);
+    pfRepaint();
+  });
+}
 /* --- moving judges --- */
 function pfMove(s, j, before) { // put j just above another judge
   const a = s.judges; a.splice(a.indexOf(j), 1); a.splice(a.indexOf(before), 0, j);
@@ -464,7 +601,15 @@ const pfRowJ = (s, el) => { const tr = el.closest && el.closest('tr[data-pj]'); 
 document.addEventListener('click', e => {
   if (ui.view !== 'prefs' && !e.target.closest('#drawer')) return;
   if (e.target.closest('#drawer') && !e.target.closest('[data-pf]')) return;
-  const o = e.target.closest('[data-pfopen]'); if (o) { pu.id = o.dataset.pfopen; pu.q = ''; pu.only = ''; pu.sel = ''; return renderPrefs(); }
+  const o = e.target.closest('[data-pfopen]'); if (o) { pu.id = o.dataset.pfopen; pu.q = ''; pu.only = ''; pu.sel = ''; pu.pick.clear(); return renderPrefs(); }
+  if (ui.view === 'prefs' && e.target.matches('input.pfpick')) { // ticking judges
+    const cs = pfCur(), t = e.target;
+    if (t.matches('[data-pfpickall]')) { for (const j of pfRows(cs)) t.checked ? pu.pick.add(j.id) : pu.pick.delete(j.id); }
+    else if (t.matches('[data-pfpick]')) { const id = t.closest('tr').dataset.pj; t.checked ? pu.pick.add(id) : pu.pick.delete(id); }
+    else if (t.matches('[data-pfdpickall]')) { const ks = $$('#v-prefs tr[data-pfk]').map(r => r.dataset.pfk); for (const k of ks) t.checked ? pu.dpick.add(k) : pu.dpick.delete(k); }
+    else if (t.matches('[data-pfdpick]')) { const k = t.closest('tr').dataset.pfk; t.checked ? pu.dpick.add(k) : pu.dpick.delete(k); }
+    return pfRepaint();
+  }
   const sb = e.target.closest('[data-seg="pfsort"] button'); if (sb) { pu.sort = sb.dataset.v; return pfRepaint(); }
   const ob = e.target.closest('[data-seg="pfonly"] button'); if (ob) { pu.only = ob.dataset.v; return pfRepaint(); }
   const db = e.target.closest('[data-seg="pfdsort"] button'); if (db) { pu.dsort = db.dataset.v; return pfRepaint(); }
@@ -477,6 +622,9 @@ document.addEventListener('click', e => {
   if (act === 'defaults') return pfSettings(null, true);
   if (act === 'dbadd') return pfAddOne(null);
   if (act === 'dbexport') return pfExport(null);
+  if (act === 'dbdel') return pfDeleteJudges([...pu.dpick]);
+  if (act === 'dbunpick') { pu.dpick.clear(); return pfRepaint(); }
+  if (act === 'dbdelone') return pfDeleteJudges([a.closest('[data-pfk]').dataset.pfk]);
   if (act === 'person') { const k = a.closest('[data-pfk]').dataset.pfk; return pfJudge(k); }
   if (!s) return;
   if (act === 'settings') return pfSettings(s, false);
@@ -484,6 +632,8 @@ document.addEventListener('click', e => {
   if (act === 'add') return pfAddOne(s);
   if (act === 'export') return pfExport(s);
   if (act === 'fill') return pfFill(s);
+  if (act === 'unpick') { pu.pick.clear(); return pfRepaint(); }
+  if (act === 'rmpicked') { const ids = new Set(pu.pick); return undoable(`Removed ${ids.size} judge${ids.size === 1 ? '' : 's'} from ${s.name || 'the sheet'}`, ['prefSheets'], () => { s.judges = s.judges.filter(j => !ids.has(j.id)); pu.pick.clear(); pfRepaint(); }); }
   if (act === 'tourn') { tu.id = s.tournId; return go('tourn'); }
   if (act === 'fromtourn') {
     const t = tourns().find(x => x.id === s.tournId); if (!t) return;
