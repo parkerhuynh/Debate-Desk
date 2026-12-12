@@ -1,4 +1,7 @@
 [
+  { "v": "3.0.4", "date": "2026-12-12", "items": [
+    "Settings → Look → Sidebar: Slim shows the sidebar as a narrow strip of icons, for more room. Point at an icon to see its name and key."
+  ]},
   { "v": "3.0.3", "date": "2026-12-12", "items": [
     "Flow: change any key in Flow settings → Keys. There are new keys to move 5 boxes down or up (⌥↓ ⌥↑), add 5 empty lines (⌥⇧↓), add a sheet (⌥⇧N), switch sheets (⌘[ ⌘]), answer an argument (⌘⇧G) and suggest blocks (⌘⇧B), next to star, dropped, extend and ~ for CardMirror.",
     "Flow: pick your own colors (aff, neg, star, dropped, extended) and font in Flow settings → Look. Colors are kept separately for light and dark mode.",
