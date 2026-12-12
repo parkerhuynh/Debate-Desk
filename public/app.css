@@ -1542,3 +1542,9 @@ body.full .fullbtn{display:block;opacity:.8}
 .pcur{position:absolute;right:-1px;top:-15px;z-index:3;padding:0 5px;font:600 10px/15px var(--sans,inherit);color:#fff;background:var(--pc);white-space:nowrap;pointer-events:none;max-width:140px;overflow:hidden;text-overflow:ellipsis}
 .fgrid tr:first-child td.fcell .pcur{top:auto;bottom:-15px}
 .ptab{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc);margin-left:6px;vertical-align:1px}
+
+/* Flow: the speech bar folds down to the current speech (▸ / ▾) */
+.speechbar .sptog{flex:none;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;width:22px;padding:2px 0;cursor:pointer;opacity:.7}
+.speechbar .sptog:hover{opacity:1}
+.speechbar.spshut .spc:not(.on){display:none}
+.speechbar.spshut .spc.on{cursor:pointer}

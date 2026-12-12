@@ -1,4 +1,8 @@
 [
+  { "v": "3.0.3", "date": "2026-12-12", "items": [
+    "Flow: the ▾ at the start of the speech bar folds it down to just the current speech and the timer, and ▸ (or the speech) opens it again. Podium remembers which you chose.",
+    "Desktop app: if an old copy of Podium is stuck in the background, Podium closes it and starts instead of saying it didn’t start. This needs the new 3.0.3 installer."
+  ]},
   { "v": "3.0.2", "date": "2026-12-12", "items": [
     "Flow's top bar is tidier: Round details, Flow a doc, Download, Manage and Flow settings are in a More menu, and the sheet types are in one Add sheet menu.",
     "Settings → About: replay the first-launch intro, or play it every time Podium opens.",

@@ -9,7 +9,8 @@
 // (ELECTRON_RUN_AS_NODE), and the window shows http://127.0.0.1:4317.
 const { app, BrowserWindow, shell, session, Menu, dialog, systemPreferences, ipcMain, nativeImage } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const net = require('net');
 
 const PORT = 4317, ORIGIN = `http://127.0.0.1:${PORT}`;
 const BUNDLED = app.isPackaged ? path.join(process.resourcesPath, 'app-code') : path.join(__dirname, '..');
@@ -61,6 +62,40 @@ function ping() {
     const rq = http.get(ORIGIN + '/api/update-check', { timeout: 1500 }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => { try { ok(JSON.parse(b)); } catch { ok(null); } }); });
     rq.on('timeout', () => rq.destroy()); rq.on('error', () => ok(null));
   });
+}
+// Is something already listening on Podium's port?
+function portBusy() {
+  return new Promise(ok => {
+    const t = net.createServer().once('error', e => ok(e.code === 'EADDRINUSE')).once('listening', () => t.close(() => ok(false)));
+    t.listen(PORT, '127.0.0.1');
+  });
+}
+// A Podium server that holds the port but doesn't answer (stuck) would stop this one from starting.
+// Find what's listening on the port and end it, but only if it's a Podium server (its command runs server.js).
+function endStuckServer() {
+  const pids = [];
+  try {
+    if (process.platform === 'win32') {
+      for (const l of execFileSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8', windowsHide: true }).split(/\r?\n/)) {
+        const m = l.trim().split(/\s+/); if (m[1] && m[1].endsWith(':' + PORT) && /LISTEN/i.test(m[3] || '')) pids.push(m[4]);
+      }
+    } else {
+      pids.push(...execFileSync('lsof', ['-nP', `-iTCP:${PORT}`, '-sTCP:LISTEN', '-t'], { encoding: 'utf8' }).split(/\s+/).filter(Boolean));
+    }
+  } catch { }
+  let ended = 0;
+  for (const pid of new Set(pids)) {
+    if (!/^\d+$/.test(pid) || +pid === process.pid) continue;
+    let cmd = '';
+    try {
+      cmd = process.platform === 'win32'
+        ? execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { encoding: 'utf8', windowsHide: true })
+        : execFileSync('ps', ['-o', 'command=', '-p', pid], { encoding: 'utf8' });
+    } catch { }
+    if (!/server\.js/.test(cmd)) continue; // not Podium: leave it alone
+    try { process.kill(+pid, 'SIGKILL'); ended++; } catch { }
+  }
+  return ended;
 }
 function startServer() {
   const log = fs.openSync(path.join(HOME_DIR, 'server.log'), 'a');
@@ -188,7 +223,12 @@ else {
     try { prepare(); } catch (e) { dialog.showErrorBox('Podium couldn’t set up its folder', String(e && e.message || e)); }
     // A Podium may already be running (an older install's background server, or this app's from before).
     // If it's a different version or folder, the new server asks it to quit and takes over.
-    const running = await ping();
+    let running = await ping();
+    // Nothing answered but the port is taken: give a busy server a few seconds, then end a stuck Podium.
+    if (!running && await portBusy()) {
+      running = await waitForServer(4000);
+      if (!running) { endStuckServer(); const t0 = Date.now(); while (await portBusy() && Date.now() - t0 < 3000) await new Promise(r => setTimeout(r, 200)); }
+    }
     if (!running || running.root !== APP_DIR || newer(version(APP_DIR), running.current)) startServer();
     const ok = await waitForServer(90000); // the first start may download an update first
     if (!ok) {

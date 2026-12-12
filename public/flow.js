@@ -305,7 +305,8 @@ function renderFlow() {
           <button role="menuitem" data-fa="fsettings">${ic('settings')} Flow settings…</button>
         </div></details>
     </div>
-    <div class="speechbar" role="group" aria-label="Speech timer">
+    <div class="speechbar${S.settings.flowSpShut ? ' spshut' : ''}" role="group" aria-label="Speech timer">
+      <button class="sptog" data-fa="sptog" aria-expanded="${S.settings.flowSpShut ? 'false' : 'true'}" title="${S.settings.flowSpShut ? 'Show every speech' : 'Show only the current speech'}">${S.settings.flowSpShut ? '▸' : '▾'}</button>
       <div class="spchips" role="list">${F.speeches.map(([n, m, k], i) => `<button class="spc ${k || ''} ${i === (f.cur || 0) ? 'on' : i < (f.cur || 0) ? 'done' : ''}" data-sp="${i}" role="listitem" aria-current="${i === (f.cur || 0) ? 'step' : 'false'}" title="${esc(n)} · ${m} min">${esc(n.replace('CX of ', 'CX '))}</button>`).join('')}<button class="spc end ${(f.cur || 0) >= F.speeches.length ? 'on' : ''}" data-sp="${F.speeches.length}" role="listitem" title="After the last speech: shows what the last rebuttal dropped">Round over</button></div>
       <div class="ftimer">
         <div class="fclock" id="fClock" aria-live="off">${mmss(ftLeft(f))}</div>
@@ -1071,10 +1072,11 @@ function bindGridPointer(v) {
     if (fa === 'upload') return openDocFlow();
     if (fa === 'go') return ui.ft && ui.ft.running && ui.ft.kind === 'speech' ? ftPause() : ftStart('speech');
     if (fa === 'reset') { if (ui.ft && ui.ft.kind === 'speech') { ftPause(); ui.ft = null; } ftPaint(); return; }
+    if (fa === 'sptog') { S.settings.flowSpShut = !S.settings.flowSpShut; save(); const bar = e.target.closest('.speechbar'), shut = S.settings.flowSpShut, b = bar.querySelector('.sptog'); bar.classList.toggle('spshut', shut); b.textContent = shut ? '▸' : '▾'; b.setAttribute('aria-expanded', String(!shut)); b.title = shut ? 'Show every speech' : 'Show only the current speech'; return; }
     if (fa === 'next') return setSpeech((curFlow().cur || 0) + 1);
     if (fa === 'prepA' || fa === 'prepN') { const k = fa.slice(4); return ui.ft && ui.ft.running && ui.ft.kind === k ? ftPause() : ftStart(k); }
     const ft = e.target.closest('[data-ft]'); if (ft) { tool(ft.dataset.ft); const g = gridEl(); g && g.focus({ preventScroll: true }); return; }
-    const sp = e.target.closest('[data-sp]'); if (sp) return setSpeech(+sp.dataset.sp);
+    const sp = e.target.closest('[data-sp]'); if (sp) { const bar = sp.closest('.speechbar'); if (bar && bar.classList.contains('spshut') && sp.classList.contains('on')) return bar.querySelector('.sptog').click(); return setSpeech(+sp.dataset.sp); }
     const ds = e.target.closest('[data-delsheet]'); if (ds) { const f = curFlow(); deleteSheet(f, f.sheets.find(x => x.id === ds.dataset.delsheet)); return; }
     if (e.target.closest('[data-shname]')) { if (Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; e.target.blur(); openSheetMenu(); } return; } // second click of a double-click that switched tabs
     const st = e.target.closest('[data-sheet]'); if (st) { if (st.dataset.sheet === ui.sheetId && Date.now() - (ui.tabSwitched || 0) < 500) { ui.tabSwitched = 0; return openSheetMenu(); } if (ui.sheetId !== st.dataset.sheet) ui.tabSwitched = Date.now(); ui.sheetId = st.dataset.sheet; renderFlow(); return; }
