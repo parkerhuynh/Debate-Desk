@@ -236,6 +236,7 @@ function taskRow(t) {
   meta.push(`<span class="tag ${catIdx(t.cat) === 0 ? 'd' : ''}" style="--tc:${catColor(catIdx(t.cat))}">${esc(catName(t.cat))}</span>`);
   if (t.nodeId) { const n = S.nodes.find(x => x.id === t.nodeId); if (n) meta.push('<span>◇ ' + esc(n.title.slice(0, 28)) + '</span>'); }
   if (t.gcalId) meta.push('<span>↻ Google</span>');
+  if (typeof teamWho === 'function') { const w = teamWho(t); if (w) meta.push(w); }
   return `<div class="task ${t.done ? 'done' : ''}" data-id="${t.id}">
     <button class="check" data-act="toggle" title="Done" aria-label="${t.done ? 'Mark not done' : 'Mark done'}: ${esc(t.title)}" aria-pressed="${!!t.done}"></button>
     <div class="t-main" data-act="open" role="button" tabindex="0" aria-label="Open ${esc(t.title)}"><div class="t-title">${esc(t.title)}</div><div class="t-meta">${meta.join('')}</div></div>

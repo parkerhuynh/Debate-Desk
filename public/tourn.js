@@ -149,7 +149,7 @@ function tRoundsHTML(t) {
       <table class="tntab"><thead><tr><th>Aff</th><th>Neg</th><th>Judge</th><th>Room</th><th>Winner</th><th>Ballots</th><th>Speaks A / N</th><th></th></tr></thead><tbody>
       ${r.pairs.map(p => { const fl = tFlowFor(t, r, p); return `<tr data-tp="${p.id}" class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}">
         <td>${tTeam(t, p.aff)}</td><td>${tTeam(t, p.neg)}</td><td>${esc(p.judge)}</td><td>${esc(p.room)}</td>
-        <td><div class="tnwin"><button class="${p.win === 'A' ? 'on' : ''}" data-tw="A" title="${esc(p.aff)} won">Aff</button><button class="${p.win === 'N' ? 'on' : ''}" data-tw="N" title="${esc(p.neg)} won">Neg</button></div></td>
+        <td><div class="tnwin"><button class="${p.win === 'A' ? 'on' : ''}" data-tw="A" title="${esc(p.aff)} won">Aff</button><button class="${p.win === 'N' ? 'on' : ''}" data-tw="N" title="${esc(p.neg)} won">Neg</button></div>${typeof teamWho === 'function' ? teamWho(p) : ''}</td>
         <td><input class="tnin" data-tf="ballots" value="${esc(p.ballots || '')}" placeholder="2-1" aria-label="Ballots"></td>
         <td><input class="tnin" data-tf="sa" value="${esc((p.spk || {}).aff || '')}" placeholder="–" aria-label="Aff speaks"> <input class="tnin" data-tf="sn" value="${esc((p.spk || {}).neg || '')}" placeholder="–" aria-label="Neg speaks"></td>
         <td>${fl ? `<button class="link" data-tnflow="${fl.id}">flow</button>` : ''}<button class="link tnx" data-tn="rmpair" aria-label="Remove pairing">×</button></td></tr>`; }).join('')}

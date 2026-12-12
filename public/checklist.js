@@ -41,7 +41,7 @@ function fcList(l) {
       <button class="iconbtn sm" data-fc="del" aria-label="Delete the ${esc(l.name)} checklist" title="Delete this checklist">×</button>
     </div>
     ${l.shut ? '' : `<div class="fcparts">${l.parts.map(p => `<div class="fcpart ${p.done ? 'done' : ''}" data-fp="${p.id}">
-        <label><input type="checkbox" data-fc="tick" ${p.done ? 'checked' : ''}><span>${esc(p.text)}</span></label>
+        <label><input type="checkbox" data-fc="tick" ${p.done ? 'checked' : ''}><span>${esc(p.text)}</span>${typeof teamWho === 'function' ? teamWho(p, p.done ? 'checked by' : 'by') : ''}</label>
         <input class="fcnote" data-fc="note" value="${esc(p.note || '')}" placeholder="${p.done ? 'Where is it? Link or note' : 'Note'}" aria-label="Note for ${esc(p.text)}">
         <button class="link fcx" data-fc="rmpart" aria-label="Remove ${esc(p.text)}" title="Remove this part">×</button>
       </div>`).join('')}
