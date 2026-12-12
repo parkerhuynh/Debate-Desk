@@ -139,11 +139,19 @@ function askName(after) {
 })();
 
 /* ---------- ⌘K: find any page, tournament, flow, checklist or action ---------- */
+const MODK = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 function cmdkItems() {
-  const out = [], add = (kind, name, sub, run) => out.push({ kind, name, sub, run });
-  const pages = [['home', 'Home'], ['tasks', 'Tasks'], ['calendar', 'Calendar'], ['map', 'Research map'], ['tracker', 'Tracker'], ['prep', 'Debate prep'], ['cards', 'Card search'], ['flow', 'Flow'], ['engine', 'Engine'], ['files', 'Files'], ['tourn', 'Tournaments'], ['prefs', 'Judge prefs'], ['drills', 'Drills']];
-  for (const [v, n] of pages) add('Page', n, '', () => go(v));
-  add('Do', 'New task', '', () => { go('tasks'); setTimeout(() => $('#addTitle')?.focus(), 30); });
+  // key: the shortcut shown on the right; also: extra words it can be found by
+  const out = [], add = (kind, name, sub, run, key, also) => out.push({ kind, name, sub, run, key, also });
+  // every page in the sidebar, in its order, with its key and the group it sits under
+  let grp = '';
+  for (const el of $$('.nav .navgrp, .nav .v[data-view]')) {
+    if (el.classList.contains('navgrp')) { grp = el.textContent.trim(); continue; }
+    const v = el.dataset.view, n = $('span', el)?.textContent || v;
+    add('Page', n, grp && grp !== n ? grp : '', () => go(v), navKeyFor(v));
+  }
+  const drill = (tab, then) => () => { DR.tab = tab; go('drills'); if (then) then(); };
+  add('Do', 'New task', '', () => { go('tasks'); setTimeout(() => $('#addTitle')?.focus(), 30); }, 'N', 'add todo');
   add('Do', 'New round', 'Start a flow', () => { go('flow'); openRoundForm(); });
   add('Do', 'Cut a card', 'Debate prep', () => { ui.prepTab = 'cutting'; go('prep'); });
   add('Do', 'New tournament', '', () => { go('tourn'); tEdit(); });
@@ -152,7 +160,17 @@ function cmdkItems() {
   add('Do', 'Settings', '', () => openAppSettings());
   add('Do', 'Switch light or dark', '', () => $('#themeBtn').click());
   add('Do', (S.settings.compact ? 'Turn off' : 'Turn on') + ' compact mode', 'Tighter spacing', () => { S.settings.compact = !S.settings.compact; save(); applyA11y(); });
-  add('Do', 'Full view', 'Hide the sidebar (F)', () => toggleFull());
+  add('Do', 'Full view', 'Hide the sidebar', () => toggleFull(), 'F');
+  add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
+  add('Do', S.timer ? 'Stop the timer' : 'Start the timer', 'Tracker', () => { if (S.timer) stopTimer(); else startTimer(); }, '', 'track time clock');
+  add('Do', 'Speed words', 'Drills', drill('speed'), '', 'speed reading spreading');
+  add('Do', 'Start the drill routine', 'Drills · 15 minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); drTimerGo(true); }), '', 'practice speaking');
+  add('Do', 'WPM test', 'Drills', drill('test'), '', 'words per minute speed');
+  add('Do', 'Speech timer', 'Drills', drill('timer'), '', 'clock');
+  add('Do', 'Record a speech', 'Drills', drill('rec'), '', 'camera video audio recorder');
+  add('Do', 'How to flow', 'Flow keys and marks', () => { go('flow'); openFlowHelp(); }, '', 'help shortcuts');
+  add('Do', 'Find on this page', '', () => openFind(), MODK + 'F', 'search');
+  add('Do', 'Keyboard shortcuts', 'Every key in Podium', () => openKeys(), '?', 'keys hotkeys help');
   add('Do', 'Take the tour', '', () => typeof startTour === 'function' ? startTour() : $('[data-a=tour]')?.click());
   for (const t of (typeof tourns === 'function' ? tourns() : [])) add('Tournament', t.name, [t.date ? upFmt(t.date, t.end) : '', t.where].filter(Boolean).join(' · '), () => { tu.id = t.id; go('tourn'); });
   for (const f of (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))) add('Flow', flowTitle(f), f.date || '', () => { ui.flowId = f.id; ui.sheetId = null; go('flow'); });
@@ -164,19 +182,19 @@ function cmdkItems() {
 const CK = { q: '', i: 0, list: [] };
 function cmdkFilter(q) {
   const ws = q.toLowerCase().split(/\s+/).filter(Boolean), all = cmdkItems();
-  if (!ws.length) return all.filter(x => x.kind === 'Page' || x.kind === 'Do').slice(0, 14).concat(all.filter(x => x.kind === 'Tournament' || x.kind === 'Flow').slice(0, 6));
-  const sc = x => { const n = x.name.toLowerCase(), s = (x.kind + ' ' + x.sub).toLowerCase(); let v = 0; for (const w of ws) { if (n.startsWith(w)) v += 4; else if (n.includes(w)) v += 2; else if (s.includes(w)) v += 1; else return -1; } return v + (x.kind === 'Page' ? 0.5 : 0); };
+  if (!ws.length) return all.filter(x => x.kind === 'Page').concat(all.filter(x => x.kind === 'Do').slice(0, 6), all.filter(x => x.kind === 'Tournament' || x.kind === 'Flow').slice(0, 6));
+  const sc = x => { const n = x.name.toLowerCase(), s = (x.kind + ' ' + x.sub + ' ' + (x.also || '')).toLowerCase(); let v = 0; for (const w of ws) { if (n.startsWith(w)) v += 4; else if (n.includes(w)) v += 2; else if (s.includes(w)) v += 1; else return -1; } return v + (x.kind === 'Page' ? 0.5 : 0); };
   return all.map(x => [sc(x), x]).filter(([s]) => s >= 0).sort((a, b) => b[0] - a[0]).slice(0, 30).map(([, x]) => x);
 }
 function openCmdk() {
   if ($('#cmdk')) return;
   const box = document.createElement('div'); box.id = 'cmdk'; box.className = 'cmdk'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Find anything');
-  box.innerHTML = `<div class="cmdkcard"><input id="cmdkQ" placeholder="Find a page, tournament, flow, checklist or action" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdkL"><div id="cmdkL" class="cmdkl" role="listbox"></div><div class="cmdkfoot lbl">↑↓ to move · Enter to open · Esc to close</div></div>`;
+  box.innerHTML = `<div class="cmdkcard"><input id="cmdkQ" placeholder="Go to a page, do something, or find a tournament, flow or task" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdkL"><div id="cmdkL" class="cmdkl" role="listbox"></div><div class="cmdkfoot lbl">↑↓ to move · Enter to open · Esc to close · <button class="link" data-ckkeys>All keyboard shortcuts (?)</button></div></div>`;
   document.body.appendChild(box);
   const q = $('#cmdkQ'), close = () => { box.remove(); };
   const paint = () => {
     CK.list = cmdkFilter(q.value); CK.i = Math.min(CK.i, Math.max(0, CK.list.length - 1));
-    $('#cmdkL').innerHTML = CK.list.map((x, i) => `<div class="cmdki ${i === CK.i ? 'on' : ''}" role="option" aria-selected="${i === CK.i}" data-ck="${i}"><span class="tag">${esc(x.kind)}</span><b>${esc(x.name)}</b><span class="lbl">${esc(x.sub || '')}</span></div>`).join('') || '<div class="note cmdkno">Nothing matches.</div>';
+    $('#cmdkL').innerHTML = CK.list.map((x, i) => `<div class="cmdki ${i === CK.i ? 'on' : ''}" role="option" aria-selected="${i === CK.i}" data-ck="${i}"><span class="tag">${esc(x.kind)}</span><b>${esc(x.name)}</b><span class="lbl">${esc(x.sub || '')}</span>${x.key ? `<kbd>${esc(x.key)}</kbd>` : ''}</div>`).join('') || '<div class="note cmdkno">Nothing matches.</div>';
     const on = $('.cmdki.on', box); if (on) on.scrollIntoView({ block: 'nearest' });
   };
   const run = i => { const x = CK.list[i]; if (!x) return; close(); x.run(); };
@@ -187,10 +205,39 @@ function openCmdk() {
     else if (e.key === 'Enter') { e.preventDefault(); run(CK.i); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   });
-  box.addEventListener('click', e => { const it = e.target.closest('[data-ck]'); if (it) return run(+it.dataset.ck); if (e.target === box) close(); });
+  box.addEventListener('click', e => { if (e.target.closest('[data-ckkeys]')) { close(); return openKeys(); } const it = e.target.closest('[data-ck]'); if (it) return run(+it.dataset.ck); if (e.target === box) close(); });
   CK.i = 0; paint(); q.focus();
 }
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); return $('#cmdk') ? $('#cmdk').remove() : openCmdk(); }
   if (e.key === 'h' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input,textarea,select,[contenteditable]') && !$('#cmdk') && ui.view !== 'flow' && !(typeof cutHere === 'function' && cutHere())) { e.preventDefault(); go('home'); }
 }, true);
+
+/* ---------- ?: every keyboard shortcut in one panel ---------- */
+function openKeys() {
+  const k = t => `<kbd>${esc(t)}</kbd>`;
+  const sec = (title, rows) => `<h3 class="fhh">${title}</h3><dl class="fhelp">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  const pages = [['home', 'Home']].concat(navPages().map(b => [b.dataset.view, $('span', b)?.textContent || '']));
+  openDrawer(`<div class="lbl">Help</div><h2>Keyboard shortcuts</h2>
+    <p class="note">Page keys work anywhere except while you’re typing in a box. ${k(MODK + 'K')} reaches every page and action too: type a few letters and press Enter.</p>
+    ${sec('Anywhere', [
+      [k(MODK + 'K'), 'Find anything: any page, action, tournament, flow, checklist or task.'],
+      [k(MODK + 'F'), 'Find words on the page you’re on.'],
+      [k('N'), 'New task.'],
+      [k('F'), 'Full view: hide or show the sidebar.'],
+      [k('?'), 'This list.'],
+      [k('Esc'), 'Closes a side panel or box.'],
+    ])}
+    ${sec('Pages', pages.map(([v, n]) => [k(navKeyFor(v) || '—'), esc(n)]))}
+    ${sec('Judge prefs (on a selected judge)', [
+      [k('1') + '–' + k('9'), 'Puts the judge in that tier.'], [k('S'), 'Strikes the judge.'], [k('0') + ' or ' + k('Delete'), 'Takes the judge out of their tier.'],
+      [k('↑') + ' ' + k('↓'), 'The judge above or below.'], [k('Alt↑') + ' ' + k('Alt↓'), 'Moves the judge up or down.'], [k('Enter'), 'Opens the judge.'],
+    ])}
+    ${sec('Drills', [
+      [k('Space'), 'Starts or stops speed words, the timer, the WPM test or a recording.'], [k('←') + ' ' + k('→'), 'Back or ahead in speed words, the next card or tongue twister.'],
+      [k('↑') + ' ' + k('↓'), 'Faster or slower in speed words.'], [k('Esc'), 'Leaves focus mode.'],
+    ])}
+    ${sec('Cut a card', [[k('F9') + ' or ' + k('U'), 'Underline.'], [k('F10') + ' or ' + k('E'), 'Emphasis.'], [k('F11') + ' or ' + k('H'), 'Highlight.'], [k('F12') + ' or ' + k('X'), 'Clears the formatting.'], [k(MODK + 'Z'), 'Undo.']])}
+    ${sec('Flow', [['Flow has its own keys for writing and marking.', '<button class="link" data-keysflow>How to flow</button>']])}`, 'keys');
+  $('[data-keysflow]', drawer)?.addEventListener('click', () => { go('flow'); openFlowHelp(); });
+}

@@ -1067,6 +1067,9 @@ html[data-theme=dark] .it.tnm,html[data-theme=dark] .upcell .it.mine{color:#000}
 .cmdki .lbl{margin-left:auto;white-space:nowrap}
 .cmdki.on{background:var(--fg);color:var(--bg)}
 .cmdki.on .tag{opacity:.8}
+.cmdki kbd{font:11px var(--mono);border:1px solid currentColor;padding:0 5px;border-radius:2px;opacity:.55;min-width:1.4em;text-align:center}
+.cmdki.on kbd{opacity:.85}
+.cmdkfoot .link{font:inherit;color:inherit;text-decoration:underline}
 .cmdkno{padding:16px 18px}
 .cmdkfoot{padding:8px 18px;border-top:1px solid color-mix(in srgb,var(--fg) 20%,transparent)}
 /* ---- compact ---- */
