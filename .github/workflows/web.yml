@@ -1,0 +1,44 @@
+# Puts the browser version of Podium (the one for phones) on the Podium website, at /app/.
+# Runs on every update to main that touches the app, so the browser version always matches the desktop app.
+# It builds with tools/build-web.js and replaces only the app/ folder of the gh-pages branch; the rest of the website
+# is left alone.
+name: Browser version
+
+on:
+  push:
+    branches: [main]
+    paths: [public/**, web/**, tools/build-web.js, server.js, package.json, .github/workflows/web.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/build-web.js "$RUNNER_TEMP/app"
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Replace app/ on the website
+        run: |
+          rm -rf site/app
+          cp -R "$RUNNER_TEMP/app" site/app
+          cd site
+          git add -A app
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Browser version $(node -p "require('$GITHUB_WORKSPACE/package.json').version")"
+          git push

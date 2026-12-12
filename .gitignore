@@ -1,3 +1,4 @@
 data/
 google-credentials.json
 node_modules/
+web-dist/

@@ -7,7 +7,7 @@
 //
 // The server runs as a separate background process, using the Node.js that's built into the app
 // (ELECTRON_RUN_AS_NODE), and the window shows http://127.0.0.1:4317.
-const { app, BrowserWindow, shell, session, Menu, dialog, systemPreferences, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, session, Menu, dialog, systemPreferences, ipcMain, nativeImage } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { spawn } = require('child_process');
 
@@ -129,6 +129,16 @@ else {
       const st = k => { try { return systemPreferences.getMediaAccessStatus(k); } catch { return 'unknown'; } };
       return { platform: process.platform, version: app.getVersion(), camera: st('camera'), microphone: st('microphone') };
     };
+    // Settings > Look > Logo. The Dock icon goes back to the installed one when Podium quits; the page sets it again on start.
+    ipcMain.handle('podium:set-icon', (e, kind) => {
+      if (!ours(e.senderFrame && e.senderFrame.url)) return false;
+      const file = kind === 'blue' ? 'icon-blue-512.png' : 'icon-512.png';
+      const img = [APP_DIR, BUNDLED].map(d => nativeImage.createFromPath(path.join(d, 'public', file))).find(i => !i.isEmpty());
+      if (!img) return false;
+      if (process.platform === 'darwin') { if (app.dock) app.dock.setIcon(img); }
+      else if (win && !win.isDestroyed()) win.setIcon(img);
+      return true;
+    });
     ipcMain.handle('podium:media-status', e => ours(e.senderFrame && e.senderFrame.url) ? mediaStatus() : null);
     // openCaselist sign-in through its own website, in a small window of its own (a separate, throwaway
     // session, so nothing of Podium's is shared with the site). When the site sets its sign-in cookie,

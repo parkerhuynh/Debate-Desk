@@ -173,8 +173,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 /* ================= navigation ================= */
 const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
 // Page keys follow the sidebar from top to bottom along the number row: 1 is the first page under Home,
-// 0 the tenth, then - = and [ for the eleventh to thirteenth. Every page also has a ⌘K entry.
-const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '['];
+// 0 the tenth, then - = [ and ] for the eleventh to fourteenth. Every page also has a ⌘K entry.
+const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '[', ']'];
 const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home');
 const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
 const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
@@ -1339,6 +1339,22 @@ async function doUpdate() {
 const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], readable: ['Readable'], mono: ['Mono'] };
 const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
 const BGS = { plain: ['White / black', '#ffffff', '#111112'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
+/* ================= logo (Settings > Look > Logo) ================= */
+// Black (today's) or blue: the sidebar, start screen, tab icon and, in the desktop app, the Dock or taskbar icon.
+// Also kept in localStorage so index.html can show the right one before the app loads.
+const logoKey = () => S.settings.logo === 'blue' ? 'blue' : 'classic';
+const logoUrl = () => logoKey() === 'blue' ? '/icon-blue.svg' : '/icon.svg';
+let logoShown = null;
+function applyLogo() {
+  const k = logoKey(), h = document.documentElement;
+  if (k === 'blue') h.dataset.logo = 'blue'; else delete h.dataset.logo;
+  try { localStorage.setItem('dd-logo', k); } catch { }
+  const l = document.querySelector('link[rel=icon]'); if (l) l.href = logoUrl();
+  if (logoShown === k) return;
+  // The desktop app's own icon: only ask once the choice changes, or on start if it isn't the default.
+  if ((logoShown !== null || k !== 'classic') && window.podiumApp && window.podiumApp.icon) window.podiumApp.icon.set(k).catch(() => { });
+  logoShown = k;
+}
 /* ================= accessibility ================= */
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
@@ -1347,18 +1363,45 @@ function applyA11y() {
   h.classList.toggle('calm', !!st.calm);
   h.classList.toggle('compact', !!st.compact);
   document.body.classList.toggle('full', !!st.full);
-  h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
+  applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
 }
 // Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
 function toggleFull(on) { S.settings.full = on ?? !S.settings.full; save(); applyA11y(); if (ui.view === 'map' || ui.view === 'flow') renderView(); }
 
+/* ================= settings file: export and import ================= */
+// Only preferences travel. These stay on this computer: who you are, what you agreed to, sign-ins and codes,
+// local folders and calendars, and what this install has already shown you.
+const SET_PRIVATE = ['userName', 'nameAsked', 'termsAccepted', 'tourDone', 'seenVersion', 'booted', 'betaSeen', 'teamCode', 'shareName', 'myTeam',
+  'hiddenCals', 'pushCalendar', 'searchFolders', 'flowFolder', 'clSeen'];
+function exportSettings() {
+  const out = {};
+  for (const [k, v] of Object.entries(S.settings || {})) if (!SET_PRIVATE.includes(k)) out[k] = v;
+  const file = { podium: 'settings', version: (G.update && G.update.current) || '', exported: new Date().toISOString(), theme: themeMode(), settings: out };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+  a.download = `Podium settings ${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Settings exported');
+}
+async function importSettings(f) {
+  if (!f) return;
+  let d; try { d = JSON.parse(await f.text()); } catch { return toast('That isn’t a Podium settings file'); }
+  if (!d || d.podium !== 'settings' || !d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) return toast('That isn’t a Podium settings file');
+  const keys = Object.keys(d.settings).filter(k => !SET_PRIVATE.includes(k) && Object.prototype.hasOwnProperty.call(d.settings, k) && !/^(__proto__|constructor|prototype)$/.test(k));
+  if (!keys.length) return toast('That file has no settings in it');
+  const oldTheme = themeMode();
+  undoable(`Imported ${keys.length} settings`, ['settings'], () => { for (const k of keys) S.settings[k] = d.settings[k]; });
+  if (['light', 'dark', 'system'].includes(d.theme) && d.theme !== oldTheme) { localStorage.setItem('dd-theme', d.theme); }
+  applyTheme(); applyHl(); applyA11y(); fillCatSegs(); renderView(); openAppSettings();
+}
 function openAppSettings() {
   const used = id => S.tasks.some(t => t.cat === id) || S.sessions.some(s => s.cat === id);
   openDrawer(`<div class="lbl">Settings</div><h2>Podium</h2>
     <div class="settabs">${seg('settab', [['look', 'Look'], ['cards', 'Cards'], ['tasks', 'Tasks'], ['flow', 'Flow'], ['updates', 'Updates'], ['about', 'About']], ui.setTab || 'look')}</div>
     <label data-st="look"><span class="lbl">Your name (Home says hello)</span><input id="setName" value="${esc(S.settings.userName || '')}" placeholder="Your first name" maxlength="40"></label>
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
+    <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="cards"><div class="lbl h">Cards</div>
       <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
@@ -1369,6 +1412,8 @@ function openAppSettings() {
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
     <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div></div>
+    <div data-st="about"><div class="lbl h">Settings file</div><p class="note">Save your settings to a file to move them to another computer or share them with a teammate, then import that file. It holds your look, fonts, colors, card, Flow, tasks, prefs and RFD settings and your Flow macros. It never holds your name, sign-ins, team code, folders or calendars, and none of your tasks, flows or other work.</p>
+      <div class="actions"><button class="btn" data-a="setexport">Export settings</button><label class="btn">Import settings<input type="file" id="setImport" accept=".json,application/json" hidden></label></div></div>
     <div data-st="look"><div class="lbl h">Layout</div>
       <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
@@ -1395,6 +1440,7 @@ function openAppSettings() {
   $('[data-seg=auto]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings.autoUpdate = b.dataset.v === 'on'; if (G.update) G.update.auto = S.settings.autoUpdate; save(); });
   $('[data-seg=theme]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.v); });
   const segSet = (name, fn) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fn(b.dataset.v); save(); applyA11y(); applyHl(); });
+  segSet('logo', v => { S.settings.logo = v === 'blue' ? 'blue' : 'classic'; });
   segSet('tsize', v => { S.settings.textSize = Number(v); });
   segSet('hc', v => { S.settings.contrast = v === 'on'; });
   segSet('calm', v => { S.settings.calm = v === 'on'; });
@@ -1408,6 +1454,7 @@ function openAppSettings() {
   segSet('cfont', v => { S.settings.cardFont = v; applyCardFont(); });
   const pickSwatch = (name, key) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings[key] = b.dataset.v; $$(`[data-seg=${name}] button`, drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   pickSwatch('accent', 'accent'); pickSwatch('bgc', 'bgc');
+  $('#setImport', drawer)?.addEventListener('change', e => { importSettings(e.target.files[0]); e.target.value = ''; });
   segSet('full', v => { S.settings.full = v === 'on'; if (ui.view === 'map' || ui.view === 'flow') renderView(); });
   $$('[data-cat]', drawer).forEach(inp => inp.addEventListener('input', () => { const c = cats().find(x => x.id === inp.dataset.cat); c.name = inp.value.trim() || c.name; save(); fillCatSegs(); renderView(); }));
   $('#catAdd').addEventListener('submit', e => { e.preventDefault(); const v = $('input', e.target).value.trim(); if (!v) return; cats().push({ id: uid(), name: v }); save(); fillCatSegs(); renderView(); openAppSettings(); });
@@ -1417,6 +1464,7 @@ function openAppSettings() {
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'tour') { closeDrawer(); return startTour(); }
     if (a === 'keys') return openKeys();
+    if (a === 'setexport') return exportSettings();
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
@@ -1556,8 +1604,8 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    // - = and [ by where they sit on the keyboard, so other layouts reach the last pages too
-    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=', BracketLeft: '[' })[e.code] || e.key;
+    // - = [ and ] by where they sit on the keyboard, so other layouts reach the last pages too
+    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']' })[e.code] || e.key;
     if (navKeyView(nk)) { e.preventDefault(); go(navKeyView(nk)); }
     else if (e.key === '?') { e.preventDefault(); openKeys(); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }
@@ -1584,7 +1632,7 @@ function askBeta() {
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'betaH');
   box.innerHTML = `<div class="terms-card">
-    <img src="/icon.svg" alt="" width="56" height="56">
+    <img src="${logoUrl()}" alt="" width="56" height="56">
     <div class="lbl">Beta</div>
     <h2 id="betaH">Podium is in beta</h2>
     <p>Podium is still being built, so some things may not work right, change between updates, or break. Keep your own copies of anything important, like speech docs and backfiles, and don't count on Podium alone in a round.</p>
@@ -1605,10 +1653,10 @@ function askTerms() {
   const box = document.createElement('div');
   box.className = 'terms-gate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'termsH');
   box.innerHTML = `<div class="terms-card">
-    <img src="/icon.svg" alt="" width="56" height="56">
+    <img src="${logoUrl()}" alt="" width="56" height="56">
     <div class="lbl">${again ? 'Updated terms' : 'Welcome'}</div>
     <h2 id="termsH">${again ? 'The terms have changed' : 'Before you start'}</h2>
-    <p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>
+    ${window.PODIUM_WEB ? `<p>This is Podium in your browser. Your tasks, flows, RFDs and recordings stay in this browser on this device, and nothing is sent to its maker. Clearing this site’s data in your browser erases them, so turn on Team sync to keep a copy on another device. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and Google Sheets imports read the sheet you link. Card search, Tabroom, Google Calendar and Engine are in the desktop app.</p>` : `<p>Podium runs on your computer. Your tasks, maps and flows stay in its <code>data</code> folder, and nothing is sent to its maker. Card search downloads the caselist seasons you pick from Hugging Face and searches them on your computer; live caselist search sends your search words to openCaselist, and Logos search sends them to Logos. Tournaments reads Tabroom, and updates come from GitHub. Recordings stay on your computer unless you share one to a team folder. If you use them: partner sharing and team sync send your shared items, encrypted, through a public relay, and the Engine sends your chats to Anthropic under your own Claude account.</p>`}
     <p>Check every card against its source before you read it in a round.</p>
     <label class="chk"><input type="checkbox" id="termsOk"><span>I agree to the <a href="/legal.html#terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="/legal.html#privacy" target="_blank" rel="noopener">Privacy Policy</a>, and I've read the <a href="/legal.html#disclaimer" target="_blank" rel="noopener">disclaimers</a>.</span></label>
     <div class="actions"><button class="btn solid" id="termsGo" disabled>Agree and continue</button></div>
@@ -1669,7 +1717,7 @@ async function showChangelog(all) {
   if (qs.has('connected')) toast('Google Calendar connected');
   const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }
   if (qs.has('gerror')) toast('Google sign-in cancelled: ' + qs.get('gerror'));
-  if (location.search) history.replaceState(null, '', '/' + location.hash);
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash);
   await gStatus();
   checkUpdate();
   setInterval(checkUpdate, 30 * 60 * 1000); // a new version shows its banner within half an hour

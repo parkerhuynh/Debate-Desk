@@ -162,6 +162,8 @@ function cmdkItems() {
   add('Do', (S.settings.compact ? 'Turn off' : 'Turn on') + ' compact mode', 'Tighter spacing', () => { S.settings.compact = !S.settings.compact; save(); applyA11y(); });
   add('Do', 'Full view', 'Hide the sidebar', () => toggleFull(), 'F');
   add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
+  add('Do', 'New note', 'Notes', () => ntNew(), '', 'notes document doc write');
+  add('Do', 'Import a Google Doc', 'Notes', () => { go('notes'); ntImport(); }, '', 'notes docx word import');
   add('Do', 'Log an RFD', 'RFDs', () => { go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
   if (typeof renderJudge === 'function') {
     add('Page', 'Judge profiles', 'Judge prefs', () => { JD.key = ''; go('judge'); }, '', 'judges paradigm record history');
@@ -181,6 +183,7 @@ function cmdkItems() {
   if (typeof jdIndex === 'function') for (const j of jdIndex()) add('Judge', j.name, j.school || 'Judge profile', () => { JD.key = j.key; go('judge'); });
   for (const f of (S.flows || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0))) add('Flow', flowTitle(f), f.date || '', () => { ui.flowId = f.id; ui.sheetId = null; go('flow'); });
   for (const l of S.fileLists || []) add('Checklist', l.name, `${l.parts.filter(p => p.done).length}/${l.parts.length} done`, () => go('tasks'));
+  for (const n of (S.notes || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))) add('Note', ntTitle(n), ntWhen(n.updated), () => { nu.id = n.id; nu.open = true; go('notes'); });
   for (const b of S.boards || []) add('Map', b.name, 'Research map board', () => { ui.boardId = b.id; go('map'); });
   for (const t of S.tasks.filter(t => !t.done)) add('Task', t.title, t.date ? upFmt(t.date) : '', () => openTask(t.id));
   return out;

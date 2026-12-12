@@ -1,4 +1,4 @@
-/* ================= First launch: logo, Start button, boot sequence =================
+/* ================= First launch: a card about Podium cuts itself, then Start and a boot sequence =================
    Shown once, on the very first launch after download, before the opening animation,
    the beta notice and the terms. index.html holds the opening animation (body.boothold)
    until app.js has loaded the data and calls pdBootGate(). Anyone who already used
@@ -17,6 +17,30 @@
     ['Aff', 'READY'],
     ['Neg', 'READY'],
   ];
+  // The card: 0 = shrinks, 1 = underlined, 2 = highlighted, 3 = emphasized. The highlights read on their own:
+  // "puts your whole season in one place / everything stays on your computer / anyone on your team can use it".
+  const CARD = [
+    [0, 'Podium is built for debaters who are tired of juggling ten tabs and three apps. '],
+    [1, 'It '], [2, 'puts your '], [3, 'whole season'], [2, ' in one place'], [1, ': '],
+    [0, 'tasks, a calendar and a work tracker for the week; tournaments, pairings and judge prefs for the weekend; research maps, card search, '],
+    [1, 'and a card cutter that underlines, shrinks, highlights and emphasizes'], [0, ', just like this. It flows rounds, runs drills and records your speeches so you can watch them back. '],
+    [2, 'Everything stays'], [1, ' in a data folder '], [3, 'on your computer'], [1, ', and nothing is sent to its maker. '],
+    [0, 'The tools that aren’t AI never need a Claude account, so '], [2, 'anyone on your team can '], [3, 'use it'], [0, '.'],
+  ];
+  const escH = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // nest runs: underline wraps highlight wraps emphasis, like a real card
+  function cardHtml() {
+    let out = '', lv = 0;
+    const open = ['', '<span class="u">', '<span class="h">', '<b class="e">'], close = ['', '</span>', '</span>', '</b>'];
+    for (const [l, t] of CARD) {
+      while (lv > l) out += close[lv--];
+      if (l === 0) { out += `<span class="x">${escH(t)}</span>`; continue; }
+      while (lv < l) out += open[++lv];
+      out += escH(t);
+    }
+    while (lv > 0) out += close[lv--];
+    return out;
+  }
   const CSS = `
 #boot{position:fixed;inset:0;z-index:1100;background:#000;color:#fff;display:grid;place-items:center;overflow:hidden;font-family:var(--mono);-webkit-font-smoothing:antialiased;transition:opacity .45s ease}
 #boot.out{opacity:0;pointer-events:none}
@@ -24,27 +48,29 @@
 #boot.go .bt-grid{animation:btGridGo 3.4s linear forwards}
 @keyframes btGrid{to{opacity:.55}}
 @keyframes btGridGo{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(1.5)}}
-#boot .bt-stage{position:relative;display:grid;justify-items:center;padding:56px 72px 48px}
+#boot .bt-stage{position:relative;display:grid;justify-items:center;padding:40px 56px 34px}
 #boot .bt-stage::before,#boot .bt-stage::after{content:"";position:absolute;width:22px;height:22px;border:1px solid rgba(255,255,255,.5);opacity:0;animation:btFade .6s 1.1s ease forwards}
 #boot .bt-stage::before{top:0;left:0;border-right:0;border-bottom:0}
 #boot .bt-stage::after{bottom:0;right:0;border-left:0;border-top:0}
-#boot .bt-logo{position:relative;width:132px;height:132px;animation:btLogo 1.1s cubic-bezier(.2,.8,.2,1) both}
-#boot .bt-logo>svg:first-child{width:100%;height:100%;display:block;overflow:visible}
+#boot .bt-logo{position:relative;width:132px;height:132px;margin:-26px 0;transform:scale(.6);transition:transform .8s cubic-bezier(.7,0,.2,1)}
+#boot .bt-logo>svg:first-child{width:100%;height:100%;display:block;overflow:visible;animation:btLogo 1.1s cubic-bezier(.2,.8,.2,1) both}
 #boot .bt-lb{fill:#000;stroke:rgba(255,255,255,.22);stroke-width:6}
 #boot .bt-lf{fill:#fff}
+html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac{fill:#000}
 #boot .bt-ac{fill:#0a84ff;animation:btAc .7s .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes btLogo{from{opacity:0;transform:scale(.6);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
 @keyframes btAc{from{transform:translateY(-120px);opacity:0}to{transform:none;opacity:1}}
 #boot .bt-ring{position:absolute;left:-26px;top:-26px;width:calc(100% + 52px);height:calc(100% + 52px);opacity:0;transition:opacity .4s}
 #boot .bt-ring circle{fill:none;stroke:#fff;stroke-width:1.2;stroke-dasharray:2 7;transform-origin:50% 50%}
 #boot .bt-ring .r2{transform:rotate(-90deg);stroke:#0a84ff;stroke-width:2;stroke-dasharray:0 600;stroke-linecap:round}
-#boot h1{margin:30px 0 0;font:600 15px var(--mono);letter-spacing:.62em;text-indent:.62em;text-transform:uppercase}
+#boot h1{margin:14px 0 0;font:600 12px var(--mono);letter-spacing:.62em;text-indent:.62em;text-transform:uppercase}
 #boot h1 span{display:inline-block;opacity:0;animation:btLetter .5s cubic-bezier(.2,.8,.2,1) both}
 @keyframes btLetter{from{opacity:0;transform:translateY(8px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
 #boot .bt-sub{margin:10px 0 0;font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;opacity:0;animation:btFadeTo .8s 1.05s ease forwards;--to:.5}
 @keyframes btFade{to{opacity:1}}
 @keyframes btFadeTo{to{opacity:var(--to,1)}}
-#boot .bt-start{position:relative;margin-top:40px;width:230px;height:54px;border:0;border-radius:999px;background:transparent;color:#fff;font:600 13px var(--mono);letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;cursor:pointer;opacity:0;animation:btFade .6s 1.35s ease forwards, btPulse 2.6s 2s ease-in-out infinite;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:14px;transition:color .25s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#boot .bt-start{position:relative;margin-top:26px;width:230px;height:54px;border:0;border-radius:999px;background:transparent;color:#fff;font:600 13px var(--mono);letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;cursor:pointer;opacity:0;pointer-events:none;transform:translateY(10px);isolation:isolate;display:flex;align-items:center;justify-content:center;gap:14px;transition:opacity .5s,color .25s,transform .35s cubic-bezier(.2,.8,.2,1)}
+#boot.ready .bt-start{opacity:1;pointer-events:auto;transform:none;animation:btPulse 2.6s .6s ease-in-out infinite}
 #boot .bt-start::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--a,0deg),rgba(255,255,255,.25) 0deg,#fff 50deg,#0a84ff 90deg,rgba(255,255,255,.25) 140deg,rgba(255,255,255,.25) 360deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:btSpin 2.8s linear infinite;z-index:-1}
 #boot .bt-start::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#fff;transform:scaleX(0);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:-2}
 #boot .bt-start:hover,#boot .bt-start:focus-visible{color:#000;transform:scale(1.04);outline:none}
@@ -72,16 +98,40 @@
 #boot .bt-skip{position:absolute;top:18px;right:22px;background:none;border:0;color:#fff;font:10px var(--mono);letter-spacing:.24em;text-transform:uppercase;opacity:0;cursor:pointer;padding:6px}
 #boot.go .bt-skip{opacity:.4}#boot .bt-skip:hover,#boot .bt-skip:focus-visible{opacity:1;outline:none;text-decoration:underline;text-underline-offset:4px}
 #boot .bt-burst{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:38px;border:2px solid #fff;opacity:0;pointer-events:none}
+/* the card that cuts itself */
+#boot .bt-steps{display:flex;gap:22px;margin:26px 0 12px;font-size:10px;letter-spacing:.24em;text-transform:uppercase;opacity:0;animation:btFade .6s .7s ease forwards}
+#boot .bt-steps span{opacity:.28;transition:opacity .3s;position:relative}
+#boot .bt-steps span.on{opacity:1}
+#boot .bt-steps span::after{content:"";position:absolute;left:0;right:.24em;bottom:-6px;height:1.5px;background:#0a84ff;transform:scaleX(0);transform-origin:left;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+#boot .bt-steps span.on::after{transform:scaleX(1)}
+#boot .bt-card{width:min(580px,90vw);box-sizing:border-box;padding:18px 24px 20px;background:#fff;color:#111;border-radius:3px;text-align:left;cursor:pointer;font-family:var(--cardfont,Calibri,Carlito,Arial,sans-serif);box-shadow:0 30px 90px rgba(255,255,255,.07),0 0 0 1px rgba(255,255,255,.2);opacity:0;animation:btCard .8s .5s cubic-bezier(.2,.8,.2,1) forwards;outline:none}
+#boot .bt-card:focus-visible{box-shadow:0 0 0 3px #0a84ff}
+@keyframes btCard{from{opacity:0;transform:translateY(24px) rotateX(12deg)}to{opacity:1;transform:none}}
+#boot .bt-tag{font-weight:700;font-size:15.5px;line-height:1.3}
+#boot .bt-cite{margin:6px 0 8px;font-size:11.5px;color:#444}
+#boot .bt-cite b{color:#000;font-size:13px}
+#boot .bt-body{margin:0;font-size:13.5px;line-height:1.55;min-height:0}
+#boot .bt-card .x{font-size:13.5px;transition:font-size .8s cubic-bezier(.7,0,.2,1),opacity .8s}
+#boot .bt-card.cut2 .x{font-size:8px;opacity:.55}
+#boot .bt-card .u{background:linear-gradient(#111,#111) 0 100%/0% 1.5px no-repeat;transition:background-size .55s ease var(--d,0s)}
+#boot .bt-card.cut1 .u{background-size:100% 1.5px}
+#boot .bt-card .h{color:#000;background:linear-gradient(var(--hl,#ff0),var(--hl,#ff0)) 0 0/0% calc(100% - 2px) no-repeat;transition:background-size .5s cubic-bezier(.5,0,.3,1) var(--d,0s)}
+#boot .bt-card.cut3 .h{background-size:100% calc(100% - 2px)}
+#boot .bt-card .e{display:inline-block;outline:1px solid transparent;outline-offset:0;transition:outline-color .3s var(--d,0s)}
+#boot .bt-card.cut4 .e{font-weight:700;outline-color:#000;animation:btEm .45s var(--d,0s) cubic-bezier(.2,1.6,.4,1) both}
+@keyframes btEm{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}
+#boot .bt-card.ff *{transition-delay:0s!important;transition-duration:.25s!important;animation-delay:0s!important;animation-duration:.2s!important}
+#boot .bt-card.reset *{transition:none!important;animation:none!important}
+#boot .bt-note{margin-top:12px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;opacity:0;transition:opacity .5s}
+#boot.ready .bt-note{opacity:.35}
 /* Start pressed */
 #boot.go .bt-start{animation:btPress .5s cubic-bezier(.7,0,.2,1) forwards}
 @keyframes btPress{0%{opacity:1}30%{transform:scale(.92);opacity:1}100%{transform:scaleX(2.2) scaleY(.04);opacity:0}}
 #boot.go .bt-scan{animation:btScan 1s .18s cubic-bezier(.7,0,.2,1) forwards}
-@keyframes btScan{0%{transform:scaleX(0);opacity:1;top:calc(50% + 88px)}35%{transform:scaleX(1);opacity:1;top:calc(50% + 88px)}100%{transform:scaleX(1);opacity:0;top:-4px}}
-#boot.go h1,#boot.go .bt-sub,#boot.go .bt-hint,#boot.go .bt-stage::before,#boot.go .bt-stage::after{animation:btGone .35s ease forwards}
+@keyframes btScan{0%{transform:scaleX(0);opacity:1;top:var(--sy,50%)}35%{transform:scaleX(1);opacity:1;top:var(--sy,50%)}100%{transform:scaleX(1);opacity:0;top:-4px}}
+#boot.go h1,#boot.go .bt-steps,#boot.go .bt-card,#boot.go .bt-note,#boot.go .bt-hint,#boot.go .bt-stage::before,#boot.go .bt-stage::after{animation:btGone .35s ease forwards}
 @keyframes btGone{to{opacity:0;filter:blur(4px)}}
 #boot.go .bt-crt{opacity:1}
-#boot.go .bt-logo{animation:btUp .8s .3s cubic-bezier(.7,0,.2,1) forwards}
-@keyframes btUp{from{transform:none}to{transform:translateY(-64px) scale(.72)}}
 #boot.go .bt-ring{opacity:1}
 #boot.go .bt-ring .r1{animation:btRot 6s linear infinite}
 @keyframes btRot{to{transform:rotate(360deg)}}
@@ -90,17 +140,15 @@
 @keyframes btGlitch{0%{transform:translate(3px,-2px);filter:drop-shadow(-4px 0 #0a84ff) drop-shadow(4px 0 rgba(255,255,255,.7))}50%{transform:translate(-3px,1px)}100%{transform:none;filter:none}}
 /* finish: everything clears, the logo settles where the opening animation starts */
 #boot.done .bt-log,#boot.done .bt-bar,#boot.done .bt-pct,#boot.done .bt-ring,#boot.done .bt-crt,#boot.done .bt-skip{opacity:0;transition:opacity .3s}
-#boot.done .bt-logo{animation:btHome .55s cubic-bezier(.2,.8,.2,1) forwards}
-@keyframes btHome{from{transform:translateY(-64px) scale(.72)}to{transform:translateY(var(--home,0px))}}
+#boot.done .bt-logo{transition-duration:.55s;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
 #boot.done .bt-burst{animation:btBurst .9s .35s cubic-bezier(.2,.8,.2,1) forwards}
 @keyframes btBurst{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(4.5)}}
 #boot.done .bt-lb{stroke:rgba(255,255,255,0);transition:stroke .4s}
 @media (prefers-reduced-motion: reduce){
   #boot *,#boot *::before,#boot *::after{animation:none!important;transition:none!important}
-  #boot .bt-grid{opacity:.35}#boot .bt-start,#boot .bt-sub,#boot .bt-hint,#boot h1 span,#boot .bt-stage::before,#boot .bt-stage::after{opacity:1}
-  #boot .bt-sub{opacity:.5}#boot .bt-hint{opacity:.35}
+  #boot .bt-grid{opacity:.35}#boot .bt-steps,#boot .bt-card,#boot .bt-hint,#boot h1 span,#boot .bt-stage::before,#boot .bt-stage::after{opacity:1}
+  #boot .bt-hint{opacity:.35}#boot .bt-steps span{opacity:1}
   #boot.go .bt-stage>*:not(.bt-logo),#boot.go .bt-hint,#boot.go .bt-stage::before,#boot.go .bt-stage::after{visibility:hidden}
-  #boot.go .bt-logo{transform:translateY(-64px) scale(.72)}#boot.done .bt-logo{transform:translateY(var(--home,0px))}
   #boot .bt-log div,#boot .bt-log .st{opacity:.82;transform:none}
 }
 `;
@@ -130,8 +178,14 @@
       <div class="bt-stage">
         <div class="bt-logo">${LOGO}<svg class="bt-ring" viewBox="0 0 184 184" aria-hidden="true"><circle class="r1" cx="92" cy="92" r="90"/><circle class="r2" cx="92" cy="92" r="90"/></svg></div>
         <h1 id="bootH" aria-label="Podium">${word}</h1>
-        <p class="bt-sub">Debate, on your computer${version ? ' · v' + version : ''}</p>
+        <div class="bt-steps" aria-hidden="true"><span>Underline</span><span>Shrink</span><span>Highlight</span><span>Emphasize</span></div>
+        <div class="bt-card" tabindex="0" role="button" aria-label="A card about Podium. Click to finish or replay the cut.">
+          <div class="bt-tag">Podium is the whole prep room in one app, and it runs on your computer, so your work stays yours</div>
+          <div class="bt-cite"><b>Podium ’${String(new Date().getFullYear()).slice(2)}</b> (Podium, a debate app${version ? ', v' + version : ''}, “Read me first,” first launch)</div>
+          <p class="bt-body">${cardHtml()}</p>
+        </div>
         <button class="bt-start" type="button"><span>Start</span><kbd aria-hidden="true">↵</kbd></button>
+        <div class="bt-note" aria-hidden="true">Click the card to cut it again</div>
       </div>
       <div class="bt-log" aria-live="polite"></div>
       <div class="bt-pct" aria-hidden="true"><span>Booting</span><span class="n">000%</span></div><div class="bt-bar" aria-hidden="true"><i></i></div>
@@ -140,15 +194,39 @@
     document.body.appendChild(box);
     const $b = s => box.querySelector(s);
     const start = $b('.bt-start'), log = $b('.bt-log'), bar = $b('.bt-bar i'), pct = $b('.bt-pct .n'), ring = $b('.r2'), logo = $b('.bt-logo'), skip = $b('.bt-skip');
-    const timers = []; let raf = 0, ended = false, going = false;
+    const card = $b('.bt-card'), steps = [...box.querySelectorAll('.bt-steps span')];
+    const timers = []; let raf = 0, ended = false, going = false, ready = false, cutT = [];
+    // stagger each sweep so the cut moves through the card in reading order
+    [['.u', .22], ['.h', .3], ['.e', .16]].forEach(([sel, gap]) => card.querySelectorAll(sel).forEach((el, i) => el.style.setProperty('--d', (i * gap).toFixed(2) + 's')));
+    const PH = [['cut1', 0], ['cut2', 1], ['cut3', 2], ['cut4', 3]];
+    function showReady() {
+      if (ready) return; ready = true; box.classList.add('ready');
+      if (!going && (document.activeElement === card || document.activeElement === document.body || !box.contains(document.activeElement))) setTimeout(() => !going && start.focus({ preventScroll: true }), 120);
+    }
+    function cut(fast) {
+      cutT.forEach(clearTimeout); cutT = [];
+      if (fast || RM()) { card.classList.add('ff', 'cut1', 'cut2', 'cut3', 'cut4'); steps.forEach(s => s.classList.add('on')); return showReady(); }
+      card.classList.remove('ff');
+      const at = [1300, 3200, 4200, 5900];
+      PH.forEach(([c, i]) => cutT.push(setTimeout(() => { card.classList.add(c); steps.forEach((s, j) => s.classList.toggle('on', j === i)); }, at[i])));
+      cutT.push(setTimeout(() => { steps.forEach(s => s.classList.add('on')); showReady(); }, 6900));
+    }
+    function recut() {
+      card.classList.add('reset'); card.classList.remove('ff', 'cut1', 'cut2', 'cut3', 'cut4'); steps.forEach(s => s.classList.remove('on'));
+      void card.offsetWidth; card.classList.remove('reset');
+      cutT.push(setTimeout(() => cut(false), 0));
+    }
+    card.onclick = () => { if (going) return; if (!ready || cutT.length && !card.classList.contains('cut4')) cut(true); else recut(); };
     const later = (fn, ms) => timers.push(setTimeout(fn, ms));
     // keep the app's page keys (H, 1-9, Cmd+K) quiet while this is up
     const keys = e => {
       if (!box.isConnected) return;
-      if (e.key === 'Tab') { e.preventDefault(); (going ? skip : start).focus(); return; }
+      if (e.key === 'Tab') { e.preventDefault(); (going ? skip : ready && document.activeElement !== start ? start : card).focus(); return; }
       e.stopPropagation();
       if (e.key === 'Escape' && going) { e.preventDefault(); end(true); }
-      else if ((e.key === 'Enter' || e.key === ' ') && !going && e.target !== start) { e.preventDefault(); go(); }
+      else if (e.key === 'Escape' && !ready) { e.preventDefault(); cut(true); }
+      else if ((e.key === 'Enter' || e.key === ' ') && !going && e.target === card) { e.preventDefault(); card.onclick(); }
+      else if ((e.key === 'Enter' || e.key === ' ') && !going && e.target !== start) { e.preventDefault(); ready ? go() : cut(true); }
     };
     window.addEventListener('keydown', keys, true);
 
@@ -165,7 +243,12 @@
     function go() {
       if (going) return; going = true;
       const reduce = RM();
-      { const r = logo.getBoundingClientRect(); logo.style.setProperty('--home', Math.round(innerHeight / 2 - (r.top + r.height / 2)) + 'px'); }
+      cutT.forEach(clearTimeout);
+      // lift the logo above the boot log now, and bring it to the centre at the end, where the opening animation holds it
+      const r = logo.getBoundingClientRect(), cy = r.top + r.height / 2, home = innerHeight / 2 - cy;
+      const sr = start.getBoundingClientRect(); box.style.setProperty('--sy', Math.round(sr.top + sr.height / 2) + 'px');
+      logo.style.transform = `translateY(${Math.round(home - 110)}px) scale(.72)`;
+      const settle = () => { box.classList.add('done'); logo.style.transform = `translateY(${Math.round(home)}px) scale(1)`; };
       box.classList.add('go');
       if (!reduce) chime();
       skip.tabIndex = 0; skip.onclick = () => end(true);
@@ -176,7 +259,7 @@
       if (reduce) {
         rows.forEach(r => { r.classList.add('in'); r.lastChild.classList.add('in'); });
         bar.style.width = '100%'; pct.textContent = '100%'; ring.style.strokeDasharray = '566 600';
-        later(() => box.classList.add('done'), 900);
+        later(settle, 900);
         return later(() => end(false), 1500);
       }
       const T0 = 450, STEP = 260, DUR = T0 + rows.length * STEP + 300;
@@ -195,11 +278,12 @@
       };
       raf = requestAnimationFrame(tick);
       later(() => { $b('.bt-pct span').textContent = 'All systems go'; }, DUR);
-      later(() => box.classList.add('done'), DUR + 350);
+      later(settle, DUR + 350);
       later(() => end(false), DUR + 1250);
     }
     start.onclick = go;
-    setTimeout(() => start.focus({ preventScroll: true }), 80);
+    cut(false);
+    setTimeout(() => !ready && card.focus({ preventScroll: true }), 80);
     active = box;
   }
 
