@@ -1218,3 +1218,18 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .actions>.link{padding:0 4px}
 .nameaskcard .actions{gap:16px;margin:18px 0 6px}
 .nameaskcard .note{margin-top:12px}
+/* drills: icons, passage cycler, one tongue twister at a time */
+.dric{width:18px;height:18px;flex:none}
+.drli{justify-content:flex-start;gap:10px}.drli b{flex:1}
+.drli .dric{opacity:.8}
+.drhead h2 .dric{width:24px;height:24px;margin-right:10px;vertical-align:-3px;color:var(--accent)}
+.drcyc{display:flex;align-items:center;gap:12px;margin:0 0 10px}
+.drcyc .btn{padding:4px 12px}
+.drstart{font-style:normal;color:var(--accent);font-weight:700}
+.drtwone{border:1px solid var(--fg);padding:26px 28px}
+.drtwbig{font:600 30px/1.35 var(--cardfont,Calibri,Carlito,Arial,sans-serif);margin:14px 0 18px;max-width:900px}
+.drtwreps{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+.drtwreps i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--fg)}
+.drtwreps i.on{background:var(--accent);border-color:var(--accent)}
+.drtext.twist{border:none;padding:0;max-height:none}
+.drli{align-items:center}

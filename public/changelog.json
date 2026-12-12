@@ -1,4 +1,10 @@
 [
+  { "v": "2.2.3", "date": "2026-12-12", "items": [
+    "Drills: tongue twisters come one at a time, big, with Back, Next, Shuffle and a Perfect ×3 counter (← → work too). There are 32 of them now.",
+    "Drills: six practice passages to cycle through (Next passage), when no doc is loaded.",
+    "Drills: Backwards shows the text the normal way; start at the ▸ at the end of each paragraph and read toward the first word.",
+    "Drills: every drill has its own icon, and a loaded doc has a Clear doc button."
+  ]},
   { "v": "2.2.2", "date": "2026-12-12", "items": [
     "Buttons are spaced out everywhere: no more buttons touching each other (the name prompt, empty pages, Home, side panels)."
   ]},

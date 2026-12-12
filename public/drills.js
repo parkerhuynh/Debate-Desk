@@ -4,8 +4,8 @@
 VIEWS.push('drills');
 ICONS.drill = '<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>';
 
-const DR_SAMPLE = {
-  title: 'Sample text',
+const DR_PASSAGES = [{
+  title: 'Speed and clarity',
   items: [
     { k: 'tag', t: 'Practice text: read it at your top clear speed.' },
     { k: 'read', t: 'Every speech in a round is a race against the clock, so the debater who can say more in the same time, clearly, has more room to answer arguments, extend evidence and explain why their impacts outweigh. Speed is not a gimmick; it is a skill built the same way runners build endurance, with short daily sessions that push a little past comfort and then return to control.' },
@@ -16,7 +16,49 @@ const DR_SAMPLE = {
     { k: 'tag', t: 'Analytics should sound as fast as cards.' },
     { k: 'read', t: 'Reading evidence is easier than speaking in your own words, because the words are already on the page. Practice blocks and analytics out loud until they flow without filler, so the jump from a card to an argument you make yourself does not cost time. The goal is one smooth voice from the first word of the speech to the last.' },
   ],
-};
+}, {
+  title: 'Deterrence',
+  items: [
+    { k: 'tag', t: 'Deterrence holds when the costs of attack clearly exceed the gains.' },
+    { k: 'read', t: 'Deterrence is a relationship, not a weapon. It depends on what an adversary believes about capability, resolve and the consequences of acting, and every one of those beliefs can shift. When signals are inconsistent, when commitments look negotiable, or when a rival thinks it can win quickly and present the world with a finished outcome, the calculation changes. That is why credibility, communicated clearly and backed by visible preparation, matters as much as raw military strength.' },
+    { k: 'tag', t: 'Miscalculation is the most likely path to escalation.' },
+    { k: 'read', t: 'Most wars that scholars study did not begin with a deliberate decision to fight a long and costly conflict. They began with leaders who misread the other side, expected a short campaign, or believed that the window for action was closing. Overconfidence, incomplete information and domestic pressure to appear strong compound one another, and once forces are in contact, the room for careful judgment narrows quickly.' },
+  ],
+}, {
+  title: 'Economic growth',
+  items: [
+    { k: 'tag', t: 'Productivity growth drives long-run prosperity.' },
+    { k: 'read', t: 'Over decades, the biggest differences in living standards come from productivity: how much value an hour of work can create. Productivity rises when workers have better tools, better training and better ideas, and when capital flows toward the firms that use it well. Policies that discourage investment, distort prices or lock resources into declining industries slow that process, and the costs compound quietly year after year.' },
+    { k: 'tag', t: 'Uncertainty freezes investment.' },
+    { k: 'read', t: 'Businesses make long-term commitments based on what they expect the future to look like. When the rules governing taxes, trade or regulation might change sharply, the rational response is to wait. Delayed investment means slower hiring, fewer new products and weaker wage growth, which is why economists track policy uncertainty as closely as they track interest rates.' },
+  ],
+}, {
+  title: 'Health care access',
+  items: [
+    { k: 'tag', t: 'Coverage alone does not guarantee access.' },
+    { k: 'read', t: 'Having insurance and being able to see a doctor are not the same thing. Patients in rural areas may live hours from the nearest specialist, clinics may not accept every plan, and waiting lists for appointments can stretch for months. Expanding coverage without expanding the supply of providers risks turning a financial barrier into a scheduling barrier, leaving outcomes largely unchanged for the people who need care most.' },
+    { k: 'tag', t: 'Preventive care reduces long-term costs.' },
+    { k: 'read', t: 'Conditions caught early are usually cheaper and easier to treat. Regular screenings, vaccinations and management of chronic illnesses such as diabetes and hypertension keep patients out of emergency rooms and hospital beds. The savings take years to appear, which is why budget forecasts often understate the value of prevention and overstate its upfront price.' },
+  ],
+}, {
+  title: 'Philosophy (long words)',
+  items: [
+    { k: 'tag', t: 'Epistemological humility should shape policymaking.' },
+    { k: 'read', t: 'Institutional decision-makers routinely overestimate the reliability of their predictive models, mistaking methodological sophistication for genuine understanding. Unanticipated consequences proliferate precisely because complex sociotechnical systems resist comprehensive characterization. Acknowledging indeterminacy does not counsel paralysis; rather, it recommends incrementalism, reversibility and continuous reevaluation as preconditions for responsible governance.' },
+    { k: 'tag', t: 'Representations structure what counts as a solution.' },
+    { k: 'read', t: 'The vocabulary through which problems are articulated predetermines the range of conceivable responses. Securitizing discourses transform contestable political questions into existential emergencies, legitimizing extraordinary measures and marginalizing deliberation. Interrogating those representational practices is therefore not a distraction from substantive analysis but a prerequisite for it.' },
+  ],
+}, {
+  title: 'Climate and energy',
+  items: [
+    { k: 'tag', t: 'Grid reliability is the bottleneck for clean energy.' },
+    { k: 'read', t: 'Building new solar and wind capacity has become fast and inexpensive, but connecting it to the grid has not. Transmission lines take years to permit and construct, interconnection queues are backed up with thousands of projects, and storage is still scaling. Until the grid can move power from where it is generated to where it is used, new capacity will sit idle at exactly the moments it is most needed.' },
+    { k: 'tag', t: 'Warming impacts are nonlinear.' },
+    { k: 'read', t: 'Each additional increment of warming does more damage than the last. Heat waves become more frequent and more intense, crop yields fall faster at higher temperatures, and natural systems such as ice sheets and forests can cross thresholds beyond which change accelerates on its own. That is why small differences in emissions today translate into large differences in risk later.' },
+  ],
+}];
+const drSample = () => DR_PASSAGES[(((S.drill || {}).pi || 0) % DR_PASSAGES.length + DR_PASSAGES.length) % DR_PASSAGES.length];
+
 const DR_TWISTERS = [
   'Red leather, yellow leather, red leather, yellow leather.',
   'Unique New York, unique New York, you know you need unique New York.',
@@ -34,22 +76,48 @@ const DR_TWISTERS = [
   'Statistical analysis of the deterrence literature substantially undermines the probability calculus.',
   'Ontological insecurity epistemologically overdetermines securitization discourse.',
   'Counterplan competitiveness requires mutual exclusivity or net benefits, not mere textual distinction.',
+  'She sells seashells by the seashore, and the shells she sells are surely seashells.',
+  'Lesser leather never weathered wetter weather better.',
+  'Eleven benevolent elephants, eleven benevolent elephants.',
+  'Rubber baby buggy bumpers, rubber baby buggy bumpers.',
+  'Greek grapes, Greek grapes, Greek grapes.',
+  'Freshly fried flying fish, freshly fried flesh.',
+  'A big black bug bit a big black bear.',
+  'Six thick thistle sticks, six thick thistles stick.',
+  'Imagine an imaginary menagerie manager managing an imaginary menagerie.',
+  'Brisk brave brigadiers brandished broad bright blades.',
+  'Pad kid poured curd pulled cod.',
+  'Mixed biscuits, mixed biscuits, mixed biscuits.',
+  'Biopolitical governmentality instrumentalizes populations through statistical normalization.',
+  'Hegemonic stability theory presupposes unipolar preponderance and institutional entrenchment.',
+  'Multilateral nonproliferation verification regimes require unprecedented transparency.',
+  'Probabilistic extinction-level existential risk analysis overdetermines catastrophic magnitude.',
 ];
 // The drills, after a routine many fast debaters use: a warmup, card drills, analytics, then stamina.
 const DR_DRILLS = [
   { id: 'over', name: 'Overenunciation', mins: 3.5, how: 'Read slowly and exaggerate every sound: finish each consonant, open your mouth wide on every vowel. It should feel too careful. This builds the clarity you keep at full speed.' },
   { id: 'pen', name: 'Pen drill', mins: 3.5, how: 'Hold a pen sideways between your teeth and read as clearly as you can. Your mouth has to work harder to be understood. Then take the pen out and read the same text at speed: notice how much crisper it is.' },
   { id: 'crutch', name: 'Filler word', mins: 3.5, how: 'Say the filler word between every word of the text. It trains your mouth to move fast and keeps you from slurring words together. Change the word to switch it up.' },
-  { id: 'back', name: 'Backwards', mins: 3.5, how: 'The text is in reverse word order. With no sentences to lean on, your eyes have to take in every word, which builds the visual processing that lets you read ahead.' },
+  { id: 'back', name: 'Backwards', mins: 3.5, how: 'Start at the last word of each paragraph (the ▸) and read toward the first. With no sentences to lean on, your eyes have to take in every word, which builds the visual processing that lets you read ahead.' },
   { id: 'normal', name: 'Normal speed', mins: 3.5, how: 'Read at your top clear speed. Keep the clarity from the drills before. If you start to blur, slow down for a sentence, then build back up.' },
   { id: 'twist', name: 'Tongue twisters', mins: 3, how: 'Say each one until it is perfect three times in a row, then speed up. Long, many-syllable words train you for K and theory blocks.' },
   { id: 'stamina', name: 'Stamina', mins: 8, how: 'Spread through the whole text without stopping, and time it. No breaks: the point is to stay clear when you are tired, like the end of a 2NR.' },
 ];
 const DR_ROUTINE = ['over', 'crutch', 'back', 'normal'];
+const DR_IC = {
+  over: '<path d="M4 12c2.5-4 5.5-6 8-6s5.5 2 8 6c-2.5 4-5.5 6-8 6s-5.5-2-8-6z"/><path d="M7 12h10"/>',
+  pen: '<path d="M4 20l1.5-5L16 4.5a2.1 2.1 0 0 1 3 3L8.5 18z"/><path d="M14 6.5l3 3"/>',
+  crutch: '<path d="M3 9a9 9 0 0 0 18 0z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><circle cx="9" cy="13" r=".6"/><circle cx="12" cy="14.5" r=".6"/><circle cx="15" cy="13" r=".6"/>',
+  back: '<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/>',
+  normal: '<path d="M7 5l12 7-12 7z"/>',
+  twist: '<path d="M4 5h16v11H9l-5 4z"/><path d="M7.5 10.5c1-1.5 2-1.5 3 0s2 1.5 3 0 2-1.5 3 0"/>',
+  stamina: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M5 12h4l1.5-3 2.5 6 1.5-3H19"/>',
+};
+const drIc = id => `<svg class="ic dric" viewBox="0 0 24 24" aria-hidden="true">${DR_IC[id] || ''}</svg>`;
 
 const DR = ui.drill = ui.drill || { tab: 'speed', i: 0, playing: false, drill: 'over', timer: { total: 210, left: 210, run: false, at: 0 }, test: null, routine: null };
 const drS = () => { S.drill = S.drill || {}; const d = S.drill; d.wpm = d.wpm || 300; d.chunk = d.chunk || 1; d.tests = d.tests || []; d.crutch = d.crutch || 'watermelon'; if (d.focus === undefined) d.focus = true; return d; };
-const drDoc = () => (S.drill && S.drill.doc && S.drill.doc.items && S.drill.doc.items.length ? S.drill.doc : DR_SAMPLE);
+const drDoc = () => (S.drill && S.drill.doc && S.drill.doc.items && S.drill.doc.items.length ? S.drill.doc : drSample());
 // The words, in order, each with whether it's in a tag.
 function drWords() {
   const doc = drDoc(); if (DR._w && DR._wdoc === doc) return DR._w;
@@ -70,7 +138,7 @@ function renderDrills() {
       <span class="grow"></span>
       <label class="btn">Load a doc<input type="file" id="drFile" accept=".docx,.txt,.md,.pdf" hidden></label>
       <button class="btn" data-dr="paste">Paste text</button>
-      ${S.drill && S.drill.doc ? '<button class="link" data-dr="sample">Use the sample</button>' : ''}
+      ${S.drill && S.drill.doc ? '<button class="btn" data-dr="sample" title="Clear the doc and go back to the practice passages">Clear doc ×</button>' : '<button class="btn" data-dr="pnext" title="Next practice passage">Next passage ›</button>'}
     </div>
     ${seg('drtab', [['speed', 'Speed words'], ['drills', 'Drills'], ['test', 'WPM test'], ['timer', 'Timer']], DR.tab)}
     <div id="drBody" class="drbody"></div>`;
@@ -133,27 +201,42 @@ function drPlay(on) { DR.playing = on === undefined ? !DR.playing : on; if (DR.p
 /* --- B: Drills from the doc --- */
 function drDrillText(id) {
   const d = drS();
-  if (id === 'twist') return `<ol class="drtw">${DR_TWISTERS.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+  if (id === 'twist') {
+    const n = DR_TWISTERS.length, i = ((DR.tw || 0) % n + n) % n, reps = DR.twr || 0;
+    return `<div class="drtwone"><div class="lbl">Tongue twister ${i + 1} of ${n}</div><p class="drtwbig">${esc(DR_TWISTERS[i])}</p>
+      <div class="drtwreps" aria-label="Perfect in a row">${[0, 1, 2].map(k => `<i class="${k < reps ? 'on' : ''}"></i>`).join('')}<span class="lbl">${reps >= 3 ? 'Perfect three times. Next one!' : 'Perfect in a row'}</span></div>
+      <div class="actions"><button class="btn" data-dr="twprev">‹ Back</button><button class="btn solid" data-dr="twgood">Perfect ✓</button><button class="btn" data-dr="twmiss">Slipped</button><button class="btn" data-dr="twnext">Next ›</button><button class="btn" data-dr="twrand">Shuffle</button></div>
+      <p class="note">Say it until it’s perfect three times in a row, then speed up. ← → also move between them.</p></div>`;
+  }
   const paras = drDoc().items;
   const p = it => `<p class="${it.k === 'tag' ? 'drtag' : ''}">${it.t}</p>`;
   if (id === 'crutch') return paras.map(it => p({ k: it.k, t: esc(it.t).split(/\s+/).filter(Boolean).join(` <i class="drfill">${esc(d.crutch)}</i> `) })).join('');
-  if (id === 'back') return paras.map(it => p({ k: it.k, t: esc(it.t).split(/\s+/).filter(Boolean).reverse().join(' ') })).slice().reverse().join('');
+  if (id === 'back') return paras.map(it => p({ k: it.k, t: esc(it.t) + ' <i class="drstart" title="Start here">▸</i>' })).join('');
   return paras.map(it => p({ k: it.k, t: esc(it.t) })).join('');
 }
 function drDrillsHTML() {
   const d = drS(), dr = DR_DRILLS.find(x => x.id === DR.drill) || DR_DRILLS[0], ro = DR.routine;
   return `<div class="drdrills">
-    <div class="drlist">${DR_DRILLS.map(x => `<button class="drli ${x.id === dr.id ? 'on' : ''}" data-drill="${x.id}"><b>${esc(x.name)}</b><span class="lbl">${drFmt(x.mins * 60)}</span></button>`).join('')}
+    <div class="drlist">${DR_DRILLS.map(x => `<button class="drli ${x.id === dr.id ? 'on' : ''}" data-drill="${x.id}">${drIc(x.id)}<b>${esc(x.name)}</b><span class="lbl">${drFmt(x.mins * 60)}</span></button>`).join('')}
       <div class="drroutine"><div class="lbl h">Daily routine · 15 min</div><p class="note">Four card drills back to back, 3:30 each: overenunciation, filler word, backwards, normal. The timer moves you to the next one.</p>
         <button class="btn ${ro ? '' : 'solid'}" data-dr="routine">${ro ? 'Stop the routine' : 'Start the routine'}</button></div>
       <p class="note">Do 15 minutes a day, 30 in the weeks before a tournament. Card drills, analytics and stamina work best at different times of day.</p></div>
     <div class="drmain">
-      <div class="drhead"><div><div class="lbl">${ro ? `Routine · ${ro.step + 1} of ${DR_ROUTINE.length}` : 'Drill'}</div><h2>${esc(dr.name)}</h2></div>${drMiniTimer()}</div>
+      <div class="drhead"><div><div class="lbl">${ro ? `Routine · ${ro.step + 1} of ${DR_ROUTINE.length}` : 'Drill'}</div><h2>${drIc(dr.id)}${esc(dr.name)}</h2></div>${drMiniTimer()}</div>
       <p class="drhow">${esc(dr.how)}</p>
       ${dr.id === 'crutch' ? `<div class="drcrutch"><span class="lbl">Filler word</span>${seg('drcrutch', ['watermelon', 'and', 'now', 'especially', 'ad hoc'].map(x => [x, x]), d.crutch)}</div>` : ''}
+      ${dr.id !== 'twist' ? drCycler() : ''}
       <div class="drtext ${dr.id}">${drDrillText(dr.id)}</div>
     </div></div>`;
 }
+// With no doc loaded, step through the practice passages.
+function drCycler() {
+  if (S.drill && S.drill.doc) return '';
+  const n = DR_PASSAGES.length, i = (((S.drill || {}).pi || 0) % n + n) % n;
+  return `<div class="drcyc"><button class="btn" data-dr="pprev" aria-label="Previous passage">‹</button><span><span class="lbl">Passage ${i + 1} of ${n}</span> <b>${esc(DR_PASSAGES[i].title)}</b></span><button class="btn" data-dr="pnext" aria-label="Next passage">›</button></div>`;
+}
+function drPass(n) { const d = drS(); d.pi = ((d.pi || 0) + n + DR_PASSAGES.length) % DR_PASSAGES.length; DR.i = 0; DR.pass = null; DR._w = null; save(); renderDrills(); }
+function drTw(n) { DR.tw = ((DR.tw || 0) + n + DR_TWISTERS.length) % DR_TWISTERS.length; DR.twr = 0; drBody(); }
 function drMiniTimer() {
   const tm = DR.timer;
   return `<div class="drmini"><b id="drMiniT">${drFmt(tm.left)}</b><button class="btn solid" data-dr="tgo">${tm.run ? 'Pause' : 'Start'}</button><button class="btn" data-dr="treset">Reset</button></div>`;
@@ -290,6 +373,13 @@ RENDERERS.drills = renderDrills;
     if (a === 'focus') { const d = drS(); d.focus = !d.focus; save(); return renderDrills(); }
     if (a === 'paste') return drPaste();
     if (a === 'sample') { delete S.drill.doc; DR.i = 0; DR.pass = null; DR._w = null; save(); return renderDrills(); }
+    if (a === 'pnext') return drPass(1);
+    if (a === 'pprev') return drPass(-1);
+    if (a === 'twnext') return drTw(1);
+    if (a === 'twprev') return drTw(-1);
+    if (a === 'twrand') { DR.tw = Math.floor(Math.random() * DR_TWISTERS.length); DR.twr = 0; return drBody(); }
+    if (a === 'twgood') { DR.twr = (DR.twr || 0) + 1; if (DR.twr > 3) return drTw(1); drBody(); if (DR.twr === 3) setTimeout(() => { if (DR.twr === 3 && DR.drill === 'twist') drTw(1); }, 900); return; }
+    if (a === 'twmiss') { DR.twr = 0; return drBody(); }
     if (a === 'play') return drPlay();
     if (a === 'back') { DR.i -= 10; return drShow(); }
     if (a === 'fwd') { DR.i += 10; return drShow(); }
@@ -324,6 +414,7 @@ RENDERERS.drills = renderDrills;
       if (DR.tab === 'timer' || DR.tab === 'drills') return drTimerGo();
       if (DR.tab === 'test') return DR.test && !DR.test.end ? drTestStop() : !DR.test ? drTestStart() : null;
     }
+    if (DR.tab === 'drills' && DR.drill === 'twist' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return drTw(e.key === 'ArrowRight' ? 1 : -1); }
     if (DR.tab === 'speed') {
       if (e.key === 'ArrowLeft') { e.preventDefault(); DR.i -= 10; drShow(); }
       if (e.key === 'ArrowRight') { e.preventDefault(); DR.i += 10; drShow(); }
