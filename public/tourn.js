@@ -1,1 +1,371 @@
-RENDERERS.tourn = () => { $('#v-tourn').innerHTML = ''; };
+/* ---------------- Tournaments: rounds, results, standings, bracket, matchups and trends ---------------- */
+// Paste a tournament's entries and each round's pairings from Tabroom (copy the table, paste it here), click who
+// won, and Podium works out every team's record, the top teams, the elim bracket, who you might hit next and how
+// the tournament is going (aff and neg win rates, splits, upsets). Season shows your team across tournaments.
+VIEWS.push('tourn');
+const tu = ui.tourn = ui.tourn || { id: '', tab: 'rounds', who: '' };
+const TTABS = [['rounds', 'Rounds'], ['standings', 'Standings'], ['bracket', 'Bracket'], ['matchups', 'Matchups'], ['trends', 'Trends']];
+const tourns = () => (S.tourns = S.tourns || []);
+const tcur = () => tourns().find(t => t.id === tu.id);
+const tschool = (t, code) => { const e = (t.teams || []).find(x => x.code === code); return (e && e.school) || String(code).replace(/\s+\S+$/, ''); };
+const tElimName = n => ({ 2: 'Finals', 4: 'Semis', 8: 'Quarters', 16: 'Octos', 32: 'Doubles', 64: 'Triples' })[n] || n + 's';
+const tpct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
+
+/* --- reading what you paste from Tabroom --- */
+function tRows(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n').filter(l => l.trim());
+  return lines.map(l => (l.includes('\t') ? l.split('\t') : l.split(/\s{3,}| \| /)).map(c => c.trim()));
+}
+function tParseEntries(text) {
+  const rows = tRows(text); if (!rows.length) return [];
+  const h = rows[0].map(c => c.toLowerCase()), ci = h.findIndex(c => /^(code|entry code|team code)$/.test(c)), si = h.findIndex(c => /school|institution/.test(c));
+  const body = ci >= 0 ? rows.slice(1) : rows;
+  return body.map(r => ci >= 0 ? { code: r[ci] || '', school: si >= 0 ? r[si] || '' : '' } : r.length > 1 ? { school: r[0], code: r[r.length - 1] } : { code: r[0], school: '' })
+    .filter(e => e.code && !/^(code|status|drop|waitlist)$/i.test(e.code));
+}
+function tParsePairings(text) {
+  const rows = tRows(text); if (!rows.length) return [];
+  const h = rows[0].map(c => c.toLowerCase()), has = re => h.findIndex(c => re.test(c));
+  let ai = has(/^(aff|pro|gov|1ac|affirmative|proposition)/), ni = has(/^(neg|con|opp|negative|opposition)/), ji = has(/judge|panel|adjud/), ri = has(/^room|location/);
+  let body = rows.slice(1);
+  if (ai < 0 || ni < 0) { // no header row: "Aff  Neg  Judge  Room", or "Team A vs Team B"
+    body = rows; ai = 0; ni = 1; ji = 2; ri = 3;
+    if (rows.every(r => r.length === 1 && / vs?\.? /i.test(r[0]))) body = rows.map(r => r[0].split(/ vs?\.? /i).map(s => s.trim()));
+  }
+  const out = [];
+  for (const r of body) {
+    if (r.length < 2 && out.length) { out[out.length - 1].judge += (out[out.length - 1].judge ? ', ' : '') + r[0]; continue; } // a panel copied as extra lines
+    const aff = (r[ai] || '').replace(/\s*\((aff|neg|pro|con)\)\s*$/i, ''), neg = (r[ni] || '').replace(/\s*\((aff|neg|pro|con)\)\s*$/i, '');
+    if (!aff || !neg || /^bye$/i.test(aff)) continue;
+    out.push({ id: uid(), aff, neg, judge: ji >= 0 ? (r[ji] || '') : '', room: ri >= 0 ? (r[ri] || '') : '', win: '', ballots: '', spk: {} });
+  }
+  return out;
+}
+
+/* --- working it out --- */
+// Every team's prelim record, in order: wins, then speaks, then the wins of the teams they beat and lost to.
+function tStandings(t) {
+  const T = {};
+  const team = c => T[c] = T[c] || { code: c, school: tschool(t, c), w: 0, l: 0, aw: 0, al: 0, nw: 0, nl: 0, spk: 0, spkN: 0, opps: [], seq: '', ballots: 0 };
+  for (const e of t.teams || []) team(e.code);
+  for (const r of (t.rounds || []).filter(r => !r.elim)) for (const p of r.pairs) {
+    const a = team(p.aff), n = team(p.neg);
+    a.opps.push(p.neg); n.opps.push(p.aff);
+    if (p.spk && +p.spk.aff) { a.spk += +p.spk.aff; a.spkN++; } if (p.spk && +p.spk.neg) { n.spk += +p.spk.neg; n.spkN++; }
+    if (!p.win) { a.seq += '·'; n.seq += '·'; continue; }
+    const [wt, lt] = p.win === 'A' ? [a, n] : [n, a];
+    wt.w++; lt.l++; wt.seq += 'W'; lt.seq += 'L';
+    if (p.win === 'A') { a.aw++; n.nl++; } else { n.nw++; a.al++; }
+    const b = String(p.ballots || '').match(/(\d)\s*-\s*(\d)/); wt.ballots += b ? Math.max(+b[1], +b[2]) : 1; lt.ballots += b ? Math.min(+b[1], +b[2]) : 0;
+  }
+  const list = Object.values(T);
+  for (const x of list) x.ow = x.opps.reduce((s, o) => s + (T[o] ? T[o].w : 0), 0);
+  return list.sort((a, b) => b.w - a.w || b.ballots - a.ballots || b.spk - a.spk || b.ow - a.ow || a.code.localeCompare(b.code));
+}
+function tAutoBreak(st) {
+  const winning = st.filter(x => x.w > x.l).length; let n = 2;
+  while (n * 2 <= Math.min(64, winning)) n *= 2;
+  return st.length >= 2 ? n : 0;
+}
+const tBreak = (t, st) => +t.breakSize || tAutoBreak(st);
+function tSeedOrder(n) { let o = [1]; while (o.length < n) { const m = o.length * 2; o = o.flatMap(x => [x, m + 1 - x]); } return o; }
+// The bracket: seeds from the standings (kept once elims start), winners you click.
+function tBracket(t, st) {
+  const size = tBreak(t, st); if (!size) return null;
+  const b = t.bracket = t.bracket || { wins: {} };
+  const started = Object.keys(b.wins || {}).length > 0;
+  const seeds = started && b.seeds && b.size === size ? b.seeds : st.slice(0, size).map(x => x.code);
+  if (!started) { b.seeds = seeds; b.size = size; }
+  const rounds = []; let teams = tSeedOrder(size).map(s => seeds[s - 1] || null);
+  for (let r = 0; teams.length > 1; r++) {
+    const ms = [];
+    for (let i = 0; i < teams.length; i += 2) {
+      const a = teams[i], c = teams[i + 1], k = `${r}-${i / 2}`;
+      const win = !a ? c : !c ? a : b.wins[k] === a || b.wins[k] === c ? b.wins[k] : '';
+      ms.push({ k, a, c, win, sa: a ? seeds.indexOf(a) + 1 : 0, sc: c ? seeds.indexOf(c) + 1 : 0 });
+    }
+    rounds.push({ name: tElimName(teams.length), ms });
+    teams = ms.map(m => m.win || null);
+  }
+  return { size, seeds, rounds };
+}
+// Who a team could hit next: teams on the same record it hasn't debated, not from its school, sides that fit.
+function tNext(t, st, code) {
+  const me = st.find(x => x.code === code); if (!me) return [];
+  const mySide = me.aw + me.al > me.nw + me.nl ? 'N' : me.aw + me.al < me.nw + me.nl ? 'A' : '';
+  const ok = x => x.code !== code && !me.opps.includes(x.code) && x.school !== me.school;
+  let c = st.filter(x => ok(x) && x.w === me.w);
+  if (c.length < 3) c = c.concat(st.filter(x => ok(x) && Math.abs(x.w - me.w) === 1));
+  return c.map(x => {
+    const xs = x.aw + x.al > x.nw + x.nl ? 'N' : x.aw + x.al < x.nw + x.nl ? 'A' : '';
+    const fits = !mySide || !xs || xs !== mySide;
+    return { ...x, fits, score: (x.w === me.w ? 0 : 10) + (fits ? 0 : 5) + Math.abs((x.spk / (x.spkN || 1)) - (me.spk / (me.spkN || 1))) / 10 };
+  }).sort((a, b) => a.score - b.score).slice(0, 8).map(x => ({ ...x, side: mySide }));
+}
+
+/* --- drawing it --- */
+function renderTourn() {
+  const v = $('#v-tourn'), list = tourns();
+  if (tu.id && tu.id !== 'season' && !tcur()) tu.id = '';
+  if (!tu.id && list.length) tu.id = list[0].id;
+  const t = tcur(), season = tu.id === 'season';
+  v.innerHTML = `<header class="vh"><div><div class="lbl">Results, standings, bracket and trends</div><h1>Tournaments</h1></div>
+      <div class="row"><button class="btn solid" data-tn="new">New tournament</button></div></header>
+    <div class="tnlist" role="tablist">${list.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}" data-tnopen="${x.id}">${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
+      ${list.length ? `<button class="chip ${season ? 'on' : ''}" data-tnopen="season">Season</button>` : ''}</div>
+    <div id="tnBody">${season ? tSeasonHTML() : t ? tBodyHTML(t) : `<div class="empty">Make a tournament, then paste its entries and pairings from Tabroom (select the table, copy, paste).
+      Click who won each round and Podium works out the records, top teams, bracket and who you might hit next.</div>`}</div>`;
+}
+function tBodyHTML(t) {
+  const st = tStandings(t), me = st.find(x => x.code === t.me), done = (t.rounds || []).filter(r => !r.elim).length;
+  const schools = new Set(st.map(x => x.school)).size;
+  return `<div class="tnhead">
+      <div class="tnstat"><b>${st.length}</b><span>entries</span></div>
+      <div class="tnstat"><b>${schools}</b><span>schools</span></div>
+      <div class="tnstat"><b>${done}</b><span>prelims</span></div>
+      ${me ? `<div class="tnstat me"><b>${me.w}–${me.l}</b><span>${esc(t.me)} · ${ordinal(st.indexOf(me) + 1)}</span></div>` : ''}
+      <span class="grow"></span>
+      <button class="link" data-tn="entries">Entries (${(t.teams || []).length})</button>
+      <button class="link" data-tn="edit">Details</button>
+    </div>
+    ${seg('tntab', TTABS, tu.tab)}
+    <div class="tnpane">${tu.tab === 'standings' ? tStandHTML(t, st) : tu.tab === 'bracket' ? tBracketHTML(t, st) : tu.tab === 'matchups' ? tMatchHTML(t, st) : tu.tab === 'trends' ? tTrendHTML(t, st) : tRoundsHTML(t)}</div>`;
+}
+const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+const tTeam = (t, c) => `<span class="tnteam ${c === t.me ? 'me' : ''}">${esc(c)}</span>`;
+function tFlowFor(t, r, p) {
+  if (!t.me || (p.aff !== t.me && p.neg !== t.me)) return null;
+  const rn = String(r.name).replace(/^r(ound)?\s*/i, '').toLowerCase(), opp = p.aff === t.me ? p.neg : p.aff;
+  return (S.flows || []).find(f => (f.tournament || '').toLowerCase() === t.name.toLowerCase() && (String(f.round || '').replace(/^r(ound)?\s*/i, '').toLowerCase() === rn || (opp && (f.opp || '').toLowerCase().includes(opp.toLowerCase()))));
+}
+function tRoundsHTML(t) {
+  const rs = t.rounds || [];
+  return `<div class="row tnadd"><button class="btn" data-tn="paste">Paste pairings</button><button class="btn" data-tn="addround">Add a round by hand</button>
+      <span class="note">On Tabroom: open the round’s pairings, select the table (headers too), copy, and paste here.</span></div>
+    ${rs.length ? '' : '<div class="empty">No rounds yet.</div>'}
+    ${rs.slice().reverse().map(r => `<div class="tnround" data-tr="${r.id}">
+      <div class="tnrh"><b>${esc(r.name)}</b>${r.elim ? '<span class="chip on">elim</span>' : ''}<span class="lbl">${r.pairs.filter(p => p.win).length}/${r.pairs.length} decided</span>
+        <span class="grow"></span><button class="link" data-tn="addpair">+ Pairing</button><button class="link" data-tn="rmround">Delete round</button></div>
+      <table class="tntab"><thead><tr><th>Aff</th><th>Neg</th><th>Judge</th><th>Room</th><th>Winner</th><th>Ballots</th><th>Speaks A / N</th><th></th></tr></thead><tbody>
+      ${r.pairs.map(p => { const fl = tFlowFor(t, r, p); return `<tr data-tp="${p.id}" class="${p.aff === t.me || p.neg === t.me ? 'mine' : ''}">
+        <td>${tTeam(t, p.aff)}</td><td>${tTeam(t, p.neg)}</td><td>${esc(p.judge)}</td><td>${esc(p.room)}</td>
+        <td><div class="tnwin"><button class="${p.win === 'A' ? 'on' : ''}" data-tw="A" title="${esc(p.aff)} won">Aff</button><button class="${p.win === 'N' ? 'on' : ''}" data-tw="N" title="${esc(p.neg)} won">Neg</button></div></td>
+        <td><input class="tnin" data-tf="ballots" value="${esc(p.ballots || '')}" placeholder="2-1" aria-label="Ballots"></td>
+        <td><input class="tnin" data-tf="sa" value="${esc((p.spk || {}).aff || '')}" placeholder="–" aria-label="Aff speaks"> <input class="tnin" data-tf="sn" value="${esc((p.spk || {}).neg || '')}" placeholder="–" aria-label="Neg speaks"></td>
+        <td>${fl ? `<button class="link" data-tnflow="${fl.id}">flow</button>` : ''}<button class="link tnx" data-tn="rmpair" aria-label="Remove pairing">×</button></td></tr>`; }).join('')}
+      </tbody></table></div>`).join('')}`;
+}
+function tStandHTML(t, st) {
+  const br = tBreak(t, st);
+  return `<p class="note">Ranked by wins, then ballots, then speaks, then opponents’ wins. The line is the break (${br ? br + ' teams' : 'not enough results yet'}).</p>
+    <table class="tntab tnstand"><thead><tr><th>#</th><th>Team</th><th>School</th><th>Record</th><th>Rounds</th><th>Aff</th><th>Neg</th><th>Speaks</th><th>Opp wins</th></tr></thead><tbody>
+    ${st.map((x, i) => `<tr class="${x.code === t.me ? 'mine' : ''} ${i === br - 1 ? 'tnbreak' : ''} ${i < 8 && x.w ? 'top' : ''}">
+      <td>${i + 1}</td><td>${tTeam(t, x.code)}</td><td>${esc(x.school)}</td><td><b>${x.w}–${x.l}</b></td><td class="tnseq">${x.seq.split('').map(c => `<i class="${c}">${c}</i>`).join('')}</td>
+      <td>${x.aw}–${x.al}</td><td>${x.nw}–${x.nl}</td><td>${x.spkN ? Math.round(x.spk * 10) / 10 : '–'}</td><td>${x.ow}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+function tBracketHTML(t, st) {
+  const b = tBracket(t, st);
+  if (!b) return '<div class="empty">The bracket appears once there are results.</div>';
+  const sizes = [2, 4, 8, 16, 32, 64].filter(n => n <= Math.max(2, st.length));
+  return `<div class="row"><label class="lbl">Break <select id="tnBreak"><option value="">Auto (${tAutoBreak(st)})</option>${sizes.map(n => `<option value="${n}" ${+t.breakSize === n ? 'selected' : ''}>${n}: ${tElimName(n)}</option>`).join('')}</select></label>
+      <span class="note">Seeds come from the standings. Click the team that won each elim to move it on.${Object.keys(t.bracket.wins || {}).length ? ' <button class="link" data-tn="reseed">Clear elim results and reseed</button>' : ''}</span></div>
+    <div class="tnbr">${b.rounds.map((r, ri) => `<div class="tnbcol"><div class="lbl">${r.name}</div>${r.ms.map(m => `<div class="tnm">
+      ${[['a', m.a, m.sa], ['c', m.c, m.sc]].map(([s, c, sd]) => c ? `<button class="tnbt ${m.win === c ? 'won' : m.win ? 'lost' : ''} ${c === t.me ? 'me' : ''}" data-tb="${m.k}" data-tc="${esc(c)}"><span class="sd">${sd}</span>${esc(c)}</button>`
+        : `<div class="tnbt empty">${ri === 0 ? 'bye' : '–'}</div>`).join('')}</div>`).join('')}</div>`).join('')}
+      <div class="tnbcol"><div class="lbl">Champion</div><div class="tnm">${(() => { const f = b.rounds[b.rounds.length - 1].ms[0]; return f.win ? `<div class="tnbt won champ">${esc(f.win)}</div>` : '<div class="tnbt empty">–</div>'; })()}</div></div></div>`;
+}
+function tMatchHTML(t, st) {
+  const who = tu.who && st.some(x => x.code === tu.who) ? tu.who : t.me || (st[0] && st[0].code) || '';
+  const me = st.find(x => x.code === who);
+  if (!me) return '<div class="empty">Add entries or pairings first.</div>';
+  const nx = tNext(t, st, who), b = tBracket(t, st), seed = b ? b.seeds.indexOf(who) + 1 : 0;
+  // the elim path if the higher seed wins every round
+  const path = [];
+  if (seed) {
+    let teams = tSeedOrder(b.size);
+    while (teams.length > 1) {
+      const i = teams.indexOf(seed), opp = teams[i ^ 1];
+      path.push([tElimName(teams.length), opp, b.seeds[opp - 1]]);
+      const nt = []; for (let k = 0; k < teams.length; k += 2) nt.push(Math.min(teams[k], teams[k + 1])); teams = nt;
+      if (!teams.includes(seed)) break;
+    }
+  }
+  const h2h = [];
+  for (const r of t.rounds || []) for (const p of r.pairs) if (p.aff === who || p.neg === who) h2h.push([r.name, p.aff === who ? 'Aff' : 'Neg', p.aff === who ? p.neg : p.aff, p.win ? ((p.win === 'A') === (p.aff === who) ? 'W' : 'L') : '·', p.judge, p.ballots]);
+  return `<div class="row"><label class="lbl">Team <select id="tnWho">${st.map(x => `<option ${x.code === who ? 'selected' : ''}>${esc(x.code)}</option>`).join('')}</select></label>
+      <span class="note">${esc(who)} is ${me.w}–${me.l}, ${ordinal(st.indexOf(me) + 1)} of ${st.length}${me.spkN ? `, ${Math.round(me.spk * 10) / 10} speaks` : ''}.</span></div>
+    <div class="tngrid">
+    <div class="tncardx"><div class="lbl">Likely next prelim opponents</div>
+      <p class="note">Power-matched: same record, not debated yet, not from ${esc(me.school)}${nx[0] && nx[0].side ? `. You’re likely <b>${nx[0].side === 'A' ? 'aff' : 'neg'}</b> (you’ve had more ${nx[0].side === 'A' ? 'neg' : 'aff'} rounds)` : ''}.</p>
+      ${nx.length ? `<table class="tntab"><tbody>${nx.map(x => `<tr><td>${tTeam(t, x.code)}</td><td>${x.w}–${x.l}</td><td class="tnseq">${x.seq.split('').map(c => `<i class="${c}">${c}</i>`).join('')}</td><td>${x.spkN ? Math.round(x.spk / x.spkN * 10) / 10 + ' avg' : ''}</td><td>${x.fits ? '' : '<span class="lbl">side clash</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No one left on that record.</div>'}</div>
+    <div class="tncardx"><div class="lbl">Elim path</div>
+      ${seed ? `<p class="note">${esc(who)} would be the ${ordinal(seed)} seed of ${b.size}. If the higher seed wins every round:</p>
+        <table class="tntab"><tbody>${path.map(([n, s, c]) => `<tr><td>${n}</td><td>${s}</td><td>${c ? tTeam(t, c) : 'bye'}</td><td>${c ? (() => { const x = st.find(y => y.code === c); return x ? x.w + '–' + x.l : ''; })() : ''}</td></tr>`).join('')}</tbody></table>`
+        : `<p class="note">${esc(who)} isn’t in the break right now${b ? ` (top ${b.size}; the last team in is ${b.seeds[b.size - 1] ? esc(b.seeds[b.size - 1]) + ' at ' + (st[b.size - 1].w + '–' + st[b.size - 1].l) : '–'})` : ''}.</p>`}</div>
+    <div class="tncardx wide"><div class="lbl">${esc(who)}’s rounds</div>
+      ${h2h.length ? `<table class="tntab"><thead><tr><th>Round</th><th>Side</th><th>Opponent</th><th></th><th>Judge</th><th>Ballots</th></tr></thead><tbody>${h2h.map(([r, s, o, w, j, bl]) => `<tr><td>${esc(r)}</td><td>${s}</td><td>${tTeam(t, o)}</td><td class="tnseq"><i class="${w}">${w}</i></td><td>${esc(j)}</td><td>${esc(bl || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No rounds yet.</div>'}</div>
+    </div>`;
+}
+const tBar = (label, val, max, txt) => `<div class="tnbar"><span>${label}</span><i style="width:${max ? Math.round(100 * val / max) : 0}%"></i><b>${txt != null ? txt : val}</b></div>`;
+function tTrendHTML(t, st) {
+  const pre = (t.rounds || []).filter(r => !r.elim), all = pre.flatMap(r => r.pairs).filter(p => p.win);
+  const affW = all.filter(p => p.win === 'A').length;
+  const splits = all.filter(p => /^\s*(\d)\s*-\s*(\d)/.test(p.ballots || '') && Math.min(...p.ballots.match(/\d/g).map(Number)) > 0).length;
+  const dist = {}; for (const x of st) { const k = `${x.w}–${x.l}`; dist[k] = (dist[k] || 0) + 1; }
+  const distK = Object.keys(dist).sort((a, b) => parseInt(b) - parseInt(a)), dmax = Math.max(1, ...Object.values(dist));
+  const sch = {}; for (const x of st) { const s = sch[x.school] = sch[x.school] || { n: 0, w: 0, l: 0 }; s.n++; s.w += x.w; s.l += x.l; }
+  const schL = Object.entries(sch).filter(([, s]) => s.w + s.l).sort((a, b) => b[1].w / (b[1].w + b[1].l) - a[1].w / (a[1].w + a[1].l) || b[1].w - a[1].w).slice(0, 10);
+  const b = tBracket(t, st), elimMs = b ? b.rounds.flatMap(r => r.ms).filter(m => m.a && m.c && m.win) : [];
+  const upsets = elimMs.filter(m => (m.win === m.a ? m.sa : m.sc) > (m.win === m.a ? m.sc : m.sa));
+  const spkR = pre.map(r => { const v = r.pairs.flatMap(p => [+(p.spk || {}).aff, +(p.spk || {}).neg]).filter(x => x > 0); return [r.name, v.length ? v.reduce((a, c) => a + c, 0) / v.length : 0]; }).filter(x => x[1]);
+  const sMin = Math.min(...spkR.map(x => x[1])), sMax = Math.max(...spkR.map(x => x[1]));
+  return `<div class="tngrid">
+    <div class="tncardx"><div class="lbl">Side bias</div>
+      ${all.length ? `${tBar('Aff', affW, all.length, tpct(affW, all.length))}${tBar('Neg', all.length - affW, all.length, tpct(all.length - affW, all.length))}
+      <p class="note">${all.length} decided prelims${splits ? `; ${splits} on a split panel (${tpct(splits, all.length)})` : ''}.</p>` : '<div class="empty">No results yet.</div>'}
+      ${pre.length > 1 ? `<div class="lbl">Aff wins by round</div>${pre.map(r => { const d = r.pairs.filter(p => p.win), a = d.filter(p => p.win === 'A').length; return d.length ? tBar(esc(r.name), a, d.length, tpct(a, d.length)) : ''; }).join('')}` : ''}</div>
+    <div class="tncardx"><div class="lbl">Records</div>
+      ${distK.map(k => tBar(k, dist[k], dmax, dist[k] + (dist[k] === 1 ? ' team' : ' teams'))).join('')}
+      ${b ? `<p class="note">To break into ${tElimName(b.size).toLowerCase()} (${b.size}) you need about ${st[b.size - 1] ? st[b.size - 1].w + '–' + st[b.size - 1].l : '–'}.</p>` : ''}</div>
+    <div class="tncardx"><div class="lbl">Top schools</div>
+      ${schL.map(([n, s]) => tBar(esc(n), s.w, Math.max(...schL.map(x => x[1].w + x[1].l)), `${s.w}–${s.l} · ${s.n} team${s.n === 1 ? '' : 's'}`)).join('') || '<div class="empty">No results yet.</div>'}</div>
+    <div class="tncardx"><div class="lbl">Elims</div>
+      ${elimMs.length ? `<p>${tpct(elimMs.length - upsets.length, elimMs.length)} of decided elims went to the higher seed.</p>${upsets.map(m => `<p class="note">Upset: ${esc(m.win)} (${m.win === m.a ? m.sa : m.sc}) beat ${esc(m.win === m.a ? m.c : m.a)} (${m.win === m.a ? m.sc : m.sa}).</p>`).join('')}` : '<div class="empty">No elim results yet.</div>'}
+      ${spkR.length > 1 ? `<div class="lbl">Average speaks by round</div>${spkR.map(([n, v]) => tBar(esc(n), v - sMin + 0.1, sMax - sMin + 0.1, Math.round(v * 10) / 10)).join('')}` : ''}</div>
+    </div>`;
+}
+// Season: your team in every tournament: record by side, judge and opponent, speaks, and the positions on your flows.
+function tSeasonHTML() {
+  const rows = [];
+  for (const t of tourns()) {
+    if (!t.me) continue;
+    for (const r of t.rounds || []) for (const p of r.pairs) if ((p.aff === t.me || p.neg === t.me) && p.win) {
+      const aff = p.aff === t.me, won = (p.win === 'A') === aff, fl = tFlowFor(t, r, p);
+      rows.push({ t: t.name, r: r.name, elim: r.elim, side: aff ? 'Aff' : 'Neg', opp: aff ? p.neg : p.aff, oschool: tschool(t, aff ? p.neg : p.aff), judge: p.judge, won, spk: +(p.spk || {})[aff ? 'aff' : 'neg'] || 0,
+        pos: fl ? (fl.sheets || []).filter(s => s.side !== fl.side && !/^case$/i.test(s.name || '')).map(s => s.name).filter(Boolean) : [] });
+    }
+    // elims decided on the bracket page
+    const hasElimRounds = (t.rounds || []).some(r => r.elim && r.pairs.some(p => p.win && (p.aff === t.me || p.neg === t.me)));
+    const b = !hasElimRounds && t.bracket && Object.keys(t.bracket.wins || {}).length ? tBracket(t, tStandings(t)) : null;
+    if (b) for (const r of b.rounds) for (const m of r.ms) if (m.win && m.a && m.c && (m.a === t.me || m.c === t.me)) {
+      const opp = m.a === t.me ? m.c : m.a;
+      rows.push({ t: t.name, r: r.name, elim: true, side: 'Elim', opp, oschool: tschool(t, opp), judge: '', won: m.win === t.me, spk: 0, pos: [] });
+    }
+  }
+  if (!rows.length) return '<div class="empty">Set your team’s code in each tournament (Details) and enter results; your season shows up here.</div>';
+  const rec = xs => { const w = xs.filter(x => x.won).length; return [w, xs.length - w]; };
+  const group = (key, min = 1) => { const g = {}; for (const x of rows) for (const k of [].concat(key(x))) if (k) (g[k] = g[k] || []).push(x); return Object.entries(g).filter(([, v]) => v.length >= min).sort((a, b) => b[1].length - a[1].length); };
+  const tbl = (title, g, note) => `<div class="tncardx"><div class="lbl">${title}</div>${note ? `<p class="note">${note}</p>` : ''}${g.length ? `<table class="tntab"><tbody>${g.slice(0, 12).map(([k, v]) => { const [w, l] = rec(v); return `<tr><td>${esc(k)}</td><td><b>${w}–${l}</b></td><td>${tpct(w, w + l)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Not enough rounds yet.</div>'}</div>`;
+  const [w, l] = rec(rows), byT = group(x => x.t), spk = byT.map(([k, v]) => [k, v.filter(x => x.spk && !x.elim).reduce((a, x) => a + x.spk, 0) / (v.filter(x => x.spk && !x.elim).length || 1)]).filter(x => x[1] > 1).reverse();
+  return `<div class="tnhead"><div class="tnstat me"><b>${w}–${l}</b><span>season · ${tpct(w, w + l)}</span></div>
+      <div class="tnstat"><b>${rec(rows.filter(x => x.side === 'Aff')).join('–')}</b><span>aff</span></div>
+      <div class="tnstat"><b>${rec(rows.filter(x => x.side === 'Neg')).join('–')}</b><span>neg</span></div>
+      <div class="tnstat"><b>${rec(rows.filter(x => x.elim)).join('–')}</b><span>elims</span></div>
+      <div class="tnstat"><b>${byT.length}</b><span>tournaments</span></div></div>
+    <div class="tngrid">
+      ${tbl('By tournament', byT)}
+      ${tbl('Judges you’ve had more than once', group(x => x.judge, 2))}
+      ${tbl('Schools you’ve debated', group(x => x.oschool))}
+      ${tbl('Positions on your flows', group(x => x.pos), 'From the sheets on flows linked to your rounds (same tournament name and round).')}
+      ${spk.length > 1 ? `<div class="tncardx"><div class="lbl">Average speaks by tournament</div>${(() => { const mn = Math.min(...spk.map(x => x[1])), mx = Math.max(...spk.map(x => x[1])); return spk.map(([k, v]) => tBar(esc(k), v - mn + 0.1, mx - mn + 0.1, Math.round(v * 10) / 10)).join(''); })()}</div>` : ''}
+    </div>`;
+}
+
+/* --- editing --- */
+function tEdit(t) {
+  const isNew = !t, d = t || { name: '', date: today(), me: (S.settings || {}).myTeam || '', breakSize: '' };
+  openDrawer(`<div class="lbl">${isNew ? 'New tournament' : 'Tournament'}</div><h2>${isNew ? 'Add a tournament' : esc(d.name)}</h2>
+    <form id="tnForm" autocomplete="off">
+      <label><span class="lbl">Name</span><input name="name" value="${esc(d.name)}" placeholder="e.g. Glenbrooks" required></label>
+      <label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label>
+      <label><span class="lbl">Your team’s code (as Tabroom writes it)</span><input name="me" value="${esc(d.me || '')}" placeholder="e.g. Lincoln HP"></label>
+      <div class="actions"><button class="btn solid">${isNew ? 'Add' : 'Save'}</button>${isNew ? '' : '<button type="button" class="btn" data-tn="deltourn">Delete tournament</button>'}</div>
+    </form>`, 'tourn');
+  $('#tnForm').onsubmit = e => {
+    e.preventDefault(); const f = e.target, vals = { name: f.name.value.trim(), date: f.date.value, me: f.me.value.trim() };
+    if (!vals.name) return;
+    S.settings = S.settings || {}; if (vals.me) S.settings.myTeam = vals.me;
+    if (isNew) { const nt = { id: uid(), teams: [], rounds: [], bracket: { wins: {} }, ...vals }; tourns().unshift(nt); tu.id = nt.id; tu.tab = 'rounds'; }
+    else Object.assign(t, vals);
+    save(); closeDrawer(); renderTourn();
+  };
+}
+function tPasteEntries(t) {
+  openDrawer(`<div class="lbl">${esc(t.name)}</div><h2>Entries</h2>
+    <p class="note">On Tabroom, open the event’s entries (Fields), select the table with its header row, copy and paste it here. Or type one team code per line.</p>
+    <textarea id="tnEnt" rows="14" style="width:100%" placeholder="School&#9;Location&#9;Entry&#9;Code"></textarea>
+    <div class="actions"><button class="btn solid" id="tnEntGo">Add these teams</button></div>
+    <div class="lbl">${(t.teams || []).length} teams</div><p class="note tnents">${(t.teams || []).map(e => esc(e.code)).join(' · ')}</p>`, 'tourn');
+  $('#tnEntGo').onclick = () => {
+    const add = tParseEntries($('#tnEnt').value); if (!add.length) return toast('No teams found in that');
+    let n = 0; for (const e of add) { const x = t.teams.find(y => y.code === e.code); if (x) { if (e.school) x.school = e.school; } else { t.teams.push(e); n++; } }
+    save(); closeDrawer(); renderTourn(); toast(`Added ${n} team${n === 1 ? '' : 's'}${add.length > n ? `, updated ${add.length - n}` : ''}`);
+  };
+}
+function tPastePairings(t, manual) {
+  const pre = (t.rounds || []).filter(r => !r.elim).length;
+  openDrawer(`<div class="lbl">${esc(t.name)}</div><h2>${manual ? 'Add a round' : 'Paste pairings'}</h2>
+    <div class="row2"><label><span class="lbl">Round</span><input id="tnRName" value="Round ${pre + 1}"></label>
+      <label><span class="lbl">Kind</span>${seg('tnkind', [['pre', 'Prelim'], ['elim', 'Elim']], 'pre')}</label></div>
+    ${manual ? '<p class="note">One debate per line: aff, then neg, with a tab or “vs” between them; add the judge after another tab if you like.</p>'
+      : '<p class="note">On Tabroom, open the round’s pairings, select the table with its header row (Aff, Neg, Judge, Room), copy and paste it here.</p>'}
+    <textarea id="tnPair" rows="14" style="width:100%" placeholder="${manual ? 'Lincoln HP vs Westwood AB' : 'Aff&#9;Neg&#9;Judge&#9;Room'}"></textarea>
+    <div class="actions"><button class="btn solid" id="tnPairGo">Add the round</button></div>`, 'tourn');
+  setTimeout(() => $('#tnPair').focus());
+  $('#tnPairGo').onclick = () => {
+    const pairs = tParsePairings($('#tnPair').value); if (!pairs.length && !manual) return toast('No pairings found. Include the header row (Aff, Neg, …).', 5000);
+    const elim = segVal($('[data-seg=tnkind]')) === 'elim';
+    t.rounds.push({ id: uid(), name: $('#tnRName').value.trim() || `Round ${pre + 1}`, elim, pairs });
+    for (const p of pairs) for (const c of [p.aff, p.neg]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
+    save(); closeDrawer(); tu.tab = 'rounds'; renderTourn(); toast(`${pairs.length} debate${pairs.length === 1 ? '' : 's'} added`);
+  };
+}
+function tAddPair(t, r) {
+  const aff = prompt('Aff team code'); if (!aff) return; const neg = prompt('Neg team code'); if (!neg) return;
+  r.pairs.push({ id: uid(), aff: aff.trim(), neg: neg.trim(), judge: '', room: '', win: '', ballots: '', spk: {} });
+  for (const c of [aff.trim(), neg.trim()]) if (!t.teams.some(e => e.code === c)) t.teams.push({ code: c, school: '' });
+  save(); renderTourn();
+}
+const tKeep = () => ({ y: $('#v-tourn').scrollTop });
+function tRepaint() { const k = tKeep(); renderTourn(); $('#v-tourn').scrollTop = k.y; }
+
+document.addEventListener('click', e => {
+  if (ui.view !== 'tourn' && !e.target.closest('#drawer')) return;
+  const o = e.target.closest('[data-tnopen]'); if (o) { tu.id = o.dataset.tnopen; return renderTourn(); }
+  const sb = e.target.closest('[data-seg="tntab"] button'); if (sb) { tu.tab = sb.dataset.v; return tRepaint(); }
+  const fl = e.target.closest('[data-tnflow]'); if (fl) { ui.flowId = fl.dataset.tnflow; ui.sheetId = null; return go('flow'); }
+  const t = tcur();
+  const w = e.target.closest('[data-tw]');
+  if (w && t) { const r = t.rounds.find(x => x.id === w.closest('[data-tr]').dataset.tr), p = r.pairs.find(x => x.id === w.closest('[data-tp]').dataset.tp); p.win = p.win === w.dataset.tw ? '' : w.dataset.tw; save(); return tRepaint(); }
+  const bt = e.target.closest('[data-tb]');
+  if (bt && t) { const b = t.bracket; b.wins[bt.dataset.tb] = b.wins[bt.dataset.tb] === bt.dataset.tc ? undefined : bt.dataset.tc; if (!b.wins[bt.dataset.tb]) delete b.wins[bt.dataset.tb];
+    // a changed result clears the later rounds it fed
+    const [r0] = bt.dataset.tb.split('-').map(Number); for (const k of Object.keys(b.wins)) { const [rr, ii] = k.split('-').map(Number); if (rr > r0 && !tBracket(t, tStandings(t)).rounds[rr].ms[ii].win) delete b.wins[k]; }
+    save(); return tRepaint(); }
+  const a = e.target.closest('[data-tn]'); if (!a) return;
+  const act = a.dataset.tn;
+  if (act === 'new') return tEdit();
+  if (!t) return;
+  if (act === 'edit') return tEdit(t);
+  if (act === 'deltourn') { if (!confirm(`Delete ${t.name} and its results?`)) return; S.tourns = tourns().filter(x => x !== t); tu.id = ''; save(); closeDrawer(); return renderTourn(); }
+  if (act === 'entries') return tPasteEntries(t);
+  if (act === 'paste') return tPastePairings(t, false);
+  if (act === 'addround') return tPastePairings(t, true);
+  if (act === 'reseed') { if (confirm('Clear the elim results and seed the bracket from the standings again?')) { t.bracket = { wins: {} }; save(); tRepaint(); } return; }
+  const rEl = a.closest('[data-tr]'), r = rEl && t.rounds.find(x => x.id === rEl.dataset.tr); if (!r) return;
+  if (act === 'addpair') return tAddPair(t, r);
+  if (act === 'rmround') { if (r.pairs.some(p => p.win) && !confirm(`Delete ${r.name} and its results?`)) return; t.rounds = t.rounds.filter(x => x !== r); save(); return tRepaint(); }
+  if (act === 'rmpair') { r.pairs = r.pairs.filter(p => p.id !== a.closest('[data-tp]').dataset.tp); save(); return tRepaint(); }
+});
+document.addEventListener('change', e => {
+  if (ui.view !== 'tourn') return; const t = tcur();
+  if (e.target.id === 'tnBreak' && t) { t.breakSize = e.target.value; t.bracket = { wins: {} }; save(); return tRepaint(); }
+  if (e.target.id === 'tnWho') { tu.who = e.target.value; return tRepaint(); }
+  const f = e.target.dataset && e.target.dataset.tf; if (!f || !t) return;
+  const r = t.rounds.find(x => x.id === e.target.closest('[data-tr]').dataset.tr), p = r.pairs.find(x => x.id === e.target.closest('[data-tp]').dataset.tp);
+  if (f === 'ballots') p.ballots = e.target.value.trim();
+  if (f === 'sa' || f === 'sn') { p.spk = p.spk || {}; p.spk[f === 'sa' ? 'aff' : 'neg'] = e.target.value.trim(); }
+  save();
+});
+RENDERERS.tourn = renderTourn;

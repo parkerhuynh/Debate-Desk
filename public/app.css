@@ -869,3 +869,56 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .cutout{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 30px;max-width:900px}
 .cutout #cutFile{flex:1;min-width:240px;border:1px solid var(--fg);padding:7px 10px;background:var(--bg);color:var(--fg);font:13px var(--sans,inherit)}
 .cutout select{max-width:260px}
+/* Tournaments */
+.tnlist{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tnlist .chip .lbl{margin-left:4px;opacity:.6}
+.tnhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tnstat{border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);padding:8px 14px;display:flex;flex-direction:column;min-width:90px}
+.tnstat b{font-size:22px;font-variant-numeric:tabular-nums}
+.tnstat span{font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;opacity:.6}
+.tnstat.me{border-color:var(--accent,#0a84ff)}
+.tnhead .grow{flex:1}
+.tnpane{margin-top:12px}
+.tnadd{gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.tnround{border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);padding:10px 12px;margin-bottom:12px}
+.tnrh{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.tnrh .grow{flex:1}
+.tntab{width:100%;border-collapse:collapse;font-size:13px}
+.tntab th{font:10px var(--mono);text-transform:uppercase;letter-spacing:.06em;opacity:.6;text-align:left;padding:4px 6px;border-bottom:1px solid color-mix(in srgb,var(--fg) 25%,transparent)}
+.tntab td{padding:5px 6px;border-bottom:1px solid color-mix(in srgb,var(--fg) 8%,transparent);vertical-align:middle}
+.tntab tr.mine td{background:color-mix(in srgb,var(--accent,#0a84ff) 10%,transparent)}
+.tnteam.me{font-weight:700;color:var(--accent,#0a84ff)}
+.tnin{width:54px;padding:3px 5px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);background:var(--bg);color:var(--fg);font:12px var(--mono)}
+.tnwin{display:inline-flex;border:1px solid var(--fg)}
+.tnwin button{padding:3px 8px;font:10px var(--mono);text-transform:uppercase;background:var(--bg);color:var(--fg);border:0}
+.tnwin button+button{border-left:1px solid var(--fg)}
+.tnwin button.on{background:var(--fg);color:var(--bg)}
+.tnx{margin-left:6px}
+.tnstand tr.tnbreak td{border-bottom:2px solid var(--fg)}
+.tnstand tr.top td:first-child{font-weight:700}
+.tnseq i{font:11px var(--mono);font-style:normal;display:inline-block;width:14px;text-align:center}
+.tnseq i.W{color:var(--aff,#2a9d5c);font-weight:700}
+.tnseq i.L{color:var(--neg,#d0453b)}
+.tnseq i.·{opacity:.4}
+.tnbr{display:flex;gap:18px;overflow-x:auto;padding:10px 0 20px}
+.tnbcol{display:flex;flex-direction:column;justify-content:space-around;gap:10px;min-width:170px}
+.tnm{display:flex;flex-direction:column;border:1px solid color-mix(in srgb,var(--fg) 30%,transparent)}
+.tnbt{display:flex;gap:6px;align-items:center;padding:5px 8px;font-size:13px;text-align:left;background:var(--bg);color:var(--fg);border:0;cursor:pointer}
+.tnbt+.tnbt{border-top:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+.tnbt .sd{font:10px var(--mono);opacity:.5;min-width:16px}
+.tnbt.won{font-weight:700}
+.tnbt.lost{opacity:.4;text-decoration:line-through}
+.tnbt.me{color:var(--accent,#0a84ff)}
+.tnbt.empty{opacity:.4;cursor:default;font:11px var(--mono)}
+.tnbt.champ{background:var(--fg);color:var(--bg)}
+.tngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;margin-top:10px}
+.tncardx{border:1px solid color-mix(in srgb,var(--fg) 20%,transparent);padding:12px 14px}
+.tncardx.wide{grid-column:1/-1}
+.tncardx>.lbl{margin-bottom:8px}
+.tnbar{display:grid;grid-template-columns:minmax(70px,140px) 1fr auto;gap:8px;align-items:center;font-size:12px;margin:3px 0}
+.tnbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tnbar i{display:block;height:10px;background:var(--fg);opacity:.75;min-width:2px}
+.tnbar b{font:11px var(--mono);white-space:nowrap}
+.tnents{max-height:160px;overflow:auto}
+.tnlist .chip{border:1px solid color-mix(in srgb,var(--fg) 30%,transparent);padding:5px 12px;background:var(--bg);color:var(--fg);font-size:13px}
+.tnlist .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
