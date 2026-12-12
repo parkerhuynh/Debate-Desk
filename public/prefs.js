@@ -224,7 +224,7 @@ function renderPrefs() {
   if (!pu.id) pu.id = list.length ? list[0].id : 'db';
   const s = pfCur(), db = pu.id === 'db';
   v.innerHTML = `<header class="vh"><div><div class="lbl">Rank the judges at each tournament</div><h1>Judge prefs</h1></div>
-      <div class="row"><button class="btn" data-pf="defaults">Defaults</button><button class="btn solid" data-pf="new">New pref sheet</button></div></header>
+      <div class="row">${list.length ? '<button class="btn" data-pf="managesheets">Delete sheets</button>' : ''}<button class="btn" data-pf="defaults">Defaults</button><button class="btn solid" data-pf="new">New pref sheet</button></div></header>
     <div class="tnlist" role="tablist">${list.map(x => `<button class="chip ${x.id === pu.id ? 'on' : ''}" data-pfopen="${x.id}">${esc(x.name || 'Untitled')}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
       <button class="chip ${db ? 'on' : ''}" data-pfopen="db">All judges</button></div>
     <div id="pfBody">${db ? pfDbHTML() : s ? pfSheetHTML(s) : ''}</div>`;
@@ -245,6 +245,7 @@ function pfSheetHTML(s) {
       <button class="link" data-pf="fill" title="Place judges you haven't placed yet from where you put them at other tournaments">Fill from past prefs</button>
       <button class="link" data-pf="export">Export</button>
       <button class="link" data-pf="settings">Sheet settings</button>
+      <button class="link" data-pf="delsheet">Delete sheet</button>
     </div>`;
   if (!s.judges.length) return head + `<div class="emptyx"><b>No judges on this sheet yet.</b><span>Copy the judge list from the tournament’s Tabroom pref page (or a spreadsheet) and paste it here. First, last, school and rounds come across; tiers and ordinals too, if the list has them.</span>
     <div class="actions"><button class="btn solid" data-pf="paste">Paste judges</button><button class="btn" data-pf="add">Add one by hand</button><button class="btn" data-pf="settings">Tiers or ordinals?</button></div></div>`;
@@ -578,6 +579,31 @@ function pfDeleteJudges(keys) {
     pfRepaint();
   });
 }
+// Delete pref sheets. Your notes and tags on judges stay in All judges. Undo puts the sheets back.
+function pfDeleteSheets(ids) {
+  const set = new Set(ids); if (!set.size) return toast('Tick the sheets to delete first');
+  const names = pfSheets().filter(s => set.has(s.id)).map(s => s.name || 'Untitled');
+  undoable(`Deleted ${names.length === 1 ? names[0] : names.length + ' pref sheets'}`, ['prefSheets'], () => {
+    S.prefSheets = pfSheets().filter(s => !set.has(s.id));
+    if (set.has(pu.id)) { pu.id = ''; pu.pick.clear(); }
+    closeDrawer(); renderPrefs();
+  });
+}
+function pfManageSheets() {
+  const list = pfSheets();
+  openDrawer(`<div class="lbl">Judge prefs</div><h2>Delete pref sheets</h2>
+    <p class="note">Tick the sheets to delete, or press Delete on one. Your notes and tags on judges stay in All judges. Undo puts a sheet back.</p>
+    <div class="mgsec"><div class="lbl h">Pref sheets (${list.length}) <button class="link" data-pfms="all">select all</button></div>
+      ${list.map(s => `<label class="mgrow"><input type="checkbox" data-pfmg="${s.id}"><span><b>${esc(s.name || 'Untitled')}</b><span class="lbl">${esc([s.date, s.judges.length + ' judges', s.mode === 'tiers' ? s.tiers.length + ' tiers' : 'ordinals'].filter(Boolean).join(' · '))}</span></span><button type="button" class="link" data-pfmone="${s.id}">Delete</button></label>`).join('') || '<p class="note">None.</p>'}</div>
+    <div class="actions"><button class="btn solid" data-pfms="go">Delete selected</button></div>`, 'prefsheets');
+  drawer.onclick = e => {
+    const one = e.target.closest('[data-pfmone]'); if (one) { e.preventDefault(); return pfDeleteSheets([one.dataset.pfmone]); }
+    const a = e.target.closest('[data-pfms]')?.dataset.pfms; if (!a) return;
+    const boxes = $$('[data-pfmg]', drawer);
+    if (a === 'all') { const on = !boxes.every(b => b.checked); boxes.forEach(b => b.checked = on); return; }
+    pfDeleteSheets(boxes.filter(b => b.checked).map(b => b.dataset.pfmg));
+  };
+}
 /* --- moving judges --- */
 function pfMove(s, j, before) { // put j just above another judge
   const a = s.judges; a.splice(a.indexOf(j), 1); a.splice(a.indexOf(before), 0, j);
@@ -620,6 +646,7 @@ document.addEventListener('click', e => {
   const act = a.dataset.pf;
   if (act === 'new') return pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false);
   if (act === 'defaults') return pfSettings(null, true);
+  if (act === 'managesheets') return pfManageSheets();
   if (act === 'dbadd') return pfAddOne(null);
   if (act === 'dbexport') return pfExport(null);
   if (act === 'dbdel') return pfDeleteJudges([...pu.dpick]);
@@ -632,6 +659,7 @@ document.addEventListener('click', e => {
   if (act === 'add') return pfAddOne(s);
   if (act === 'export') return pfExport(s);
   if (act === 'fill') return pfFill(s);
+  if (act === 'delsheet') return pfDeleteSheets([s.id]);
   if (act === 'unpick') { pu.pick.clear(); return pfRepaint(); }
   if (act === 'rmpicked') { const ids = new Set(pu.pick); return undoable(`Removed ${ids.size} judge${ids.size === 1 ? '' : 's'} from ${s.name || 'the sheet'}`, ['prefSheets'], () => { s.judges = s.judges.filter(j => !ids.has(j.id)); pu.pick.clear(); pfRepaint(); }); }
   if (act === 'tourn') { tu.id = s.tournId; return go('tourn'); }
