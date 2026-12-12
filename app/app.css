@@ -1548,11 +1548,12 @@ body.full .fullbtn{display:block;opacity:.8}
 .speechbar .sptog:hover{opacity:1}
 .speechbar.spshut .spc:not(.on){display:none}
 .speechbar.spshut .spc.on{cursor:pointer}
-/* Flow in focus view (F): the round bar at the top hides until you point at it */
-body.full #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease,opacity .18s ease,margin .18s ease}
-body.full #v-flow .ftop:hover,body.full #v-flow .ftop:focus-within,body.full #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible}
-body.touring #v-flow .ftop{max-height:none;opacity:1;overflow:visible}
-@media (hover:none){body.full #v-flow .ftop{max-height:none;opacity:1;overflow:visible;margin-bottom:0}}
+/* Flow: the round bar at the top (round, + Round, Share, Save, More) hides until you point at it.
+   Flow settings → Round bar → Always shown turns this off (html.ftopshow). */
+html:not(.ftopshow) #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease,opacity .18s ease,margin .18s ease}
+html:not(.ftopshow) #v-flow .ftop:hover,html:not(.ftopshow) #v-flow .ftop:focus-within,html:not(.ftopshow) #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible}
+body.touring #v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important}
+@media (hover:none){#v-flow .ftop{max-height:none!important;opacity:1!important;overflow:visible!important;margin-bottom:0!important}}
 
 /* Flow: the argument counter sits at the right end of the tools row */
 .ftools .fref{margin-left:auto;min-width:0;border-right:0;padding:0 8px;opacity:.75}
@@ -1585,3 +1586,109 @@ html.slimnav .nav .v{justify-content:center;padding-left:0;padding-right:0}
 html.slimnav .brand{font-size:0;justify-content:center;padding-left:0;padding-right:0}html.slimnav .brand .blogo{margin:0}
 html.slimnav .navgrp{font-size:0;padding:6px 0;margin:6px 14px 0;border-top:1px solid currentColor;opacity:.2}
 html.slimnav .navfoot{flex-direction:column;align-items:center;gap:6px}
+
+/* Flow: right-click menu */
+.fctx{position:fixed;z-index:60;min-width:230px;background:var(--bg);color:var(--fg);border:1px solid var(--fg);box-shadow:0 10px 30px rgba(0,0,0,.18);padding:4px 0;font:12px var(--mono)}
+.fctx button{display:flex;width:100%;align-items:center;gap:16px;padding:6px 12px;text-align:left}
+.fctx button span{flex:1}.fctx button kbd{opacity:.55;font-size:10.5px}
+.fctx button:hover,.fctx button:focus{background:var(--fg);color:var(--bg);outline:none}
+.fctx hr{border:0;border-top:1px solid color-mix(in srgb,var(--fg) 18%,transparent);margin:4px 0}
+
+/* Settings → Look → page list across the top */
+html.navtop body{flex-direction:column}
+html.navtop .nav{width:100%!important;flex-direction:row;align-items:center;padding:6px 12px;border-right:0;border-bottom:1px solid var(--fg);overflow-x:auto;overflow-y:hidden;gap:2px;scrollbar-width:thin}
+html.navtop .brand{padding:0 12px 0 4px;font-size:0;flex:none}
+html.navtop .nav .v{width:auto;flex:none;padding:7px 10px;gap:7px;font-size:11px;letter-spacing:.06em}
+html.navtop .nav .v kbd,html.navtop .gbox,html.navtop .nav .ver,html.navtop .upd,html.navtop .navtimer{display:none}
+html.navtop .navgrp{font-size:0;padding:0;margin:0 6px;height:22px;border-left:1px solid currentColor;opacity:.25;flex:none}
+html.navtop .nav .grow{flex:1;min-width:8px}
+html.navtop .navfoot{margin:0;flex:none;flex-direction:row}
+html.navtop main{flex:1;min-height:0}
+html.navtop.slimnav .nav .v span{display:none}
+/* pages that hide the sidebar (Flow, map): the top bar slides down when you point at the top edge */
+html.navtop body.autohide #navEdge{display:block;left:0;right:0;top:0;bottom:auto;width:auto!important;height:10px}
+html.navtop body.autohide #navEdge::after{left:50%;top:3px;width:44px;height:3px;margin:0 0 0 -22px}
+html.navtop body.autohide .nav{position:fixed!important;left:0;right:0;top:0;bottom:auto;z-index:31;transform:translateY(-100%)!important;opacity:0;pointer-events:none}
+html.navtop body.autohide #navEdge:hover~.nav,html.navtop body.autohide .nav:hover,html.navtop body.autohide .nav:has(:focus-visible){transform:none!important;opacity:1;pointer-events:auto;box-shadow:0 12px 40px rgba(0,0,0,.14)}
+html.navtop body.autohide #navEdge:hover{height:56px}
+html.navtop body.full .nav,html.navtop body.full #navEdge{display:none!important}
+
+/* ================= Flow styles (Flow settings → Look → Style) ================= */
+.fstyles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin:6px 0 12px}
+.fstyle{display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:6px;border:1px solid color-mix(in srgb,var(--fg) 25%,transparent);font:11px var(--mono);text-align:left}
+.fstyle.on{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.fsprev{display:grid;grid-template-columns:1fr 1fr 1fr;height:34px;border:1px solid #999}.fsprev i{border-right:1px solid #bbb}
+.fsp-default{background:#fff}.fsp-default i:nth-child(odd){background:#f3f6fd}.fsp-default i:nth-child(2){background:#fdf3f3}
+.fsp-modern{background:#f4f5f7;border-radius:8px;gap:3px;padding:3px;border-color:#e3e5ea}.fsp-modern i{background:#fff;border:0;border-radius:5px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.fsp-excel{background:#fff;border-color:#217346;background-image:linear-gradient(#d4d4d4 1px,transparent 1px);background-size:100% 8px}.fsp-excel i{border-right-color:#d4d4d4}
+.fsp-paper{background:#fdf6c3;background-image:linear-gradient(#a7c4e6 1px,transparent 1px);background-size:100% 8px;border-left:3px solid #e8a0a0}.fsp-paper i{border:0}
+.fsp-compact{background:#fff;background-image:linear-gradient(#ddd 1px,transparent 1px);background-size:100% 5px}
+.fsp-terminal{background:#0b0f0b;border-color:#1f3d1f}.fsp-terminal i{border-right-color:#1f3d1f;background-image:linear-gradient(#39ff7a 1px,transparent 1px);background-size:60% 9px;background-repeat:repeat-y;background-position:4px 6px}
+.fsp-ink{background:#fff;border:2px solid #000}.fsp-ink i{border-right:2px solid #000}
+
+/* Modern: soft cards, rounded corners, no hard lines */
+#v-flow.fs-modern .gridscroll,#v-flow.fs-modern .ftools,#v-flow.fs-modern .fbar,#v-flow.fs-modern .speechbar,#v-flow.fs-modern .droppanel,#v-flow.fs-modern .besidepane{border:1px solid color-mix(in srgb,var(--fg) 10%,transparent);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.05),0 6px 20px rgba(0,0,0,.04)}
+#v-flow.fs-modern .ftools{border-radius:12px 12px 0 0}#v-flow.fs-modern .fbar{border-radius:0;border-top:0}#v-flow.fs-modern .gridscroll{border-radius:0 0 12px 12px}
+#v-flow.fs-modern .fgrid thead th{border-bottom:1px solid color-mix(in srgb,var(--fg) 10%,transparent);font:600 12px var(--sans);letter-spacing:.02em;padding:10px 12px;background:color-mix(in srgb,var(--fg) 2%,var(--bg))}
+#v-flow.fs-modern .fgrid thead th.cur{box-shadow:inset 0 -3px 0 currentColor}
+#v-flow.fs-modern .fgrid td.fcell{border-right:1px solid color-mix(in srgb,var(--fg) 6%,transparent);border-bottom:1px solid color-mix(in srgb,var(--fg) 5%,transparent)}
+#v-flow.fs-modern .fgrid td.fcell.aff,#v-flow.fs-modern .fgrid td.fcell.neg{background:var(--bg)}
+#v-flow.fs-modern .fgrid .ct{font-family:var(--ffont,var(--sans));padding:6px 10px}
+#v-flow.fs-modern .fgrid th.rn{color:color-mix(in srgb,var(--fg) 35%,transparent)}
+#v-flow.fs-modern .fsel{border-radius:6px}
+#v-flow.fs-modern .sheettabs{border-bottom:0;gap:6px}
+#v-flow.fs-modern .stab{border:1px solid color-mix(in srgb,var(--fg) 12%,transparent);border-radius:999px;margin-bottom:6px;padding:5px 14px;font:12px var(--sans)}
+#v-flow.fs-modern .stab.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+#v-flow.fs-modern .btn,#v-flow.fs-modern .spc{border-radius:8px}
+
+/* Spreadsheet: Excel's look */
+#v-flow.fs-excel{--excel:#217346}
+#v-flow.fs-excel .gridscroll{border:1px solid #c6c6c6}
+#v-flow.fs-excel .ftools{background:#f3f3f3;border-color:#c6c6c6}
+#v-flow.fs-excel .fbar{border-color:#c6c6c6}
+#v-flow.fs-excel .fgrid thead th{background:#f3f3f3;color:#444!important;border-bottom:1px solid #c6c6c6;border-right:1px solid #c6c6c6;text-align:center;font:400 12px Calibri,Carlito,Arial,sans-serif;letter-spacing:0;padding:4px 6px}
+#v-flow.fs-excel .fgrid thead th.cur{box-shadow:inset 0 -2px 0 var(--excel);color:var(--excel)!important;background:#e2efda}
+#v-flow.fs-excel .fgrid th.rn{background:#f3f3f3;color:#444;border-right:1px solid #c6c6c6;border-bottom:1px solid #c6c6c6;font:11px Calibri,Carlito,Arial,sans-serif;padding:3px 0}
+#v-flow.fs-excel .fgrid td.fcell{border-right:1px solid #d4d4d4;border-bottom:1px solid #d4d4d4;background:#fff!important}
+#v-flow.fs-excel .fgrid td.fcell.insel{background:#e8f2e3!important}
+#v-flow.fs-excel .fgrid .ct{font:var(--ffs,13px)/1.3 var(--ffont,Calibri,Carlito,Arial,sans-serif);min-height:20px;padding:2px 5px;color:#000}
+#v-flow.fs-excel .fgrid td.fcell.aff .ct{color:#1f4e9e}#v-flow.fs-excel .fgrid td.fcell.neg .ct{color:#9c1c1c}
+#v-flow.fs-excel .fsel{border-color:var(--excel)}
+#v-flow.fs-excel .sheettabs{border-bottom:1px solid #c6c6c6}
+#v-flow.fs-excel .stab{border:1px solid #c6c6c6;border-bottom:0;font:12px Calibri,Carlito,Arial,sans-serif;background:#f3f3f3;color:#333}
+#v-flow.fs-excel .stab.on{background:#fff;color:var(--excel);box-shadow:inset 0 -3px 0 var(--excel);font-weight:700}
+html[data-theme=dark] #v-flow.fs-excel .fgrid td.fcell{background:#1e1e1e!important;border-color:#3a3a3a}html[data-theme=dark] #v-flow.fs-excel .fgrid .ct{color:#eee}
+html[data-theme=dark] #v-flow.fs-excel .fgrid thead th,html[data-theme=dark] #v-flow.fs-excel .fgrid th.rn,html[data-theme=dark] #v-flow.fs-excel .ftools{background:#2b2b2b;color:#ccc!important;border-color:#3a3a3a}
+
+/* Legal pad: yellow paper, blue lines, red margin */
+#v-flow.fs-paper .gridscroll{background:#fdf6c3;border-color:#d9c97a}
+#v-flow.fs-paper .fgrid thead th{background:#fbeea0;border-bottom:2px solid #e39b9b;font-family:'Bradley Hand','Segoe Print','Comic Sans MS',cursive;letter-spacing:0;font-size:14px}
+#v-flow.fs-paper .fgrid th.rn{background:#fdf6c3;border-right:2px solid #e8a0a0;color:#b9a85a}
+#v-flow.fs-paper .fgrid td.fcell{background:transparent!important;border-right:1px dashed #d8c886;border-bottom:1px solid #a7c4e6}
+#v-flow.fs-paper .fgrid td.insel{background:rgba(26,115,232,.12)!important}
+#v-flow.fs-paper .fgrid .ct{font-family:var(--ffont,'Bradley Hand','Segoe Print','Comic Sans MS',cursive);color:#1b2a5a}
+#v-flow.fs-paper .fgrid td.fcell.neg .ct{color:#7a1717}
+
+/* Compact: more on screen */
+#v-flow.fs-compact .fgrid .ct{min-height:18px;padding:1px 5px;line-height:1.25;font-size:calc(var(--ffs,13px) - 1px)}
+#v-flow.fs-compact .fgrid thead th{padding:4px 6px;font-size:11px}
+#v-flow.fs-compact .fgrid th.rn{padding:2px 0;font-size:9px}
+#v-flow.fs-compact .fgrid .bd b{font-size:7px}
+#v-flow.fs-compact .ftools .tb{height:24px;padding:0 6px}
+
+/* Terminal: green on black */
+#v-flow.fs-terminal .gridscroll{--bg:#0b0f0b;--fg:#39ff7a;background:#0b0f0b;color:#39ff7a;border-color:#1f3d1f}
+#v-flow.fs-terminal .fgrid thead th,#v-flow.fs-terminal .fgrid th.rn{background:#0b0f0b;border-color:#1f3d1f}
+#v-flow.fs-terminal .fgrid thead th.aff{color:#5fd7ff}#v-flow.fs-terminal .fgrid thead th.neg{color:#ff6b8b}
+#v-flow.fs-terminal .fgrid td.fcell{background:#0b0f0b!important;border-color:#143014}
+#v-flow.fs-terminal .fgrid td.insel{background:#123312!important}
+#v-flow.fs-terminal .fgrid .ct{font-family:var(--ffont,var(--mono));color:#39ff7a}
+#v-flow.fs-terminal .fgrid td.fcell.neg .ct{color:#b6ffcf}
+#v-flow.fs-terminal .fsel{border-color:#39ff7a}
+
+/* High contrast ink: black lines, bold text, no tints */
+#v-flow.fs-ink .gridscroll{border:2px solid #000}
+#v-flow.fs-ink .fgrid td.fcell{background:var(--bg)!important;border-right:2px solid var(--fg);border-bottom:1px solid var(--fg)}
+#v-flow.fs-ink .fgrid .ct{font-weight:600;color:var(--fg)}
+#v-flow.fs-ink .fgrid thead th{border-bottom:3px solid var(--fg);font-size:13px}
+.stab[draggable=true]{cursor:grab}.stab.dragging{opacity:.4}.stab.dropl{box-shadow:inset 3px 0 0 var(--accent)}.stab.dropr{box-shadow:inset -3px 0 0 var(--accent)}
