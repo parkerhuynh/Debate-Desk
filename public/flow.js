@@ -346,9 +346,9 @@ function renderFlow() {
       <button class="tb" data-ft="rowbelow" title="Insert a line below" aria-label="Insert line below">${ic('rowdown')}</button>
       <button class="tb" data-ft="rowdel" title="Delete selected lines (${MOD}⇧Delete)" aria-label="Delete lines">${ic('rowdel')}</button>
       <button class="tb" data-ft="resetsize" title="Put every column of this sheet back to its original width"><span class="tbnum" aria-hidden="true">↔</span><span>Reset size</span></button>
-
+      <span class="fref" id="fRef" title="Arguments in this speech: boxes with something written in them"></span>
     </div>
-    <div class="fbar"><span class="fref" id="fRef"></span><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
+    <div class="fbar"><textarea id="fInput" rows="1" spellcheck="false" aria-label="Selected box contents"></textarea></div>
     <div class="flowwrap ${S.settings.flowPanel === false ? 'nopanel' : ''}" style="--ffs:${S.settings.flowFs || 13}px">
       <div class="gridscroll" id="gridScroll" tabindex="0" aria-label="${esc(sh.name)} flow. Arrow keys move, type to write, Enter to edit.">${gridHtml(f, sh)}</div>
       <aside class="droppanel ${S.settings.flowPanelMin ? 'min' : ''}" id="dropPanel" aria-label="Dropped and starred arguments">${dropPanelHtml(f)}</aside>
@@ -493,7 +493,10 @@ function select(r, vc, extend) {
 function syncBar() {
   const f = curFlow(), sh = curSheet(f), s = fsel(), inp = $('#fInput'); if (!inp) return;
   const c = visCols(f, sh)[s.ac], { r0, r1, c0, c1 } = fRange();
-  $('#fRef').textContent = `${fmt(f).cols[c][0]} · ${s.ar + 1}` + (r1 > r0 || c1 > c0 ? `  (${(r1 - r0 + 1) * (c1 - c0 + 1)} boxes)` : '');
+  // argument counter: boxes with writing in this speech's column (empty lines don't count)
+  const args = Object.keys(sh.cells).filter(k => +k.split(':')[1] === c && sh.cells[k].trim()).map(k => +k.split(':')[0]).sort((a, b) => a - b);
+  const at = args.indexOf(s.ar), n = args.length;
+  $('#fRef').textContent = `${fmt(f).cols[c][0]} · ` + (at > -1 ? `arg ${at + 1} of ${n}` : `${n} ${n === 1 ? 'argument' : 'arguments'}`) + (r1 > r0 || c1 > c0 ? `  (${(r1 - r0 + 1) * (c1 - c0 + 1)} boxes)` : '');
   if (document.activeElement !== inp) inp.value = cellText(sh, s.ar, c);
   growBar();
 }

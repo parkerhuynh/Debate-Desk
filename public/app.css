@@ -1548,3 +1548,11 @@ body.full .fullbtn{display:block;opacity:.8}
 .speechbar .sptog:hover{opacity:1}
 .speechbar.spshut .spc:not(.on){display:none}
 .speechbar.spshut .spc.on{cursor:pointer}
+/* Flow in focus view (F): the round bar at the top hides until you point at it */
+body.full #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease,opacity .18s ease,margin .18s ease}
+body.full #v-flow .ftop:hover,body.full #v-flow .ftop:focus-within,body.full #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible}
+body.touring #v-flow .ftop{max-height:none;opacity:1;overflow:visible}
+@media (hover:none){body.full #v-flow .ftop{max-height:none;opacity:1;overflow:visible;margin-bottom:0}}
+
+/* Flow: the argument counter sits at the right end of the tools row */
+.ftools .fref{margin-left:auto;min-width:0;border-right:0;padding:0 8px;opacity:.75}

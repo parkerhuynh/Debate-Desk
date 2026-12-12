@@ -1,6 +1,8 @@
 [
   { "v": "3.0.3", "date": "2026-12-12", "items": [
     "Flow: the ▾ at the start of the speech bar folds it down to just the current speech and the timer, and ▸ (or the speech) opens it again. Podium remembers which you chose.",
+    "Flow in focus view (F): the round bar at the top (round, + Round, Share, Save, More) hides until you point at it.",
+    "Flow: the box counter moved up to the end of the tools row and counts arguments: how many boxes in that speech have something written, and which one you're on (arg 2 of 3). Empty lines don't count.",
     "Desktop app: if an old copy of Podium is stuck in the background, Podium closes it and starts instead of saying it didn’t start. This needs the new 3.0.3 installer."
   ]},
   { "v": "3.0.2", "date": "2026-12-12", "items": [
