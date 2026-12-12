@@ -507,7 +507,7 @@ function pfJudge(key, s, j) {
   const e = pfDb().find(x => x.key === key) || { key, first: j ? j.first : '', last: j ? j.last : '', school: j ? j.school : '', hist: [], tags: [], notes: '', url: '' };
   openDrawer(`<div class="lbl">Judge</div><h2>${esc(`${e.first} ${e.last}`.trim())}</h2>
     <p>${esc(e.school || '')}</p>
-    <div class="actions"><a class="btn" href="${esc(safeUrl(e.url) || pfParadigm(e.first, e.last))}" target="_blank" rel="noopener">${e.url ? 'Paradigm ↗' : 'Find paradigm on Tabroom ↗'}</a></div>
+    <div class="actions"><a class="btn" href="${esc(safeUrl(e.url) || pfParadigm(e.first, e.last))}" target="_blank" rel="noopener">${e.url ? 'Paradigm ↗' : 'Find paradigm on Tabroom ↗'}</a>${typeof renderJudge === 'function' && ui.view !== 'judge' ? `<button class="btn" data-jdname="${esc(`${e.first} ${e.last}`.trim())}">Judge profile</button>` : ''}</div>
     ${s && j ? `<div class="lbl h" style="margin-top:20px">At ${esc(s.name || 'this tournament')}</div>
       <label><span class="lbl">Notes for this tournament</span><textarea id="pfJn" rows="3">${esc(j.notes)}</textarea></label>` : ''}
     <div class="lbl h" style="margin-top:20px">About this judge (every tournament)</div>
@@ -518,7 +518,7 @@ function pfJudge(key, s, j) {
     ${e.hist.length ? `<table class="tntab"><tbody>${e.hist.map(h => `<tr><td><button class="link" data-pfgo="${h.s.id}" data-pfgj="${h.j.id}">${esc(h.s.name || 'Untitled')}</button> <span class="lbl">${esc(h.s.date || '')}</span></td><td>${esc(h.place)}</td><td>${pfBar(h.score)}</td></tr>${h.j.notes ? `<tr><td colspan="3" class="lbl pfhn">${esc(h.j.notes)}</td></tr>` : ''}`).join('')}</tbody></table>` : '<p class="note">Not on any pref sheet yet.</p>'}
     ${e.hist.length || pfPerson(key) ? `<div class="actions" style="margin-top:20px">${s && j ? '<button class="btn" data-pfjrm>Remove from this sheet</button>' : ''}<button class="btn" data-pfjdel>Delete judge everywhere</button></div>` : ''}`, 'prefjudge');
   const person = () => { let p = pfPerson(key); if (!p) { p = { id: key, first: e.first, last: e.last, school: e.school, notes: '', tags: [], url: '' }; pfPeople().push(p); } return p; };
-  const live = () => { if (ui.view === 'prefs') { const y = $('#v-prefs').scrollTop; renderPrefs(); $('#v-prefs').scrollTop = y; } };
+  const live = () => { if (ui.view === 'prefs') { const y = $('#v-prefs').scrollTop; renderPrefs(); $('#v-prefs').scrollTop = y; } else if (ui.view === 'judge') renderView(); };
   $('#pfJt').addEventListener('change', ev => { person().tags = [...new Set(ev.target.value.split(',').map(x => x.trim()).filter(Boolean))]; save(); live(); });
   $('#pfJo').addEventListener('change', ev => { person().notes = ev.target.value; save(); live(); });
   $('#pfJu').addEventListener('change', ev => { person().url = ev.target.value.trim(); save(); });
