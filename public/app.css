@@ -1556,3 +1556,13 @@ body.touring #v-flow .ftop{max-height:none;opacity:1;overflow:visible}
 
 /* Flow: the argument counter sits at the right end of the tools row */
 .ftools .fref{margin-left:auto;min-width:0;border-right:0;padding:0 8px;opacity:.75}
+
+/* Flow settings: look and keys */
+.flowwrap .fgrid .ct{font-family:var(--ffont,inherit)}
+.fcolors{display:flex;flex-wrap:wrap;gap:10px 16px;margin:8px 0 4px}
+.fcol{display:flex!important;align-items:center;gap:6px;flex-direction:row!important;font:11px var(--mono)}
+.fcol input[type=color]{width:30px;height:24px;padding:0;border:1px solid var(--fg);background:none;cursor:pointer}
+.fkeys{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.fkrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px}
+.fkbtn{min-width:96px;font:11px var(--mono);text-transform:none;letter-spacing:0}
+.fkbtn.on{background:var(--fg);color:var(--bg)}

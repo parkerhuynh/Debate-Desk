@@ -122,13 +122,16 @@ function openFlowHelp() {
       [k(MOD + 'Z') + ' / ' + k(MOD + '⇧Z'), 'Undo / redo.'],
     ])}
     ${sec('Marking arguments', [
-      [k(MOD + 'E'), 'Extend: copies the argument into the team’s next speech.'],
-      [k(MOD + '*'), 'Star it.'],
-      [k(MOD + 'D'), 'Mark it dropped (press again to undo).'],
+      [k(fkey('ext')), 'Extend: copies the argument into the team’s next speech.'],
+      [k(fkey('star')), 'Star it.'],
+      [k(fkey('down5')) + ' / ' + k(fkey('up5')), 'Move 5 boxes down or up.'],
+      [k(fkey('space5')), 'Add 5 empty lines below.'],
+      [k(fkey('newsheet')), 'Add a sheet (pick the kind, then Enter).'],
+      [k(fkey('drop')), 'Mark it dropped (press again to undo).'],
       ['Dropped list', 'An argument counts as dropped when the other team’s next speech is over and nothing sits beside it. The list beside the flow shows them; use Dropped or Answered there to override. » folds the list away.'],
     ])}
     ${sec('Speech docs', [
-      [k('~'), 'Sends the selected boxes to your CardMirror speech doc: the sheet name as the heading and the boxes as analytics under it.'],
+      [k(fkey('speech')), 'Sends the selected boxes to your CardMirror speech doc: the sheet name as the heading and the boxes as analytics under it.'],
       [k(MOD + '⇧V'), 'Flows what you copied in Verbatim or CardMirror (tags and analytics).'],
       [k(MOD + 'C') + ' / ' + k(MOD + 'V'), 'Copy and paste, also to and from Google Sheets or Excel.'],
     ])}
@@ -274,6 +277,7 @@ const fRange = () => { const s = fsel(); return { r0: Math.min(s.ar, s.br), r1: 
 
 function renderFlow() {
   const el = $('#v-flow'), f = curFlow();
+  applyFlowLook();
   if (ui.fedit) commitEdit(true);
   if (f) ui.flowId = f.id;
   const hadFocus = el.contains(document.activeElement) && document.activeElement.id === 'gridScroll';
@@ -401,7 +405,7 @@ function gridHtml(f, sh) {
   const curName = (F.speeches[f.cur || 0] || [])[0];
   const fit = S.settings.flowColMode !== 'fixed', defW = S.settings.flowColW || 210, SN = sideNames(f);
   let h = `<table class="fgrid ${fit ? 'fit' : ''}" role="grid" aria-rowcount="${rows}"><colgroup><col class="rncol">${vis.map(c => `<col style="${sh.widths[c] ? `width:${sh.widths[c]}px` : fit ? '' : `width:${defW}px`}">`).join('')}</colgroup>
-    <thead><tr><th class="corner" data-all title="Select all"></th>${vis.map((c, vc) => `<th scope="col" data-vc="${vc}" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${colOf(F, curName) === c ? 'cur' : ''}" title="${esc(F.cols[c][0])}"><span class="hn">${esc(F.cols[c][0])}</span><small>${F.cols[c][1] === 'A' ? SN[0] : SN[1]}</small><span class="rsz" data-rsz="${c}" title="Drag to resize"></span></th>`).join('')}</tr></thead><tbody>`;
+    <thead><tr><th class="corner" data-all title="Select all"></th>${vis.map((c, vc) => `<th scope="col" data-vc="${vc}" class="${F.cols[c][1] === 'A' ? 'aff' : 'neg'} ${colOf(F, curName) === c ? 'cur' : ''}" title="${esc(F.cols[c][0])} · ${F.cols[c][1] === 'A' ? SN[0] : SN[1]}"><span class="hn">${esc(F.cols[c][0])}</span><span class="rsz" data-rsz="${c}" title="Drag to resize"></span></th>`).join('')}</tr></thead><tbody>`;
   for (let r = 0; r < rows; r++) {
     h += `<tr><th class="rn" data-vr="${r}">${r + 1}</th>` + vis.map((c, vc) => {
       const k = cellKey(r, c), t = cellText(sh, r, c);
@@ -909,6 +913,72 @@ function jump(dr, dc) {
   return [Math.max(0, r), Math.max(0, c)];
 }
 
+/* ---------- Flow keys you can change (Flow settings → Keys) ---------- */
+// A key is written like "Mod+Shift+8" (Mod is ⌘ on a Mac, Ctrl elsewhere). Letters and digits come from the key's
+// place on the keyboard, so Alt/Option combinations still work on a Mac.
+const FLOW_KEYS = [
+  ['star', 'Star the selected boxes', 'Mod+Shift+8'],
+  ['drop', 'Mark dropped', 'Mod+D'],
+  ['ext', 'Extend into the next speech', 'Mod+E'],
+  ['down5', 'Move 5 boxes down', 'Alt+ArrowDown'],
+  ['up5', 'Move 5 boxes up', 'Alt+ArrowUp'],
+  ['space5', 'Add 5 empty lines below', 'Alt+Shift+ArrowDown'],
+  ['newsheet', 'Add a sheet', 'Alt+Shift+N'],
+  ['prevsheet', 'Previous sheet', 'Mod+['],
+  ['nextsheet', 'Next sheet', 'Mod+]'],
+  ['speech', 'Send to your CardMirror speech doc', '~'],
+];
+function keyCombo(e) {
+  let key = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.code === 'Backquote' ? '~' : e.key;
+  if (['Shift', 'Control', 'Alt', 'Meta', 'OS', 'CapsLock'].includes(key)) return '';
+  if (key === ' ') key = 'Space'; else if (key.length === 1) key = key.toUpperCase();
+  return [(e.metaKey || e.ctrlKey) && 'Mod', e.altKey && 'Alt', e.shiftKey && key !== '~' && 'Shift', key].filter(Boolean).join('+');
+}
+const flowKeyMap = () => { const set = S.settings.flowKeys || {}; return Object.fromEntries(FLOW_KEYS.map(([id, , d]) => [id, set[id] === undefined ? d : set[id]])); };
+function flowKeyAction(e) {
+  const c = keyCombo(e); if (!c) return null;
+  const m = flowKeyMap(); return Object.keys(m).find(id => m[id] && m[id] === c) || null;
+}
+function keyLabel(c) {
+  if (!c) return 'none';
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const names = { Mod: mac ? '⌘' : 'Ctrl', Alt: mac ? '⌥' : 'Alt', Shift: '⇧', ArrowDown: '↓', ArrowUp: '↑', ArrowLeft: '←', ArrowRight: '→', Enter: '↵', Space: 'Space' };
+  return c.split('+').map(x => names[x] || x).join(mac ? '' : '+');
+}
+const fkey = id => keyLabel(flowKeyMap()[id]);
+function runFlowKey(id) {
+  const f = curFlow(), sh = curSheet(f), s = fsel();
+  if (id === 'star' || id === 'ext') return tool(id);
+  if (id === 'drop') return toggleDropQuick();
+  if (id === 'down5' || id === 'up5') return select(s.ar + (id === 'down5' ? 5 : -5), s.ac);
+  if (id === 'space5') {
+    const { r1 } = fRange(); pushUndo(sh); insertRows(sh, r1 + 1, 5); flowEdited(); rerenderGrid(); select(r1 + 1, s.ac); return announce('Added 5 empty lines');
+  }
+  if (id === 'newsheet') { const d = $('#v-flow .addmenu'); if (!d) return; d.open = true; const b = d.querySelector('[data-addsheet]'); b && b.focus(); return; }
+  if (id === 'prevsheet' || id === 'nextsheet') {
+    const i = f.sheets.findIndex(x => x.id === sh.id), n = f.sheets.length, to = f.sheets[(i + (id === 'nextsheet' ? 1 : -1) + n) % n];
+    if (!to || to.id === sh.id) return; ui.sheetId = to.id; renderFlow(); gridEl() && gridEl().focus({ preventScroll: true }); return announce(to.name);
+  }
+  if (id === 'speech') return sendToSpeech();
+}
+/* ---------- Flow look: colors and font (Flow settings → Look) ---------- */
+const FLOW_COLORS = [['aff', 'Aff'], ['neg', 'Neg'], ['star', 'Star'], ['drop', 'Dropped'], ['ext', 'Extended']];
+const FLOW_FONTS = [['', 'Podium (default)', ''], ['mono', 'Monospace', 'var(--mono)'], ['sans', 'Sans serif', 'system-ui,-apple-system,"Segoe UI",Arial,sans-serif'],
+  ['serif', 'Serif', 'Georgia,"Times New Roman",serif'], ['calibri', 'Calibri (like Verbatim)', 'Calibri,Carlito,Arial,sans-serif']];
+function flowColorNow(k) {
+  const el = $('#v-flow') || document.documentElement, v = getComputedStyle(el).getPropertyValue('--' + k).trim();
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v;
+  const m = v.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i); return m ? '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] : '#000000';
+}
+function applyFlowLook() {
+  const el = $('#v-flow'); if (!el) return;
+  const c = S.settings.flowColors || {}, dark = document.documentElement.dataset.theme === 'dark';
+  for (const [k] of FLOW_COLORS) { const v = c[k] && (c[k][dark ? 'dark' : 'light'] || c[k].light); if (v) el.style.setProperty('--' + k, v); else el.style.removeProperty('--' + k); }
+  if (c.drop) el.style.setProperty('--drop-bg', `color-mix(in srgb,${(c.drop[dark ? 'dark' : 'light'] || c.drop.light)} ${dark ? 12 : 7}%,transparent)`); else el.style.removeProperty('--drop-bg');
+  const font = (FLOW_FONTS.find(x => x[0] === S.settings.flowFont) || FLOW_FONTS[0])[2];
+  if (font) el.style.setProperty('--ffont', font); else el.style.removeProperty('--ffont');
+}
+
 function onGridKey(e) {
   if (e.target.id !== 'gridScroll' || e.isComposing) return;
   const s = fsel(), mod = e.metaKey || e.ctrlKey, k = e.key;
@@ -919,6 +989,7 @@ function onGridKey(e) {
     const f = curFlow(), sh = curSheet(f), cur = sh.cells[cellKey(s.ar, visCols(f, sh)[s.ac])] || '';
     return startEdit((cur ? cur.replace(/\s+$/, '') + ' ' : '') + mk.text);
   }
+  const fk = flowKeyAction(e); if (fk) { handled(); return runFlowKey(fk); }
   const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   if (arrows[k]) {
     handled(); const [dr, dc] = arrows[k];
@@ -930,9 +1001,6 @@ function onGridKey(e) {
     if (kl === 'z') { handled(); return undoRedo(e.shiftKey); }
     if (kl === 'y') { handled(); return undoRedo(true); }
     if (kl === 'a') { handled(); Object.assign(s, { ar: 0, ac: 0, br: curRows() - 1, bc: curCols() - 1 }); return paintSel(false); }
-    if (kl === 'd') { handled(); return toggleDropQuick(); }
-    if (kl === 'e') { handled(); return tool('ext'); }
-    if (k === '*' || (e.shiftKey && k === '8')) { handled(); return tool('star'); }
     if (k === 'Enter' && e.shiftKey) { handled(); return tool('rowabove'); }
     if (k === 'Enter') { handled(); return anotherResponse(curSheet(curFlow()), s); }
     if ((k === 'Backspace' || k === 'Delete') && e.shiftKey) { handled(); return tool('rowdel'); }
@@ -953,7 +1021,6 @@ function onGridKey(e) {
   if (k === 'Home') { handled(); return select(s.ar, 0, e.shiftKey); }
   if (k === 'End') { handled(); return select(s.ar, curCols() - 1, e.shiftKey); }
   if (k === 'PageDown' || k === 'PageUp') { handled(); return select(s.ar + (k === 'PageDown' ? 15 : -15), s.ac, e.shiftKey); }
-  if (k === '~' || k === '`') { handled(); return sendToSpeech(); }
   if (k.length === 1 && !e.altKey) { handled(); return startEdit(k); }
   if (k === 'Process' || k === 'Unidentified' || k === 'Dead') { e.stopPropagation(); startEdit(); } // accents and other keyboards: let the browser type into the box
 }
@@ -964,6 +1031,8 @@ function onEditKey(e) {
   e.stopPropagation();
   const mk = macroKey(e);
   if (mk !== undefined) { e.preventDefault(); if (mk && mk.text) document.execCommand('insertText', false, mk.text); return; }
+  const fk = flowKeyAction(e);
+  if (fk && /^(Mod|Alt)\+/.test(flowKeyMap()[fk])) { e.preventDefault(); commitEdit(); return runFlowKey(fk); }
   if (k === ' ' && !mod && !e.altKey && expandInBox(e.target, ' ')) { e.preventDefault(); return; }
   if ((k === 'Enter' || k === 'Tab') && !e.shiftKey) expandInBox(e.target);
   if (k === 'Enter' && (e.altKey || e.shiftKey) && !mod) { if (e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak') || document.execCommand('insertText', false, '\n'); } return; }
@@ -974,9 +1043,6 @@ function onEditKey(e) {
   if (k === 'Escape') { e.preventDefault(); return cancelEdit(); }
   if (mod && !e.altKey) {
     const kl = k.toLowerCase();
-    if (kl === 'd') { e.preventDefault(); commitEdit(); return toggleDropQuick(); }
-    if (kl === 'e') { e.preventDefault(); commitEdit(); return tool('ext'); }
-    if (k === '*' || (e.shiftKey && k === '8')) { e.preventDefault(); commitEdit(); return tool('star'); }
     return;
   }
   const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -1460,6 +1526,14 @@ async function openFlowSettings() {
     <label><span class="lbl">Timer beeps</span>${seg('fsound', [['on', 'On'], ['off', 'Off']], st.flowSound === false ? 'off' : 'on')}</label>
     <label><span class="lbl">Save to Dropbox while you flow</span>${seg('fauto', [['on', 'On'], ['off', 'Off']], st.flowAutoSave === false ? 'off' : 'on')}</label>
     <div class="actions"><button class="btn" id="fsMacros">Macros: your shortcuts…</button></div>
+    <div><div class="lbl h">Look</div>
+      <label><span class="lbl">Flow font</span><select id="fFont">${FLOW_FONTS.map(([k, n]) => `<option value="${k}" ${k === (st.flowFont || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <div class="fcolors">${FLOW_COLORS.map(([k, n]) => `<label class="fcol"><input type="color" data-fcol="${k}" value="${flowColorNow(k)}"><span>${n}</span></label>`).join('')}</div>
+      <p class="note">Colors are kept separately for light and dark mode. <button class="link" id="fLookReset">Back to Podium’s colors and font</button></p></div>
+    <div><div class="lbl h">Keys</div>
+      <p class="note">Click a key, then press the keys you want (Esc cancels, Delete turns it off).</p>
+      <div class="fkeys">${FLOW_KEYS.map(([id, n]) => `<div class="fkrow"><span>${esc(n)}</span><button class="btn fkbtn" data-fkey="${id}">${esc(keyLabel(flowKeyMap()[id]))}</button></div>`).join('')}</div>
+      <p class="note"><button class="link" id="fKeysReset">Put every key back</button></p></div>
     <p class="note">Drag a column’s edge to size just that column; double-click the edge to reset it. Change a round’s event in its Details.</p>
     <div><div class="lbl h">~ sends to your CardMirror speech doc</div>
       <p class="note">Select boxes on the flow and press <b>~</b>: the sheet’s name goes into CardMirror’s speech doc as a block heading, with each box under it as an analytic (header boxes come in as tags). CardMirror must be open with a speech doc marked. The first time, CardMirror asks whether to allow Podium: pick <b>Always Allow</b>.</p>
@@ -1475,6 +1549,30 @@ async function openFlowSettings() {
   segSet('fauto', v => { st.flowAutoSave = v === 'on'; });
   segSet('fcmhead', v => { st.cmHeading = v === 'on'; });
   $('#fsMacros').addEventListener('click', openMacros);
+  $('#fFont').addEventListener('change', e => { st.flowFont = e.target.value; save(); applyFlowLook(); });
+  $$('[data-fcol]', drawer).forEach(inp => inp.addEventListener('input', () => {
+    const c = st.flowColors = st.flowColors || {}, k = inp.dataset.fcol, mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    c[k] = { ...(c[k] || {}), [mode]: inp.value }; save(); applyFlowLook();
+  }));
+  $('#fLookReset').addEventListener('click', () => { delete st.flowColors; delete st.flowFont; save(); applyFlowLook(); openFlowSettings(); });
+  $('#fKeysReset').addEventListener('click', () => { delete st.flowKeys; save(); openFlowSettings(); });
+  $$('[data-fkey]', drawer).forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.fkey, was = b.textContent; b.textContent = 'Press keys…'; b.classList.add('on');
+    const done = () => { window.removeEventListener('keydown', grab, true); b.classList.remove('on'); };
+    const grab = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') { b.textContent = was; return done(); }
+      let c = (e.key === 'Delete' || e.key === 'Backspace') && !e.metaKey && !e.ctrlKey && !e.altKey ? '' : keyCombo(e);
+      if (c === undefined || (c === '' && !['Delete', 'Backspace'].includes(e.key))) return; // a modifier on its own: keep waiting
+      const keys = st.flowKeys = { ...flowKeyMap() };
+      const other = c && Object.keys(keys).find(x => x !== id && keys[x] === c);
+      if (other) keys[other] = ''; // a key does one thing: the other action loses it
+      keys[id] = c; save(); done();
+      $$('[data-fkey]', drawer).forEach(x => { x.textContent = keyLabel(keys[x.dataset.fkey]); });
+      if (other) toast(`${keyLabel(c)} was “${FLOW_KEYS.find(x => x[0] === other)[1]}”. That one has no key now.`);
+    };
+    window.addEventListener('keydown', grab, true);
+  }));
   $('#setFmt').addEventListener('change', e => { st.flowFormat = e.target.value; save(); });
   $('#fcw').addEventListener('input', e => { st.flowColW = +e.target.value; $('#fcwV').textContent = e.target.value + 'px'; if (st.flowColMode !== 'fixed') { st.flowColMode = 'fixed'; $$('[data-seg=fcols] button', drawer).forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); } reflow(); });
   $('#ffs').addEventListener('input', e => { st.flowFs = +e.target.value; $('#ffsV').textContent = e.target.value + 'px'; reflow(); });
