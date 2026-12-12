@@ -488,6 +488,8 @@ async function handleApi(req, res, u) {
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
   if (p === '/api/cut/file' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutFile(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
+  if (p === '/api/notes/import' && m === 'POST') { const b = await readBody(req); return send(res, 200, await notesImport(b)); }
+  if (p === '/api/notes/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, notesDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/rfds/docx' && m === 'POST') { const b = await readBody(req); return send(res, 200, rfdDocx(b), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'); }
   if (p === '/api/cut/save' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, cutSave(b)); } catch (e) { return send(res, 200, { error: 'Couldn’t save: ' + (e.code === 'EEXIST' ? 'that file already exists.' : e.code === 'EBUSY' || e.code === 'EPERM' ? 'the file is open or locked.' : e.message) }); } }
   if (p === '/api/cut/cardmirror' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cardToCM(b.card || {})); }
@@ -1367,6 +1369,54 @@ function rfdDocx(b) {
   const buf = newDocx('', '');
   return zipWrite(zipReadAll(buf).map(([n, d]) => [n, n === 'word/document.xml' ? Buffer.from(doc) : n === 'word/styles.xml' ? Buffer.from(RFD_STYLES) : d]));
 }
+/* ---------------- Notes: import a Google Doc or Word file, download a note as Word ---------------- */
+// A Google Doc comes as Google's own Word download of it (the doc has to be shared so anyone with the link can view).
+// The page gets each paragraph's heading level, whether it's in a list, and its runs (1 underline, 2 bold, 4 highlight).
+async function notesImport(b) {
+  let buf, title = '';
+  if (b && b.data) { buf = Buffer.from(String(b.data), 'base64'); title = path.basename(String(b.name || '')).replace(/\.[^.]+$/, ''); }
+  else {
+    const link = String((b && b.link) || '').trim(), id = (link.match(/\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})/) || [])[1];
+    if (!id) return { error: /spreadsheets|presentation/.test(link) ? 'That’s a Google Sheet or Slides link. Paste a Google Docs link (docs.google.com/document/…).' : 'Paste a Google Docs link (docs.google.com/document/…).' };
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 30000);
+    try {
+      const r = await prefsFetch(`https://docs.google.com/document/d/${id}/export?format=docx`, ac);
+      if (!r || r.status === 401 || r.status === 403) return { error: 'That doc is private. In Google Docs press Share and set General access to “Anyone with the link”, or use File → Download → Microsoft Word and pick that file.' };
+      if (!r.ok) return { error: `Google Docs answered ${r.status}. Check the link, or download the doc as Word and pick that file.` };
+      buf = Buffer.from(await r.arrayBuffer());
+      const cd = r.headers.get('content-disposition') || '', fn = (cd.match(/filename\*=UTF-8''([^;]+)/i) || [])[1] || (cd.match(/filename="([^"]+)"/i) || [])[1];
+      if (fn) { try { title = decodeURIComponent(fn); } catch { title = fn; } title = title.replace(/\.docx$/i, ''); }
+    } catch (e) { return { error: e.name === 'AbortError' ? 'Google Docs took too long to answer.' : 'Couldn’t reach Google Docs.' }; }
+    finally { clearTimeout(t); }
+    if (buf.slice(0, 2).toString() !== 'PK') return { error: 'That doc is private. Set it to “Anyone with the link can view”, or download it as Word and pick that file.' };
+  }
+  if (buf.slice(0, 2).toString() !== 'PK') return { error: 'That isn’t a Word (.docx) file. An older .doc file needs saving as .docx first.' };
+  const ps = docxParas(buf); if (!ps) return { error: 'Couldn’t read that Word file.' };
+  // numbered or bulleted: the list's format in numbering.xml
+  const nx = readZipEntries(buf, ['word/numbering.xml'])['word/numbering.xml'] || '', absFmt = {}, numAbs = {};
+  for (const m of nx.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) absFmt[m[1]] = (m[2].match(/<w:numFmt w:val="([^"]+)"/) || [])[1] || 'bullet';
+  for (const m of nx.matchAll(/<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g)) numAbs[m[1]] = (m[2].match(/<w:abstractNumId w:val="(\d+)"/) || [])[1];
+  const kind = n => !n ? '' : /decimal|roman|letter/i.test(absFmt[numAbs[n]] || '') ? 'ol' : 'ul';
+  return { title, paras: ps.slice(0, 20000).map(p => ({ level: p.level, list: kind(p.list), runs: p.runs })) };
+}
+const NOTE_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
+  [['Title', 'Title', 52, 0], ['Heading1', 'heading 1', 40, 0], ['Heading2', 'heading 2', 32, 1], ['Heading3', 'heading 3', 26, 2]].map(([id, nm, sz, lvl]) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${nm}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="${sz * 6}" w:after="120"/>${id === 'Title' ? '' : `<w:outlineLvl w:val="${lvl}"/>`}</w:pPr><w:rPr><w:b/><w:sz w:val="${sz}"/></w:rPr></w:style>`).join('') +
+  `<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="567"/><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="auto"/></w:pBdr></w:pPr><w:rPr><w:i/></w:rPr></w:style></w:styles>`;
+// b: { title, paras: [{ style: h1|h2|h3|p|li|ol|quote, runs: [[flags, text]] }] }, flags 1 underline, 2 bold, 4 highlight, 8 italic
+function notesDocx(b) {
+  const rpr = f => (f & 2 ? '<w:b/>' : '') + (f & 8 ? '<w:i/>' : '') + (f & 1 ? '<w:u w:val="single"/>' : '') + (f & 4 ? '<w:highlight w:val="yellow"/>' : '');
+  const runs = rs => (Array.isArray(rs) ? rs : []).map(([f, t]) => String(t).split('\n').map((x, i) => (i ? '<w:r><w:br/></w:r>' : '') + (x ? wrun(x, rpr(+f || 0)) : '')).join('')).join('');
+  let body = String(b.title || '').trim() ? `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>${wrun(String(b.title).trim())}</w:p>` : '', n = 0;
+  for (const p of Array.isArray(b.paras) ? b.paras.slice(0, 50000) : []) {
+    const st = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote' }[p.style];
+    if (p.style !== 'ol') n = 0;
+    const lead = p.style === 'li' ? wrun('•\t') : p.style === 'ol' ? wrun(++n + '.\t') : '';
+    const ppr = st ? `<w:pStyle w:val="${st}"/>` : lead ? '<w:tabs><w:tab w:val="left" w:pos="567"/></w:tabs><w:ind w:left="567" w:hanging="283"/><w:spacing w:after="40"/>' : '';
+    body += `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${lead}${runs(p.runs)}</w:p>`;
+  }
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  return zipWrite(zipReadAll(newDocx('', '')).map(([nm, d]) => [nm, nm === 'word/document.xml' ? Buffer.from(doc) : nm === 'word/styles.xml' ? Buffer.from(NOTE_STYLES) : d]));
+}
 // Adds a card to the end of a Word file (before its section settings), using the file's own tag style.
 function appendDocx(buf, card) {
   const entries = zipReadAll(buf), di = entries.findIndex(e => e[0] === 'word/document.xml'); if (di < 0) throw new Error('not a Word file');
@@ -1818,7 +1868,8 @@ function docxParas(buf) {
       text += t; marked += hl ? '\u0001' + t + '\u0002' : t;
       const last = runs[runs.length - 1]; if (last && last[0] === fl) last[1] += t; else runs.push([fl, t]);
     }
-    out.push({ level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
+    const num = px.match(/<w:numPr>[\s\S]*?<w:numId w:val="(\d+)"/);
+    out.push({ list: num && num[1] !== '0' ? num[1] : '', level, text: text.replace(/\s+/g, ' ').trim(), marked: marked.replace(/\u0002\u0001/g, '').replace(/[ \t]+/g, ' ').trim(), lead: lead.trim(), runs });
   }
   return out;
 }
