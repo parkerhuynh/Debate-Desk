@@ -1,4 +1,7 @@
 [
+  { "v": "2.2.2", "date": "2026-12-12", "items": [
+    "Buttons are spaced out everywhere: no more buttons touching each other (the name prompt, empty pages, Home, side panels)."
+  ]},
   { "v": "2.2.1", "date": "2026-12-12", "items": [
     "Fixed: the 2.1.0 and 2.2.0 release notes didn't load, which also stopped the desktop app from building. Everything in 2.1.0 and 2.2.0 is in this version."
   ]},

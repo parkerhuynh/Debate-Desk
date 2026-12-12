@@ -1211,3 +1211,10 @@ html.drillfocus #v-drills{padding-left:max(56px,calc(50% - 560px));padding-right
 .drset .seg{align-self:flex-start}
 .drroutine .btn{margin-top:6px}
 .drlist>.note{margin-top:10px}
+/* buttons never touch: every row of buttons gets space between them */
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.drawer .actions{gap:10px}
+.tools{gap:10px}
+.actions>.link{padding:0 4px}
+.nameaskcard .actions{gap:16px;margin:18px 0 6px}
+.nameaskcard .note{margin-top:12px}
