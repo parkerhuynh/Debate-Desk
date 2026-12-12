@@ -1,4 +1,11 @@
 [
+  { "v": "3.0.5", "date": "2026-12-12", "items": [
+    "Flow: right-click any box for Cut, Copy, Paste, Insert a line above or below, add 5 lines, delete or clear, plus star, dropped, extend, answer and block suggestions.",
+    "Flow: new styles in Flow settings → Look. Podium stays the default, and there are Modern, Spreadsheet (like Excel), Legal pad, Compact, Terminal and High contrast ink.",
+    "Flow: the round bar on top (round name, add round, manage) now shows only when you point at it, like the sidebar. Flow settings can keep it always showing.",
+    "Flow: drag a sheet’s tab left or right to move it. Sheet options moved into the + Sheet menu, which now renames, saves, splits and deletes the sheet you’re on.",
+    "Settings → Look → Sidebar position: put the sidebar across the top of the window instead of on the left."
+  ]},
   { "v": "3.0.4", "date": "2026-12-12", "items": [
     "Settings → Look → Sidebar: Slim shows the sidebar as a narrow strip of icons, for more room. Point at an icon to see its name and key."
   ]},

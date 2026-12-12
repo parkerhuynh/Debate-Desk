@@ -1369,6 +1369,7 @@ function applyA11y() {
   h.classList.toggle('calm', !!st.calm);
   h.classList.toggle('compact', !!st.compact);
   h.classList.toggle('slimnav', !!st.slimNav);
+  h.classList.toggle('navtop', !!st.navTop);
   document.body.classList.toggle('full', !!st.full);
   applyLogo(); h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
@@ -1410,6 +1411,7 @@ function openAppSettings() {
     <label data-st="look"><span class="lbl">Appearance</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match computer']], themeMode())}</label>
     <label data-st="look"><span class="lbl">Logo${window.podiumApp && window.podiumApp.icon ? ' (also the Dock or taskbar icon)' : ''}</span>${seg('logo', [['classic', 'Black'], ['blue', 'Blue']], logoKey())}</label>
     <label data-st="look"><span class="lbl">Sidebar</span>${seg('slimnav', [['off', 'Full: icons and names'], ['on', 'Slim: icons only']], S.settings.slimNav ? 'on' : 'off')}</label>
+    <label data-st="look"><span class="lbl">Where the page list goes</span>${seg('navtop', [['off', 'Left side'], ['on', 'Across the top']], S.settings.navTop ? 'on' : 'off')}</label>
     <label data-st="look"><span class="lbl">Compact: tighter spacing, for small screens</span>${seg('compact', [['off', 'Off'], ['on', 'On']], S.settings.compact ? 'on' : 'off')}</label>
     <div data-st="cards"><div class="lbl h">Cards</div>
       <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
@@ -1457,6 +1459,7 @@ function openAppSettings() {
   segSet('font', v => { S.settings.font = v; });
   segSet('compact', v => { S.settings.compact = v === 'on'; });
   segSet('slimnav', v => { S.settings.slimNav = v === 'on'; });
+  segSet('navtop', v => { S.settings.navTop = v === 'on'; });
   segSet('introalways', v => { S.settings.introAlways = v === 'on'; try { S.settings.introAlways ? localStorage.setItem('pd-boot-always', '1') : localStorage.removeItem('pd-boot-always'); } catch { } });
   $('#setName').addEventListener('input', e => { S.settings.userName = e.target.value.trim().slice(0, 40); S.settings.nameAsked = true; save(); if (ui.view === 'home') renderHome(); });
   const showTab = k => { ui.setTab = k; $$('[data-st]', drawer).forEach(el => { el.hidden = el.dataset.st !== k; }); };
