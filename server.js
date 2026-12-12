@@ -699,6 +699,9 @@ const HF_DATASET = process.env.CASELIST_HF || 'https://huggingface.co/datasets/Y
 const HF_TREE = process.env.CASELIST_HF_TREE || 'https://huggingface.co/api/datasets/Yusuf5/OpenCaselist/tree/main/data';
 const CL_API = process.env.CASELIST_API || 'https://api.opencaselist.com/v1';
 const CL_UA = () => 'Podium/' + PKG.version;
+// openCaselist's API sits behind its website's own front door: ask the way its site does (Origin, Referer and a
+// browser's User-Agent), or the request can be turned away before it reaches the sign-in.
+const CL_WEB = { Origin: 'https://opencaselist.com', Referer: 'https://opencaselist.com/', 'User-Agent': `Mozilla/5.0 (${process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : 'X11; Linux x86_64'}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Podium/${PKG.version}` };
 const clSafe = s => /^[a-z0-9_-]{1,64}$/i.test(String(s || ''));
 
 let hypLib = null;
@@ -955,7 +958,7 @@ function clMarkupCard(c) {
 const clSession = () => readJSON(CL_SESSION, null);
 async function clApi(route, opt = {}) {
   const s = clSession(); if (!s || !s.token) return { status: 401 };
-  const r = await fetch(CL_API + route, { ...opt, headers: { Accept: 'application/json', 'User-Agent': CL_UA(), Cookie: `caselist_token=${s.token}`, ...(opt.headers || {}) }, signal: AbortSignal.timeout(opt.timeout || 30000) });
+  const r = await fetch(CL_API + route, { ...opt, headers: { Accept: 'application/json', ...CL_WEB, Cookie: `caselist_token=${s.token}`, ...(opt.headers || {}) }, signal: AbortSignal.timeout(opt.timeout || 30000) });
   if (r.status === 401) { try { fs.unlinkSync(CL_SESSION); } catch { } }
   return r;
 }
@@ -963,9 +966,10 @@ async function clSignIn(user, pass) {
   user = String(user || '').trim(); pass = String(pass || '');
   if (!user || !pass) return { error: 'Enter your Tabroom email and password.' };
   let r;
-  try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': CL_UA() }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
+  try { r = await fetch(CL_API + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...CL_WEB }, body: JSON.stringify({ username: user, password: pass, remember: true }), signal: AbortSignal.timeout(30000) }); }
   catch (e) { return { error: `Couldn’t reach openCaselist (${(e.cause && e.cause.code) || e.message}). Check your internet connection.` }; }
   const txt = await r.text().catch(() => ''); let j = {}; try { j = JSON.parse(txt); } catch { }
+  if (r.status === 401) return { error: 'openCaselist (through Tabroom) didn’t accept that email and password. Use the ones that sign you in on tabroom.com. If you sign in to Tabroom with Google or a link, set a Tabroom password first (tabroom.com › Profile › Change password), then try again. (openCaselist answered 401)' };
   if (!r.ok) return { error: (j.message || txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || 'no reason given') + ` (openCaselist answered ${r.status})` };
   const cookies = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
   const tok = (cookies.join('\n').match(/caselist_token=([^;,\s]+)/) || [])[1];
@@ -973,6 +977,19 @@ async function clSignIn(user, pass) {
   fs.mkdirSync(CL_DIR, { recursive: true, mode: 0o700 });
   writeJSON(CL_SESSION, { token: tok, user, at: Date.now() });
   return { ok: true, user };
+}
+// Recent disclosures on one caselist (who uploaded which round when), for the opponent alerts.
+const clRecentCache = new Map();
+async function clRecent(list) {
+  if (!clSafe(list)) return { error: 'Bad caselist' };
+  const hit = clRecentCache.get(list); if (hit && Date.now() - hit.t < 10 * 60_000) return hit.v;
+  let r; try { r = await clApi(`/caselists/${encodeURIComponent(list)}/recent`); } catch { return { error: 'Couldn’t reach openCaselist.' }; }
+  if (r.status === 401) return { signedOut: true };
+  if (!r.ok) return { error: 'openCaselist answered ' + r.status };
+  const j = await r.json().catch(() => []);
+  const v = { list, recent: (Array.isArray(j) ? j : []).slice(0, 1000).map(x => ({ school: x.school_name || '', schoolDisplay: x.school_display_name || x.school_name || '', team: x.team_name || '', teamDisplay: x.team_display_name || x.team_name || '', side: x.side || '', tournament: x.tournament || '', round: x.round || '', opponent: x.opponent || '', file: x.opensource || '', at: x.updated_at || '' })) };
+  clRecentCache.set(list, { t: Date.now(), v });
+  return v;
 }
 let clListsCache = null;
 async function clLiveLists() {
@@ -1040,6 +1057,7 @@ async function clRoute(p, m, u, req, res) {
   if (p === '/api/caselist/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clSignIn(b.user, b.pass)); }
   if (p === '/api/caselist/signout' && m === 'POST') { try { fs.unlinkSync(CL_SESSION); } catch { } clListsCache = null; return send(res, 200, { ok: true }); }
   if (p === '/api/caselist/lists' && m === 'GET') { try { return send(res, 200, await clLiveLists()); } catch { return send(res, 200, { error: 'Couldn’t reach openCaselist.' }); } }
+  if (p === '/api/caselist/recent' && m === 'GET') return send(res, 200, await clRecent(u.searchParams.get('list')));
   if (p === '/api/caselist/live' && m === 'GET') return send(res, 200, await clLive(u.searchParams.get('q'), u.searchParams.get('shard')));
   if (p === '/api/caselist/file' && m === 'POST') { const b = await readBody(req); return send(res, 200, await clDownloadFile(b.path)); }
   return false;

@@ -1488,3 +1488,6 @@ body.full .fullbtn{display:block;opacity:.8}
 .recfilter{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .recstage:not(.on) .recclock i{display:none}
 .recsteps{margin:6px 0 0 18px}.recsteps li{margin:2px 0}
+.clal{padding:10px 0;border-bottom:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+.clal.new b{text-decoration:underline}
+.clal .note{margin:4px 0}
