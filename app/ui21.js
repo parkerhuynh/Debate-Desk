@@ -19,7 +19,7 @@ function renderHome() {
   const grp = (name, l) => l.length ? `<div class="lbl h">${name} · ${l.length}</div><div class="list">${l.map(taskRow).join('')}</div>` : '';
   v.innerHTML = `<header class="vh homehero"><div><div class="lbl">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1>${esc(hi)}</h1>
       <p class="hometip"><span class="lbl">Tip</span> ${esc(HOME_TIPS[Math.floor(Date.now() / 86400000) % HOME_TIPS.length])}</p></div>
-      <div class="tools"><button class="btn" data-h="cmdk" title="Find anything (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K)">${ic('cmd')} Find anything <kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K</kbd></button></div></header>
+      <div class="tools"><button class="btn" data-h="cmdk" title="Find anything (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K)">${ic('cmd')} Find anything <kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}K</kbd></button>${!(S.flows || []).length ? '<button class="btn" data-h="sample" title="Open a filled-in practice round to see how flowing works">Try a sample round</button>' : ''}</div></header>
     ${homeStats()}
     ${live.map(t => tDayHTML(t, true)).join('')}
     ${ahead.length ? `<div class="calcount homecd">${ahead.map(t => `<button class="calcd" data-tnid="${t.id}"><b>${upDays(t) > 0 ? upDays(t) : '●'}</b><span>${upDays(t) > 1 ? 'days to ' : upDays(t) === 1 ? 'day to ' : ''}${esc(t.name)}</span><span class="lbl">${esc(upDays(t) > 1 ? upFmt(t.date, t.end) : upCountText(t))}</span></button>`).join('')}</div>` : ''}
@@ -115,6 +115,7 @@ function askName(after) {
     if (e.target.closest('#homeTasks')) { onTaskListClick(e); if (e.target.closest('[data-act]')) return; }
     const h = e.target.closest('[data-h]')?.dataset.h;
     if (h === 'cmdk') return openCmdk();
+    if (h === 'sample' && typeof sampleRound === 'function') return sampleRound();
     if (h === 'upcoming') { tu.id = 'upcoming'; return go('tourn'); }
     if (h === 'newround') { go('flow'); return openRoundForm(); }
     if (h === 'cut') { ui.prepTab = 'cutting'; return go('prep'); }

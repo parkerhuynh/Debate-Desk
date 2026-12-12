@@ -1147,7 +1147,7 @@ function renderCards() {
   if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
   if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>${clSrc() === 'live' ? 'Search openCaselist' : clSrc() === 'logos' ? 'Search Logos + Haku' : 'Search your card archive'}</b><span>${clSrc() === 'live' ? 'Look up a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</span></div>`; return; }
-  if (r.loading && !r.items.length) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
+  if (r.loading && !r.items.length) { el.innerHTML = r.slow ? `<div class="empty" style="text-align:center">Still waiting on Logos. It’s a free volunteer server, so it’s slow right now.<div class="actions" style="justify-content:center;margin-top:10px"><button class="btn" data-insteadarch>Search my archive instead</button><button class="btn" data-insteadlive>Search openCaselist instead</button></div></div>` : '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   if (r.src === 'live') {
     el.innerHTML = `<div class="lbl rescount">${r.items.length} result${r.items.length === 1 ? '' : 's'} on openCaselist</div>` + r.items.map(liveRow).join('');
@@ -1236,12 +1236,18 @@ async function searchCards(more) {
   }
   if (src === 'logos') {
     const prev = more && ui.cardRes && ui.cardRes.src === src ? ui.cardRes : { src, items: [], cursor: 0 };
-    ui.cardRes = { ...prev, loading: true, error: null }; renderCards(); clBar();
+    ui.cardRes = { ...prev, loading: true, error: null, slow: false, q }; renderCards(); clBar();
+    // Logos is a small volunteer server: after 5 seconds, say so and offer your own archive meanwhile
+    const slowT = setTimeout(() => { if (ui.cardRes && ui.cardRes.loading && ui.cardRes.q === q && ui.cardRes.src === 'logos') { ui.cardRes.slow = true; renderCards(); } }, 5000);
     try {
       const j = await api('GET', `./api/cards/search?q=${encodeURIComponent(q)}&cursor=${prev.cursor}`);
+      if (ui.cardQ !== q) return; // a newer search took over
       const items = prev.items.concat(j.results || []);
       ui.cardRes = { src, items, cursor: j.cursor || items.length, more: (j.results || []).length >= 100, loading: false };
-    } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Logos is unavailable right now (' + e.message + '). It\'s a small volunteer server: try again in a minute, or use Haku.' }; }
+      // fetch the next page now, so More results comes straight from Podium's cache
+      if (ui.cardRes.more) api('GET', `./api/cards/search?q=${encodeURIComponent(q)}&cursor=${ui.cardRes.cursor}`).catch(() => { });
+    } catch (e) { if (ui.cardQ !== q) return; ui.cardRes = { ...prev, loading: false, error: 'Logos is unavailable right now (' + e.message + '). It\'s a small volunteer server: try again in a minute, or use Haku.' }; }
+    finally { clearTimeout(slowT); }
     return renderCards();
   }
   if (CL.arch && !Object.keys(CL.arch.have || {}).length) { ui.cardRes = { src, items: [], error: 'Your archive is empty. Use “Choose seasons to download” above, or switch to Live.' }; return renderCards(); }
@@ -1568,6 +1574,8 @@ function bindStatic() {
   });
   $('#cardResults').addEventListener('click', async e => {
     if (e.target.closest('[data-more]')) return searchCards(true);
+    const inst = e.target.closest('[data-insteadarch],[data-insteadlive]');
+    if (inst) { const q = ui.cardQ; ui.cardSrc = inst.hasAttribute('data-insteadlive') ? 'live' : 'archive'; ui.cardQ = ''; $('#cardQ').value = q; renderCards(); return searchCards(); }
     const cv = e.target.closest('[data-seg=cview] button'); if (cv) { ui.cardView = cv.dataset.v; return renderCards(); }
     const cp = e.target.closest('[data-ccopy]'); if (cp) { const c = cardCache[cp.dataset.ccopy]; if (c) copyCard(clHouse(c)).then(ok => ok && toast('Copied — paste into Word to keep the highlighting')); return; }
     const mp = e.target.closest('[data-cmap]'); if (mp) { const c = cardCache[mp.dataset.cmap]; if (c) cardToMap(c); return; }

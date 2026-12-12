@@ -1,4 +1,24 @@
 [
+  { "v": "3.0.3", "date": "2026-12-12", "items": [
+    "Flow: change any key in Flow settings → Keys. There are new keys to move 5 boxes down or up (⌥↓ ⌥↑), add 5 empty lines (⌥⇧↓), add a sheet (⌥⇧N), switch sheets (⌘[ ⌘]), answer an argument (⌘⇧G) and suggest blocks (⌘⇧B), next to star, dropped, extend and ~ for CardMirror.",
+    "Flow: pick your own colors (aff, neg, star, dropped, extended) and font in Flow settings → Look. Colors are kept separately for light and dark mode.",
+    "Flow: answer an argument with ⌘⇧G. It jumps to your reply in the next speech and links the two (↩ AT), and ~ sends the reply as “AT: …”. Press it again on the reply to jump back.",
+    "Flow: block suggestions (⌘⇧B) look through your Files for blocks that match the argument you’re on, and put the one you pick into the next speech. Word matching on your computer: no AI.",
+    "Flow: save a sheet (your 1AC, a shell you run a lot) from its menu, then add it to any round from + Add sheet.",
+    "Flow: Round over shows what each side dropped and what you starred, with a button that starts the RFD for this round already filled in. Round summary is in More too.",
+    "Flow: print a round, or save it as a PDF, with every sheet on its own page (More → Print).",
+    "Flow: optional cross-ex notes. Turn them on in Flow settings, and a notes box shows during each CX. They’re saved with the round and printed with it.",
+    "Flow: show another sheet beside yours, from this round or another one, to compare positions (More → Show another sheet beside this one).",
+    "Flow: double-click a prep clock to correct its time, and double-click a speech’s header to rename it for this round.",
+    "Flow: a sample round to try things out (More → Open a sample round, or Try a sample round on Home before your first round).",
+    "Sharing a round: choose Together (both edit every sheet) or Split (each flows their own sheets, and the other partner’s are read-only). Claim a sheet from its menu.",
+    "Flow: the column headers no longer say Aff or Neg under each speech; the color still shows the side.",
+    "Card search: Logos results are kept on your computer (searches for a day, cards for a month), so repeat searches and More results come back instantly. If Logos takes over 5 seconds, you can switch to your archive or openCaselist with one click.",
+    "Flow: the ▾ at the start of the speech bar folds it down to just the current speech and the timer, and ▸ (or the speech) opens it again. Podium remembers which you chose.",
+    "Flow in focus view (F): the round bar at the top (round, + Round, Share, Save, More) hides until you point at it.",
+    "Flow: the box counter moved up to the end of the tools row and counts arguments: how many boxes in that speech have something written, and which one you're on (arg 2 of 3). Empty lines don't count.",
+    "Desktop app: if an old copy of Podium is stuck in the background, Podium closes it and starts instead of saying it didn’t start. This needs the new 3.0.3 installer."
+  ]},
   { "v": "3.0.2", "date": "2026-12-12", "items": [
     "Flow's top bar is tidier: Round details, Flow a doc, Download, Manage and Flow settings are in a More menu, and the sheet types are in one Add sheet menu.",
     "Settings → About: replay the first-launch intro, or play it every time Podium opens.",
