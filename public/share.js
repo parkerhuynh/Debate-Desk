@@ -134,7 +134,7 @@ function receiveFlow(code, nf) {
 
 /* ---------- diffs: a round flattened into paths ---------- */
 const NO_SYNC = new Set(['id', 'sheets', 'share', 'cur', 'prep']);
-const SHEET_MAPS = ['cells', 'marks', 'star', 'ext', 'head'];
+const SHEET_MAPS = ['cells', 'marks', 'star', 'ext', 'head', 'ans'];
 function flatFlow(f) {
   const o = {};
   for (const [k, v] of Object.entries(f)) if (!NO_SYNC.has(k) && v !== undefined) o['f:' + k] = v;
@@ -319,6 +319,8 @@ function openShare() {
     <div class="sharecode" aria-label="Share code">${esc(shareFmt(f.share))}</div>
     <p class="note" id="shareStatus" aria-live="polite">${esc(shareStatus(f.share))}</p>
     <div class="actions"><button class="btn solid" data-sh="copy">Copy code</button><button class="btn" data-sh="stop">Stop sharing this round</button></div>
+    <label><span class="lbl">How you flow it</span>${seg('shsplit', [['together', 'Together: both edit every sheet'], ['split', 'Split: each flows their own sheets']], f.split ? 'split' : 'together')}</label>
+    <p class="note">Split: a sheet belongs to whoever adds it, or claims it in the sheet’s menu (click its name). The other partner sees it but can’t change it.</p>
     <p class="note">Your partner enters this code under <b>Join a partner</b>. They can flow this same round with you, or flow their own round that you both see. Anyone with the code can read and edit it, so only give it to your partner.</p>`
     : f ? `<p class="note">Get a code for <b>${esc(flowTitle(f))}</b> and give it to your partner.</p>
     <div class="actions"><button class="btn solid" data-sh="start">Share this round</button></div>` : '<p class="note">Start a round first, or join your partner’s below.</p>';
@@ -334,6 +336,8 @@ function openShare() {
   $('#shName').addEventListener('change', e => { st.shareName = e.target.value.trim(); if (f && f.share && !f.owner) f.owner = shareName(); save(); });
   $('#shRelay').addEventListener('change', e => { st.shareRelay = e.target.value.trim(); save(); if (SH.codes.size) { shareConnect(); for (const c of [...SH.codes]) { SH.codes.delete(c); shareWatch(c); } } });
   $('[data-seg=shmode]', drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.shareMode = b.dataset.v; save(); } });
+  const sp = $('[data-seg=shsplit]', drawer);
+  if (sp) sp.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !f) return; f.split = b.dataset.v === 'split'; if (!f.split) delete f.split; flowEdited(); renderFlow(); openShare(); });
   $('#shCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#shJoin').click(); } });
   drawer.onclick = e => {
     const a = e.target.closest('[data-sh]'); if (!a) return;

@@ -35,7 +35,17 @@ if (typeof fetch !== 'function') {
 fs.mkdirSync(BACKUPS, { recursive: true });
 // Logos: a free, volunteer-run card database. Search words go there; it uses no Claude.
 const LOGOS = process.env.LOGOS_API || 'https://logos-debate.duckdns.org';
-const logosCache = new Map();
+const logosCache = new Map(); // filled from data/logos-cache.json once DATA exists (see loadLogosCache)
+const LOGOS_TTL_SEARCH = 24 * 3600e3, LOGOS_TTL_CARD = 30 * 24 * 3600e3; // a card never changes; a search can gain cards
+let logosSaveT = null;
+function loadLogosCache() {
+  try { const o = JSON.parse(fs.readFileSync(path.join(DATA, 'logos-cache.json'), 'utf8')); const now = Date.now(); for (const [k, e] of Object.entries(o)) if (e && now - e.t < (k.includes('/card?') ? LOGOS_TTL_CARD : LOGOS_TTL_SEARCH)) logosCache.set(k, e); } catch { }
+}
+function saveLogosCache() {
+  clearTimeout(logosSaveT);
+  logosSaveT = setTimeout(() => { try { const f = path.join(DATA, 'logos-cache.json'); const json = JSON.stringify(Object.fromEntries([...logosCache].slice(-120))); if (json.length > 40e6) return; fs.writeFileSync(f + '.tmp', json); fs.renameSync(f + '.tmp', f); } catch { } }, 2000);
+}
+loadLogosCache();
 const PKG = readJSONSync(path.join(ROOT, 'package.json'));
 const REPO = ((PKG.repository && PKG.repository.url) || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
 function readJSONSync(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
@@ -514,15 +524,15 @@ async function handleApi(req, res, u) {
     const cursor = Math.max(0, parseInt(u.searchParams.get('cursor') || '0', 10) || 0);
     const url = search ? `${LOGOS}/query?search=${encodeURIComponent(q)}&cursor=${cursor}` : `${LOGOS}/card?id=${q}`;
     const hit = logosCache.get(url);
-    if (hit && Date.now() - hit.t < 30 * 60_000) return send(res, 200, hit.v);
+    if (hit && Date.now() - hit.t < (search ? LOGOS_TTL_SEARCH : LOGOS_TTL_CARD)) return send(res, 200, hit.v);
     let r;
     try { r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Podium/' + PKG.version } }); }
     catch { return send(res, 502, { error: 'could not reach Logos' }); }
     if (!r.ok) return send(res, 502, { error: 'Logos answered ' + r.status });
     const v = await r.json().catch(() => null);
     if (!v) return send(res, 502, { error: 'unexpected reply from Logos' });
-    if (logosCache.size > 300) logosCache.clear();
-    logosCache.set(url, { t: Date.now(), v });
+    while (logosCache.size >= 400) logosCache.delete(logosCache.keys().next().value); // drop the oldest
+    logosCache.set(url, { t: Date.now(), v }); saveLogosCache();
     return send(res, 200, v);
   }
   if (p.startsWith('/api/caselist/')) { const r = await clRoute(p, m, u, req, res); if (r !== false) return r; }
