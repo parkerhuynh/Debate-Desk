@@ -1547,6 +1547,9 @@ async function showChangelog(all) {
 
 (async function init() {
   try { await load(); } catch (e) { toast('Could not load data: ' + e.message); }
+  // The page's later scripts (drills, Home and others) add their own icons and pages; wait for all of them
+  // so a fast data load can't paint the sidebar before they exist.
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
   paintIcons(); applyTheme(); applyHl(); applyA11y(); fillCatSegs();
   bindStatic();
   const h = location.hash.slice(1);
