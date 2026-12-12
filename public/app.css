@@ -1518,3 +1518,7 @@ body.full .fullbtn{display:block;opacity:.8}
 .recchart circle.t{fill:var(--accent)}.recchart rect.s{fill:var(--c2)}
 .reckey{display:flex;gap:14px;font-size:11.5px;margin-top:4px}.reckey i{display:inline-block;width:8px;height:8px;margin-right:5px;vertical-align:0}
 .reckey i.t{background:var(--accent);border-radius:50%}.reckey i.s{background:var(--c2)}
+
+/* sidebar bottom: the version line and the buttons under it sit centered */
+.nav .ver{text-align:center;margin-left:16px;margin-right:16px}
+.nav .navfoot{justify-content:center}
