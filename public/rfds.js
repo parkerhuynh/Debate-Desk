@@ -5,7 +5,7 @@
 // export everything back out as a Word file in the same layout. Plain counting in the app: no AI, no account.
 VIEWS.push('rfds');
 ICONS.rfd = '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8 18h8"/>';
-const ru = ui.rfds = ui.rfds || { tourn: '', side: '', res: '', q: '', word: '', mode: 'words' };
+const ru = ui.rfds = ui.rfds || { tourn: '', side: '', res: '', q: '', word: '', mode: 'words', tab: 'rounds' };
 const rfds = () => (S.rfds = S.rfds || []);
 const rfdSide = s => s === 'aff' ? 'Aff' : s === 'neg' ? 'Neg' : '';
 const rfdClean = s => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
@@ -86,7 +86,8 @@ function renderRfds() {
   const rec = (side) => { const a = base.filter(r => r.side === side); return `${a.filter(r => r.result === 'W').length}–${a.filter(r => r.result === 'L').length}`; };
   v.innerHTML = `<header class="vh"><div><div class="lbl">Reasons for decision</div><h1>RFDs</h1></div>
       <div class="row">${all.length ? '<button class="btn" data-rf="export">Export .docx</button>' : ''}<button class="btn" data-rf="import">Import a doc</button><button class="btn solid" data-rf="new">Log an RFD</button></div></header>
-    ${!all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
+    ${seg('rftab', [['rounds', 'Rounds'], ['stats', 'Season stats']], ru.tab === 'stats' ? 'stats' : 'rounds')}
+    ${ru.tab === 'stats' && typeof stHTML === 'function' ? `<div class="rfdpane">${stHTML()}</div>` : !all.length ? `<div class="emptyx"><b>No RFDs yet.</b><span>After each round, write down what the judge said and who they voted for. Once you have a few, this page shows the reasons that keep coming up when you win and when you lose. Already keep a feedback doc? Import it: each tournament heading and round heading comes across.</span>
       <div class="actions"><button class="btn solid" data-rf="new">Log an RFD</button><button class="btn" data-rf="import">Import a doc</button></div></div>` : `
     <div class="tnhead">
       <div class="tnstat"><b>${base.length}</b><span>rounds</span></div>
@@ -287,7 +288,7 @@ document.addEventListener('click', e => {
   if (a === 'export') return rfdExport();
   if (a === 'clearword') { ru.word = ''; return renderRfds(); }
   const w = e.target.closest('[data-rfword]'); if (w) { ru.word = ru.word === w.dataset.rfword ? '' : w.dataset.rfword; return renderRfds(); }
-  const sb = e.target.closest('.seg[data-seg^="rf"] button'); if (sb) { const k = { rfside: 'side', rfres: 'res', rfmode: 'mode' }[sb.parentElement.dataset.seg]; if (k) { ru[k] = sb.dataset.v; if (k === 'mode') ru.word = ''; return renderRfds(); } }
+  const sb = e.target.closest('.seg[data-seg^="rf"] button'); if (sb) { const k = { rfside: 'side', rfres: 'res', rfmode: 'mode', rftab: 'tab' }[sb.parentElement.dataset.seg]; if (k) { ru[k] = sb.dataset.v; if (k === 'mode') ru.word = ''; return renderRfds(); } }
   const row = e.target.closest('[data-rfid]'); if (row) { const r = rfds().find(x => x.id === row.dataset.rfid); if (r) rfdEdit(r); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'rfT') { ru.tourn = e.target.value; ru.word = ''; renderRfds(); } });
