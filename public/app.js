@@ -167,8 +167,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 /* ================= navigation ================= */
 const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
 // Page keys follow the sidebar from top to bottom along the number row: 1 is the first page under Home,
-// 0 the tenth, then - and = for the eleventh and twelfth. Every page also has a ⌘K entry.
-const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+// 0 the tenth, then - = and [ for the eleventh to thirteenth. Every page also has a ⌘K entry.
+const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '['];
 const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home');
 const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
 const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
@@ -1482,8 +1482,8 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    // - and = by where they sit on the keyboard, so other layouts reach the last pages too
-    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=' })[e.code] || e.key;
+    // - = and [ by where they sit on the keyboard, so other layouts reach the last pages too
+    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=', BracketLeft: '[' })[e.code] || e.key;
     if (navKeyView(nk)) { e.preventDefault(); go(navKeyView(nk)); }
     else if (e.key === '?') { e.preventDefault(); openKeys(); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }

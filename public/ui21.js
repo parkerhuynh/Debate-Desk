@@ -162,6 +162,7 @@ function cmdkItems() {
   add('Do', (S.settings.compact ? 'Turn off' : 'Turn on') + ' compact mode', 'Tighter spacing', () => { S.settings.compact = !S.settings.compact; save(); applyA11y(); });
   add('Do', 'Full view', 'Hide the sidebar', () => toggleFull(), 'F');
   add('Do', 'New pref sheet', 'Judge prefs', () => { go('prefs'); pfSettings(Object.assign(pfDefaults(), { name: '', date: '' }), false); }, '', 'judges tiers');
+  add('Do', 'Log an RFD', 'RFDs', () => { go('rfds'); rfdEdit(); }, '', 'reason for decision ballot feedback judge');
   add('Do', S.timer ? 'Stop the timer' : 'Start the timer', 'Tracker', () => { if (S.timer) stopTimer(); else startTimer(); }, '', 'track time clock');
   add('Do', 'Speed words', 'Drills', drill('speed'), '', 'speed reading spreading');
   add('Do', 'Start the drill routine', 'Drills · 15 minutes', drill('drills', () => { DR.routine = { step: 0 }; drPickDrill(DR_ROUTINE[0]); drTimerGo(true); }), '', 'practice speaking');
