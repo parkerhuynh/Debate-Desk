@@ -57,7 +57,13 @@
           ]
         }
       ],
-      "artifactName": "Podium-mac-${arch}.${ext}"
+      "artifactName": "Podium-mac-${arch}.${ext}",
+      "entitlements": "entitlements.mac.plist",
+      "entitlementsInherit": "entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Podium uses your camera to record your practice speeches. Recordings are saved only on this computer.",
+        "NSMicrophoneUsageDescription": "Podium uses your microphone to record your practice speeches. Recordings are saved only on this computer."
+      }
     },
     "dmg": {
       "title": "Podium"

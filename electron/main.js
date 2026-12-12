@@ -7,7 +7,7 @@
 //
 // The server runs as a separate background process, using the Node.js that's built into the app
 // (ELECTRON_RUN_AS_NODE), and the window shows http://127.0.0.1:4317.
-const { app, BrowserWindow, shell, session, Menu, dialog } = require('electron');
+const { app, BrowserWindow, shell, session, Menu, dialog, systemPreferences } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { spawn } = require('child_process');
 
@@ -83,6 +83,8 @@ function createWindow() {
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   win.once('ready-to-show', () => win.show());
+  // tells the page this app can ask for the camera and mic (older Mac builds can't, and macOS would close them)
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' PodiumMedia/1');
   win.loadURL(ORIGIN + '/');
   // Links to the web open in your browser; Podium's own pop-outs (the timer) open as app windows.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -117,8 +119,22 @@ else {
     app.setName('Podium');
     menu();
     // the flow's ~ and Cmd/Ctrl+Shift+V read the clipboard; the speech timer can beep
-    session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['clipboard-read', 'clipboard-sanitized-write', 'notifications', 'media'].includes(perm)));
-    session.defaultSession.setPermissionCheckHandler((wc, perm) => ['clipboard-read', 'clipboard-sanitized-write', 'notifications'].includes(perm));
+    // Drills > Record uses the camera and mic. Only Podium's own page gets them; on a Mac, macOS asks you the first time.
+    const ours = u => String(u || '').startsWith(ORIGIN);
+    session.defaultSession.setPermissionRequestHandler(async (wc, perm, cb, details) => {
+      if (perm === 'media') {
+        if (!ours(details && (details.requestingUrl || details.securityOrigin)) && !ours(wc.getURL())) return cb(false);
+        if (process.platform === 'darwin') {
+          const types = (details && details.mediaTypes && details.mediaTypes.length) ? details.mediaTypes : ['audio', 'video'];
+          try {
+            for (const t of types) { const kind = t === 'video' ? 'camera' : 'microphone'; if (systemPreferences.getMediaAccessStatus(kind) !== 'granted' && !(await systemPreferences.askForMediaAccess(kind))) return cb(false); }
+          } catch { return cb(false); }
+        }
+        return cb(true);
+      }
+      cb(['clipboard-read', 'clipboard-sanitized-write', 'notifications'].includes(perm));
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => ['clipboard-read', 'clipboard-sanitized-write', 'notifications'].includes(perm) || (perm === 'media' && ours(origin)));
     try { prepare(); } catch (e) { dialog.showErrorBox('Podium couldn’t set up its folder', String(e && e.message || e)); }
     // A Podium may already be running (an older install's background server, or this app's from before).
     // If it's a different version or folder, the new server asks it to quit and takes over.

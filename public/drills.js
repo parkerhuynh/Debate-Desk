@@ -142,15 +142,17 @@ function renderDrills() {
       <button class="btn" data-dr="paste">Paste text</button>
       ${S.drill && S.drill.doc ? '<button class="btn" data-dr="sample" title="Clear the doc and go back to the practice passages">Clear doc ×</button>' : '<button class="btn" data-dr="pnext" title="Next practice passage">Next passage ›</button>'}
     </div>
-    ${seg('drtab', [['speed', 'Speed words'], ['drills', 'Drills'], ['test', 'WPM test'], ['timer', 'Timer']], DR.tab)}
+    ${seg('drtab', [['speed', 'Speed words'], ['drills', 'Drills'], ['test', 'WPM test'], ['timer', 'Timer'], ['rec', 'Record']], DR.tab)}
     <div id="drBody" class="drbody"></div>`;
   drBody();
 }
 function drBody() {
   const el = $('#drBody'); if (!el) return;
   const t = DR.tab;
-  el.innerHTML = t === 'speed' ? drSpeedHTML() : t === 'drills' ? drDrillsHTML() : t === 'test' ? drTestHTML() : drTimerHTML();
+  if (t !== 'rec' && typeof recOff === 'function') recOff(); // the camera is only on in Record
+  el.innerHTML = t === 'speed' ? drSpeedHTML() : t === 'drills' ? drDrillsHTML() : t === 'test' ? drTestHTML() : t === 'rec' ? recHTML() : drTimerHTML();
   if (t === 'speed') drShow();
+  if (t === 'rec') recMount();
 }
 
 /* --- A: Speed words --- */
@@ -360,7 +362,7 @@ function drPaste() {
 
 /* --- Focus: the drills are the only thing on screen --- */
 const _drGo = go;
-go = function (v) { if (v !== 'drills') { document.documentElement.classList.remove('drillfocus'); if (DR.playing) drPlay(false); } return _drGo(v); };
+go = function (v) { if (v !== 'drills') { document.documentElement.classList.remove('drillfocus'); if (DR.playing) drPlay(false); if (typeof recOff === 'function') recOff(); } return _drGo(v); };
 RENDERERS.drills = renderDrills;
 
 (function bindDrills() {
@@ -422,6 +424,7 @@ RENDERERS.drills = renderDrills;
       if (DR.tab === 'speed') return drPlay();
       if (DR.tab === 'timer' || DR.tab === 'drills') return drTimerGo();
       if (DR.tab === 'test') return DR.test && !DR.test.end ? drTestStop() : !DR.test ? drTestStart() : null;
+      if (DR.tab === 'rec') { if (REC.sel) { const p = $('#recPlay'); if (p) p.paused ? p.play() : p.pause(); return; } return recGo(); }
     }
     if (DR.tab === 'drills' && DR.drill === 'cards' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return $(`[data-dr=${e.key === 'ArrowRight' ? 'cnext' : 'cprev'}]`)?.click(); }
     if (DR.tab === 'drills' && DR.drill === 'twist' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return drTw(e.key === 'ArrowRight' ? 1 : -1); }

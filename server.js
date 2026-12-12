@@ -483,6 +483,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/status' && m === 'GET') return send(res, 200, tabStatus());
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
+  if (p.startsWith('/api/rec/')) return recApi(req, res, u, p, m);
   if (p === '/api/drill/doc' && m === 'POST') { const b = await readBody(req); try { return send(res, 200, drillDoc(b.name, b.data)); } catch { return send(res, 200, { error: 'Couldn’t read that file.' }); } }
   if (p === '/api/cut/files' && m === 'GET') return send(res, 200, cutFiles());
   if (p === '/api/cut/fetch' && m === 'POST') { const b = await readBody(req); return send(res, 200, await cutFetch(b.url)); }
@@ -1894,13 +1895,131 @@ function searchCard(file, ci) {
 }
 const inSearchFolders = f => searchFolders().some(r => insideDir(r, f));
 // A folder picker from the system, so you don't have to type a path.
-function pickFolder() {
+function pickFolder(prompt = 'Choose a folder for Podium to search') {
+  prompt = String(prompt).replace(/["\\`$]/g, '');
   return new Promise(ok => {
     const done = (err, out) => ok(err ? null : String(out).trim().replace(/[\/\\]$/, '') || null);
-    if (process.platform === 'darwin') execFile('osascript', ['-e', 'POSIX path of (choose folder with prompt "Choose a folder for Podium to search")'], { timeout: 300000 }, done);
-    else if (process.platform === 'win32') execFile('powershell', ['-NoProfile', '-STA', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "Choose a folder for Podium to search"; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }'], { timeout: 300000, windowsHide: true }, done);
-    else execFile('zenity', ['--file-selection', '--directory', '--title=Choose a folder for Podium to search'], { timeout: 300000 }, done);
+    if (process.platform === 'darwin') execFile('osascript', ['-e', `POSIX path of (choose folder with prompt "${prompt}")`], { timeout: 300000 }, done);
+    else if (process.platform === 'win32') execFile('powershell', ['-NoProfile', '-STA', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "${prompt}"; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }`], { timeout: 300000, windowsHide: true }, done);
+    else execFile('zenity', ['--file-selection', '--directory', '--title=' + prompt], { timeout: 300000 }, done);
   });
+}
+
+/* ---------------- speech recordings (Drills > Record) ---------------- */
+// Recordings are made in the page (camera and mic, or mic only) and saved straight to a folder on this computer:
+// Movies/Podium Recordings on a Mac, Videos/Podium Recordings on Windows, or a folder you choose. Nothing is uploaded.
+const REC_CONF = path.join(DATA, 'recorder.json');
+const REC_EXT = ['.mp4', '.webm', '.m4a', '.ogg', '.mov'];
+const REC_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.mov': 'video/quicktime' };
+const recDefault = () => homeP(process.platform === 'darwin' ? 'Movies' : 'Videos', 'Podium Recordings');
+const recDir = () => { const d = (readJSON(REC_CONF, {}) || {}).dir; return d && path.isAbsolute(d) ? d : recDefault(); };
+const recSafe = n => path.basename(String(n || '')).replace(/[^\w .,()'\-]+/g, '_').replace(/^\.+/, '').slice(0, 140).trim();
+function recFile(name) {
+  const dir = recDir(), n = recSafe(name);
+  if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return null;
+  const f = path.join(dir, n);
+  return path.dirname(f) === dir ? f : null;
+}
+function recList() {
+  const dir = recDir(); let items = [];
+  // deleted recordings wait a day in .deleted (for Undo), then go for good
+  try { const bin = path.join(dir, '.deleted'); for (const n of fs.readdirSync(bin)) { const f = path.join(bin, n); if (Date.now() - fs.statSync(f).mtimeMs > 864e5) fs.rmSync(f, { force: true }); } } catch { }
+  try {
+    items = fs.readdirSync(dir).filter(n => REC_EXT.includes(path.extname(n).toLowerCase()) && !n.startsWith('.'))
+      .map(n => { try { const st = fs.statSync(path.join(dir, n)); return st.isFile() ? { name: n, size: st.size, at: st.mtimeMs, audio: /\.(m4a|ogg)$/i.test(n) } : null; } catch { return null; } })
+      .filter(Boolean).sort((a, b) => b.at - a.at);
+  } catch { }
+  return { dir, custom: dir !== recDefault(), items };
+}
+function recReveal(f, isDir) {
+  if (process.platform === 'darwin') execFile('open', isDir ? [f] : ['-R', f]);
+  else if (process.platform === 'win32') execFile('explorer', isDir ? [f] : ['/select,', f]);
+  else execFile('xdg-open', [isDir ? f : path.dirname(f)]);
+}
+async function recApi(req, res, u, p, m) {
+  if (p === '/api/rec/list' && m === 'GET') return send(res, 200, recList());
+  if (p === '/api/rec/file' && m === 'GET') {
+    const f = recFile(u.searchParams.get('name'));
+    let st; try { st = f && fs.statSync(f); } catch { }
+    if (!st || !st.isFile()) return send(res, 404, { error: 'Not found' });
+    // Range requests, so the player can seek
+    const type = REC_MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', size = st.size;
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    const head = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...SEC_HEADERS };
+    if (r && size && (r[1] !== '' || r[2] !== '')) {
+      let a = r[1] === '' ? size - +r[2] : +r[1], b = r[1] !== '' && r[2] !== '' ? +r[2] : size - 1;
+      a = Math.max(0, a); b = Math.min(size - 1, b);
+      if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${size}`, ...SEC_HEADERS }); return res.end(); }
+      res.writeHead(206, { ...head, 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+      return fs.createReadStream(f, { start: a, end: b }).pipe(res);
+    }
+    res.writeHead(200, { ...head, 'Content-Length': size });
+    return fs.createReadStream(f).pipe(res);
+  }
+  if (p === '/api/rec/save' && m === 'POST') {
+    // the body is the recording itself, streamed to disk
+    const dir = recDir(); let n = recSafe(u.searchParams.get('name'));
+    if (!n || !REC_EXT.includes(path.extname(n).toLowerCase())) return send(res, 400, { error: 'Bad file name' });
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return send(res, 200, { error: 'Couldn’t make the folder ' + dir + ': ' + e.message }); }
+    const ext = path.extname(n), base = n.slice(0, -ext.length);
+    for (let i = 2; fs.existsSync(path.join(dir, n)); i++) n = `${base} (${i})${ext}`;
+    const f = path.join(dir, n), tmp = path.join(dir, '.' + n + '.part');
+    let size = 0, tooBig = false;
+    const out = fs.createWriteStream(tmp);
+    req.on('data', c => { size += c.length; if (size > 4e9 && !tooBig) { tooBig = true; req.unpipe(out); out.end(); } });
+    return new Promise(done => {
+      let over = false;
+      const fail = msg => { if (over) return; over = true; out.destroy(); fs.rm(tmp, { force: true }, () => { }); send(res, 200, { error: msg }); done(); };
+      req.on('error', () => fail('The recording didn’t finish saving'));
+      req.on('aborted', () => fail('The recording didn’t finish saving'));
+      out.on('error', e => fail('Couldn’t save: ' + e.message));
+      out.on('finish', () => {
+        if (tooBig || !size) return fail(tooBig ? 'That recording is over 4 GB' : 'The recording was empty');
+        try { fs.renameSync(tmp, f); } catch (e) { return fail('Couldn’t save: ' + e.message); }
+        over = true; send(res, 200, { ok: true, name: n, dir, size }); done();
+      });
+      req.pipe(out);
+    });
+  }
+  if (p === '/api/rec/delete' && m === 'POST') {
+    // into a hidden .deleted folder first, so the page can offer Undo
+    const f = recFile((await readBody(req)).name);
+    if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' });
+    const bin = path.join(recDir(), '.deleted');
+    try { fs.mkdirSync(bin, { recursive: true }); const to = path.join(bin, path.basename(f)); fs.rmSync(to, { force: true }); fs.renameSync(f, to); const t = new Date(); fs.utimesSync(to, t, t); } catch (e) { return send(res, 200, { error: e.message }); }
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/rec/undelete' && m === 'POST') {
+    const f = recFile((await readBody(req)).name), from = f && path.join(recDir(), '.deleted', path.basename(f));
+    if (!from || !fs.existsSync(from) || fs.existsSync(f)) return send(res, 200, { error: 'Couldn’t put it back' });
+    try { fs.renameSync(from, f); } catch (e) { return send(res, 200, { error: e.message }); }
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/rec/rename' && m === 'POST') {
+    const b = await readBody(req), f = recFile(b.name);
+    if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' });
+    const nn = recSafe(String(b.to || '').replace(/[.\s]+$/, ''));
+    const to = nn && recFile(nn + path.extname(f));
+    if (!to) return send(res, 200, { error: 'That name won’t work' });
+    if (to !== f && fs.existsSync(to)) return send(res, 200, { error: 'A recording with that name already exists' });
+    try { fs.renameSync(f, to); } catch (e) { return send(res, 200, { error: e.message }); }
+    return send(res, 200, { ok: true, name: path.basename(to) });
+  }
+  if (p === '/api/rec/reveal' && m === 'POST') {
+    const b = await readBody(req), dir = recDir();
+    if (b.name) { const f = recFile(b.name); if (!f || !fs.existsSync(f)) return send(res, 200, { error: 'That recording isn’t there any more' }); recReveal(f); }
+    else { try { fs.mkdirSync(dir, { recursive: true }); } catch { } recReveal(dir, true); }
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/rec/folder' && m === 'POST') {
+    const b = await readBody(req);
+    if (b.reset) { try { fs.rmSync(REC_CONF, { force: true }); } catch { } return send(res, 200, recList()); }
+    const d = await pickFolder('Choose a folder for your speech recordings');
+    if (!d) return send(res, 200, { cancelled: true });
+    writeJSON(REC_CONF, { dir: path.resolve(d) });
+    return send(res, 200, recList());
+  }
+  return send(res, 404, { error: 'Not found' });
 }
 
 /* ---------------- research map from a file, filled in by Claude ---------------- */

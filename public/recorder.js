@@ -1,0 +1,272 @@
+/* ================= Drills > Record: a speech recorder, like Photo Booth ================= */
+// Record yourself with the camera and mic (or the mic only), watch it back, and every recording is saved
+// straight to a folder on this computer (Movies/Podium Recordings on a Mac, Videos/Podium Recordings on
+// Windows, or a folder you choose). Nothing is uploaded anywhere and it uses no Claude.
+const REC = { mode: null, stream: null, mr: null, chunks: [], t0: 0, civ: 0, list: null, sel: null, count: 0, saving: false, err: null, devs: { cams: [], mics: [] }, meter: null };
+const recUA = navigator.userAgent, recMac = /Mac/.test(navigator.platform || recUA), recWin = /Win/.test(navigator.platform || recUA);
+const recElectron = /Electron\//.test(recUA);
+// Podium apps built before the recorder can't ask macOS for the camera, and macOS closes an app that tries.
+const recOldApp = recElectron && recMac && !/PodiumMedia\//.test(recUA);
+const recS = () => { const d = drS(); if (!d.rec) d.rec = { mode: 'video', countdown: true, mirror: true }; return d.rec; };
+const recIc = (p, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const REC_IC = {
+  cam: '<rect x="3" y="6" width="13" height="12" rx="1"/><path d="M16 10l5-3v10l-5-3"/>',
+  mic: '<path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
+};
+const recSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const recWhen = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return (today ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+const recUrl = n => '/api/rec/file?name=' + encodeURIComponent(n);
+const recBase = n => n.replace(/\.[^.]+$/, '');
+
+// The best format this browser can record: MP4 plays everywhere (QuickTime, Windows, phones), WebM is the fallback.
+function recType(video) {
+  const tries = video
+    ? [['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'], ['video/mp4', 'mp4'], ['video/webm;codecs=vp9,opus', 'webm'], ['video/webm;codecs=vp8,opus', 'webm'], ['video/webm', 'webm']]
+    : [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
+  for (const [t, ext] of tries) if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return { type: t, ext };
+  return { type: '', ext: video ? 'webm' : 'webm' };
+}
+
+/* --- the page --- */
+function recHTML() {
+  const r = recS(), sel = REC.sel, rec = REC.mr && REC.mr.state === 'recording';
+  const list = REC.list ? REC.list.items : null;
+  return `<div class="rec">
+    <div class="recmain">
+      <div class="recstage ${sel ? 'play' : 'live'} ${r.mode === 'audio' ? 'aud' : ''} ${rec ? 'on' : ''}">
+        <video id="recLive" class="${r.mirror ? 'mirror' : ''}" muted playsinline autoplay></video>
+        <div class="recaudio" aria-hidden="true">${recIc(REC_IC.mic)}<div class="recmeter"><i id="recLvl"></i></div></div>
+        <video id="recPlay" controls playsinline preload="metadata"></video>
+        <div class="recmsg" id="recMsg" ${REC.err ? '' : 'hidden'}>${REC.err || ''}</div>
+        <div class="reccount" id="recCount" hidden></div>
+        <div class="recclock" id="recClock" ${rec ? '' : 'hidden'}><i></i><b>0:00</b></div>
+      </div>
+      ${sel ? `<div class="recbar">
+          <button class="btn" data-rec="live">‹ Back to recording</button>
+          <b class="recname" title="${esc(sel)}">${esc(recBase(sel))}</b>
+          <span class="grow"></span>
+          <button class="btn" data-rec="rename">Rename</button>
+          <button class="btn" data-rec="reveal">${recMac ? 'Show in Finder' : recWin ? 'Show in Explorer' : 'Show in folder'}</button>
+          <button class="btn" data-rec="del">Delete</button>
+        </div>` : `<div class="recbar">
+          ${seg('recmode', [['video', recIc(REC_IC.cam) + ' Camera + mic'], ['audio', recIc(REC_IC.mic) + ' Mic only']], r.mode)}
+          <span class="grow"></span>
+          <button class="recbtn ${rec ? 'on' : ''}" data-rec="go" ${REC.saving || recOldApp ? 'disabled' : ''} title="${rec ? 'Stop' : 'Record'} (Space)" aria-label="${rec ? 'Stop recording' : 'Start recording'}"><i></i></button>
+          <span class="grow"></span>
+          <span class="recopts">
+            <label class="chk"><input type="checkbox" data-recopt="countdown" ${r.countdown ? 'checked' : ''}> 3-second countdown</label>
+            ${r.mode === 'video' ? `<label class="chk"><input type="checkbox" data-recopt="mirror" ${r.mirror ? 'checked' : ''}> Mirror</label>` : ''}
+          </span>
+        </div>
+        <div class="recdevs">
+          ${r.mode === 'video' && REC.devs.cams.length > 1 ? `<label><span class="lbl">Camera</span><select data-recdev="cam">${REC.devs.cams.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.cam ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}</select></label>` : ''}
+          ${REC.devs.mics.length > 1 ? `<label><span class="lbl">Microphone</span><select data-recdev="mic">${REC.devs.mics.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.mic ? 'selected' : ''}>${esc(d.label || 'Microphone')}</option>`).join('')}</select></label>` : ''}
+        </div>`}
+      <p class="note">${REC.saving ? 'Saving…' : sel ? 'Space plays and pauses. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
+    </div>
+    <aside class="recside">
+      <div class="lbl h">Recordings${list ? ' · ' + list.length : ''}</div>
+      <div class="reclist">${!list ? '<p class="note">Loading…</p>' : !list.length ? '<p class="note">Nothing yet. Your recordings show up here.</p>'
+        : list.slice(0, 200).map((x, i) => `<button class="recitem ${x.name === sel ? 'on' : ''} ${x.audio ? 'aud' : ''}" data-recsel="${esc(x.name)}">
+            <span class="recth">${x.audio || i >= 40 ? recIc(x.audio ? REC_IC.mic : REC_IC.cam) : `<video src="${recUrl(x.name)}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video>${recIc(REC_IC.mic, 'ifaud')}`}</span>
+            <span class="recmeta"><b>${esc(recBase(x.name))}</b><span class="lbl">${recWhen(x.at)} · ${recSize(x.size)}</span></span></button>`).join('')}</div>
+      ${REC.list ? `<div class="recdir"><span class="lbl">Saved in</span><code title="${esc(REC.list.dir)}">${esc(REC.list.dir)}</code>
+        <div class="actions"><button class="link" data-rec="folder">Open folder</button><button class="link" data-rec="pick">Change…</button>${REC.list.custom ? '<button class="link" data-rec="unpick">Use the default</button>' : ''}</div></div>` : ''}
+    </aside>
+  </div>`;
+}
+
+// After the page is drawn (or redrawn): hook the camera and the player back up.
+function recMount() {
+  const live = $('#recLive'), play = $('#recPlay'); if (!live) return;
+  if (REC.sel) { play.src = recUrl(REC.sel); play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); }, { once: true }); }
+  if (REC.stream) live.srcObject = REC.stream;
+  if (!REC.list) recLoad();
+  // a thumbnail with no picture is an audio recording
+  $$('.recth video').forEach(v => v.addEventListener('loadedmetadata', () => { if (!v.videoWidth) v.closest('.recitem').classList.add('aud'); }, { once: true }));
+  if (recOldApp) return recMsg(`To record, get the newest Podium app: <a href="https://github.com/parkerhuynh/Podium/releases/latest" target="_blank" rel="noopener">download it here</a>, then open it from your Applications folder. (This copy of the app can’t ask macOS for the camera.)`);
+  if (!REC.sel || (REC.mr && REC.mr.state === 'recording')) recPreview();
+  recClock();
+}
+function recMsg(html) { REC.err = html || null; const m = $('#recMsg'); if (m) { m.innerHTML = html || ''; m.hidden = !html; } }
+
+async function recLoad() {
+  try { REC.list = await api('GET', '/api/rec/list'); } catch (e) { REC.list = { dir: '', items: [] }; toast('Couldn’t list your recordings: ' + e.message); }
+  if (DR.tab === 'rec') drBody();
+}
+
+/* --- camera and mic --- */
+async function recPreview() {
+  const r = recS(), want = r.mode + '|' + (r.cam || '') + '|' + (r.mic || '');
+  if (REC.stream && REC.mode === want && REC.stream.getTracks().every(t => t.readyState === 'live')) { const v = $('#recLive'); if (v && v.srcObject !== REC.stream) v.srcObject = REC.stream; return; }
+  if (REC.mr && REC.mr.state === 'recording') return;
+  recOff();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return recMsg('This browser can’t record. Open Podium in Chrome, Edge or the Podium app.');
+  recMsg('');
+  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(r.mic ? { deviceId: { ideal: r.mic } } : {}) };
+  const video = r.mode === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(r.cam ? { deviceId: { ideal: r.cam } } : {}) } : false;
+  REC.mode = want;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio, video }); }
+  catch (e) { REC.mode = null; return recMsg(recErr(e, r.mode === 'video')); }
+  if (DR.tab !== 'rec' || ui.view !== 'drills' || REC.mode !== want) { stream.getTracks().forEach(t => t.stop()); return; }
+  REC.stream = stream;
+  const v = $('#recLive'); if (v) v.srcObject = stream;
+  recMeter(stream);
+  // the device lists have names only once access is allowed
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices(), had = REC.devs.cams.length + ':' + REC.devs.mics.length;
+    REC.devs = { cams: all.filter(d => d.kind === 'videoinput'), mics: all.filter(d => d.kind === 'audioinput') };
+    const vt = stream.getVideoTracks()[0], at = stream.getAudioTracks()[0];
+    if (vt && !r.cam) r.cam = vt.getSettings().deviceId; if (at && !r.mic) r.mic = at.getSettings().deviceId;
+    if (had !== REC.devs.cams.length + ':' + REC.devs.mics.length && !REC.sel) { const d = $('.recdevs'); if (d) { const tmp = document.createElement('div'); tmp.innerHTML = recHTML(); const nd = $('.recdevs', tmp); if (nd) d.replaceWith(nd); } }
+  } catch { }
+}
+function recErr(e, video) {
+  const what = video ? 'camera and microphone' : 'microphone', n = e && e.name;
+  const btn = (url, label) => recElectron ? ` <button class="btn" data-recurl="${url}">${label}</button>` : '';
+  if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
+    if (recElectron && recMac) return `Podium isn’t allowed to use your ${what}. Open System Settings › Privacy &amp; Security › ${video ? 'Camera (and Microphone)' : 'Microphone'}, turn on Podium, then quit Podium and open it again.` + btn(video ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera' : 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone', 'Open Privacy settings');
+    if (recElectron && recWin) return `Windows is blocking your ${what}. In Settings › Privacy &amp; security › ${video ? 'Camera' : 'Microphone'}, turn on “Let desktop apps access your ${video ? 'camera' : 'microphone'}”, then try again.` + btn(video ? 'ms-settings:privacy-webcam' : 'ms-settings:privacy-microphone', 'Open Privacy settings') + ' <button class="btn" data-rec="retry">Try again</button>';
+    return `Your browser blocked the ${what}. Click the camera icon in the address bar, allow it, then <button class="link" data-rec="retry">try again</button>.`;
+  }
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return video ? 'No camera found. Plug one in, or switch to Mic only.' : 'No microphone found. Plug one in and <button class="link" data-rec="retry">try again</button>.';
+  if (n === 'NotReadableError' || n === 'AbortError') return `Another app is using your ${video ? 'camera' : 'microphone'} (Zoom, FaceTime, Teams…). Close it, then <button class="link" data-rec="retry">try again</button>.`;
+  return 'Couldn’t start recording: ' + esc((e && e.message) || String(e)) + ' <button class="link" data-rec="retry">Try again</button>';
+}
+// a level bar so you can see the mic hears you
+function recMeter(stream) {
+  try {
+    if (!stream.getAudioTracks().length) return;
+    const A = window.AudioContext || window.webkitAudioContext, c = new A(), an = c.createAnalyser(); an.fftSize = 512;
+    c.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const tick = () => {
+      if (REC.meter !== m) return;
+      an.getByteTimeDomainData(buf); let peak = 0; for (const x of buf) peak = Math.max(peak, Math.abs(x - 128));
+      const el = $('#recLvl'); if (el) el.style.width = Math.min(100, peak / 90 * 100) + '%';
+      requestAnimationFrame(tick);
+    };
+    const m = REC.meter = { c }; tick();
+  } catch { }
+}
+// Let go of the camera and mic (the light goes off). A recording in progress is stopped and saved first.
+function recOff() {
+  if (REC.mr && REC.mr.state === 'recording') recStop();
+  if (REC.stream) REC.stream.getTracks().forEach(t => t.stop());
+  REC.stream = null; REC.mode = null;
+  if (REC.meter) { try { REC.meter.c.close(); } catch { } REC.meter = null; }
+  clearInterval(REC.cdi); REC.count = 0;
+}
+
+/* --- recording --- */
+function recGo() {
+  if (REC.mr && REC.mr.state === 'recording') return recStop();
+  if (REC.count) { clearInterval(REC.cdi); REC.count = 0; const c = $('#recCount'); if (c) c.hidden = true; return; } // a second press cancels the countdown
+  if (REC.saving || recOldApp) return;
+  if (!REC.stream) return recPreview().then(() => REC.stream && recGo());
+  if (!recS().countdown) return recStart();
+  REC.count = 3; const show = () => { const c = $('#recCount'); if (c) { c.hidden = !REC.count; c.textContent = REC.count; } };
+  show(); REC.cdi = setInterval(() => { REC.count--; show(); if (!REC.count) { clearInterval(REC.cdi); recStart(); } }, 1000);
+}
+function recStart() {
+  if (!REC.stream) return;
+  const video = recS().mode === 'video' && REC.stream.getVideoTracks().length, t = recType(video);
+  let mr;
+  try { mr = new MediaRecorder(REC.stream, { ...(t.type ? { mimeType: t.type } : {}), ...(video ? { videoBitsPerSecond: 2.5e6 } : {}), audioBitsPerSecond: 128000 }); }
+  catch (e) { return recMsg('Couldn’t start recording: ' + esc(e.message)); }
+  REC.mr = mr; REC.chunks = []; REC.ext = t.ext; REC.t0 = Date.now(); REC.at = new Date();
+  mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  mr.onstop = () => recSave(new Blob(REC.chunks, { type: mr.mimeType || t.type || (video ? 'video/webm' : 'audio/webm') }), REC.ext, REC.at);
+  mr.start(1000);
+  drBody();
+}
+function recStop() { if (REC.mr && REC.mr.state === 'recording') { REC.saving = true; REC.mr.stop(); clearInterval(REC.civ); drBody(); } }
+function recClock() {
+  clearInterval(REC.civ);
+  const paint = () => { const b = $('#recClock b'); if (b && REC.mr && REC.mr.state === 'recording') b.textContent = drFmt((Date.now() - REC.t0) / 1000); };
+  if (REC.mr && REC.mr.state === 'recording') { paint(); REC.civ = setInterval(paint, 250); }
+}
+async function recSave(blob, ext, at) {
+  REC.mr = null; REC.chunks = [];
+  const pad = n => String(n).padStart(2, '0'), h = at.getHours() % 12 || 12;
+  const name = `Speech ${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} at ${h}.${pad(at.getMinutes())}.${pad(at.getSeconds())} ${at.getHours() < 12 ? 'AM' : 'PM'}.${ext}`;
+  let r;
+  try { const res = await fetch('/api/rec/save?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob }); r = await res.json(); }
+  catch (e) { r = { error: e.message }; }
+  REC.saving = false;
+  if (!r || r.error) {
+    // don't lose it: offer it as a download instead
+    const url = URL.createObjectURL(blob);
+    recMsg(`Couldn’t save to your recordings folder (${esc((r && r.error) || 'unknown error')}). <a href="${url}" download="${esc(name)}">Download this recording</a> so it isn’t lost.`);
+    if (DR.tab === 'rec') drBody();
+    return;
+  }
+  toast('Saved: ' + recBase(r.name));
+  REC.list = null; REC.sel = r.name;
+  if (DR.tab === 'rec' && ui.view === 'drills') { drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
+  await recLoad();
+}
+
+/* --- saved recordings --- */
+function recSel(name) { REC.sel = name; drBody(); const p = $('#recPlay'); if (p) p.play().catch(() => { }); }
+async function recRename() {
+  const n = REC.sel; if (!n) return;
+  openDrawer(`<div class="lbl">Recording</div><h2>Rename</h2>
+    <form id="recRenF"><label><span class="lbl">Name</span><input name="to" value="${esc(recBase(n))}" autocomplete="off"></label>
+    <div class="actions"><button class="btn solid">Rename</button></div></form>`, 'rec');
+  const f = $('#recRenF'); f.to.select();
+  f.onsubmit = async e => {
+    e.preventDefault(); const to = f.to.value.trim(); if (!to) return;
+    const r = await api('POST', '/api/rec/rename', { name: n, to }).catch(e => ({ error: e.message }));
+    if (r.error) return toast(r.error);
+    closeDrawer(); REC.sel = r.name; REC.list = null; recLoad();
+  };
+}
+async function recDel() {
+  const n = REC.sel; if (!n) return;
+  const r = await api('POST', '/api/rec/delete', { name: n }).catch(e => ({ error: e.message }));
+  if (r.error) return toast(r.error);
+  REC.sel = null; REC.list = null; drBody(); recLoad();
+  toast('Deleted ' + recBase(n), 8000, async () => {
+    const u = await api('POST', '/api/rec/undelete', { name: n }).catch(e => ({ error: e.message }));
+    if (u.error) return toast(u.error);
+    REC.list = null; REC.sel = n; drBody(); recLoad(); toast('Put back');
+  });
+}
+
+/* --- clicks --- */
+(function bindRec() {
+  const v = $('#v-drills');
+  v.addEventListener('click', e => {
+    if (DR.tab !== 'rec') return;
+    const sb = e.target.closest('[data-seg=recmode] button');
+    if (sb) { if (REC.mr && REC.mr.state === 'recording') return; recS().mode = sb.dataset.v; save(); recOff(); return drBody(); }
+    const it = e.target.closest('[data-recsel]'); if (it) return REC.mr && REC.mr.state === 'recording' ? toast('Stop recording first') : recSel(it.dataset.recsel);
+    const u = e.target.closest('[data-recurl]'); if (u) return window.open(u.dataset.recurl);
+    const a = e.target.closest('[data-rec]')?.dataset.rec; if (!a) return;
+    if (a === 'go') return recGo();
+    if (a === 'live') { REC.sel = null; return drBody(); }
+    if (a === 'retry') { recMsg(''); recOff(); return recPreview(); }
+    if (a === 'rename') return recRename();
+    if (a === 'del') return recDel();
+    if (a === 'reveal') return api('POST', '/api/rec/reveal', { name: REC.sel }).then(r => r.error && toast(r.error)).catch(e => toast(e.message));
+    if (a === 'folder') return api('POST', '/api/rec/reveal', {}).catch(e => toast(e.message));
+    if (a === 'pick' || a === 'unpick') {
+      if (a === 'pick') toast('Choose a folder in the window that opens…');
+      return api('POST', '/api/rec/folder', a === 'unpick' ? { reset: true } : {}).then(r => { if (r.cancelled) return; if (r.error) return toast(r.error); REC.list = r; REC.sel = null; drBody(); toast('Recordings now save to ' + r.dir); }).catch(e => toast(e.message));
+    }
+  });
+  v.addEventListener('change', e => {
+    if (DR.tab !== 'rec') return;
+    const o = e.target.dataset.recopt; if (o) { recS()[o] = e.target.checked; save(); if (o === 'mirror') { const l = $('#recLive'); if (l) l.classList.toggle('mirror', e.target.checked); } return; }
+    const d = e.target.dataset.recdev; if (d) { recS()[d] = e.target.value; save(); recOff(); return recPreview(); }
+  });
+  window.addEventListener('beforeunload', e => { if (REC.mr && REC.mr.state === 'recording') { e.preventDefault(); e.returnValue = ''; } });
+  // the camera goes off when the window is hidden and back on when you return, unless you're recording
+  document.addEventListener('visibilitychange', () => {
+    if (REC.mr && REC.mr.state === 'recording') return;
+    if (document.hidden) recOff(); else if (ui.view === 'drills' && DR.tab === 'rec' && !REC.sel) recPreview();
+  });
+})();
