@@ -1059,17 +1059,25 @@ async function tabRound(tid, rid) {
 // Upcoming tournaments: Tabroom's public front page, by state or circuit. Kept for an hour per filter.
 const tabUpCache = new Map();
 function tabUpParse(h) {
-  const tb = (h.match(/<table\b[^>]*id="tournlist"[\s\S]*?<\/table>/) || [''])[0];
-  const out = [], seen = new Set();
-  for (const tr of ((tb.match(/<tbody[\s\S]*?<\/tbody>/) || [''])[0].match(/<tr\b[\s\S]*?<\/tr>/g) || [])) {
-    const td = [...tr.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)];
+  // The page as Tabroom sends it (no <tbody>, sometimes no sort keys): read every row that links a tournament.
+  const at = h.search(/id\s*=\s*["']?tournlist/i);
+  const tb = at >= 0 ? h.slice(at, (h.indexOf('</table>', at) + 1 || h.length + 1) - 1) : h;
+  const out = [], seen = new Set(), now = Date.now();
+  for (const tr of tb.match(/<tr\b[\s\S]*?(?=<tr\b|<\/tbody>|<\/table>|$)/gi) || []) {
+    const td = [...tr.matchAll(/<td\b([^>]*)>([\s\S]*?)(?:<\/td>|(?=<td\b)|$)/gi)];
     if (td.length < 4) continue;
-    const id = (tr.match(/tourn_id=(\d+)/) || [])[1]; if (!id || seen.has(id)) continue; seen.add(id);
-    const key = (td[0][1].match(/data-text="(\d{4})-(\d+)/) || []), wk = +key[2] || 0;
-    const ds = stripTags(td[0][2]).split(/\s*-\s*/).map(x => x.match(/(\d{1,2})\/(\d{1,2})/)).filter(Boolean);
-    if (!ds.length || !key[1]) continue;
-    let y = +key[1]; const m0 = +ds[0][1];
-    if (m0 === 12 && wk <= 2) y--; else if (m0 === 1 && wk >= 50) y++; // the sort key counts weeks, which can spill across new year
+    const id = (tr.match(/tourn_id=(\d+)/) || [])[1]; if (!id || seen.has(id)) continue;
+    const key = (td[0][1].match(/data-text\s*=\s*["']?(\d{4})-(\d+)/) || []), wk = +key[2] || 0;
+    const ds = stripTags(td[0][2]).split(/\s*[-–]\s*/).map(x => x.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/)).filter(Boolean);
+    if (!ds.length) continue;
+    seen.add(id);
+    const m0 = +ds[0][1], d0 = +ds[0][2]; let y;
+    if (ds[0][3]) y = +ds[0][3] < 100 ? 2000 + +ds[0][3] : +ds[0][3];
+    else if (key[1]) { y = +key[1]; if (m0 === 12 && wk <= 2) y--; else if (m0 === 1 && wk >= 50) y++; } // the sort key counts weeks, which can spill across new year
+    else { // no year anywhere: the one that puts it closest to the next few months
+      const ny = new Date(now).getFullYear(), aim = now + 60 * 86400000;
+      y = [ny - 1, ny, ny + 1].sort((a, b) => Math.abs(new Date(a, m0 - 1, d0) - aim) - Math.abs(new Date(b, m0 - 1, d0) - aim))[0];
+    }
     const iso = (yy, m, d) => `${yy}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const start = iso(y, m0, +ds[0][2]), e = ds[ds.length - 1], end = iso(+e[1] < m0 ? y + 1 : y, +e[1], +e[2]);
     const mode = (stripTags((td[4] || [])[2] || '').match(/\b([OPH])\b/) || [])[1] || '';
@@ -1089,7 +1097,10 @@ async function tabUpcoming(state, circuit) {
   const g = await tabGet(`/index/index.mhtml?state=${state}&country=&circuit_id=${circuit}&year=0`, { jar: {} }); // public page: no sign-in sent
   if (g.error) return c ? c.v : g;
   const list = tabUpParse(g.html);
-  if (!list.length) return { error: 'Couldn’t read Tabroom’s tournament list.' };
+  if (!list.length) {
+    try { fs.writeFileSync(path.join(DATA, 'tabroom-list-unread.html'), g.html.slice(0, 2e6), { mode: 0o600 }); } catch { } // kept locally to see what Tabroom sent
+    return { error: /challenge|captcha|cloudflare|just a moment/i.test(g.html) ? 'Tabroom asked for a browser check, so Podium can’t read its list right now. Try Refresh in a few minutes.' : 'Couldn’t read Tabroom’s tournament list.' };
+  }
   const v = { list, states: tabUpOptions(g.html, 'state'), circuits: tabUpOptions(g.html, 'circuit_id'), at: Date.now() };
   tabUpCache.set(k, { at: Date.now(), v }); return v;
 }

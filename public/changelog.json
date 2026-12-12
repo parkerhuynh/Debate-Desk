@@ -1,4 +1,7 @@
 [
+  { "v": "2.0.4", "date": "2026-12-12", "items": [
+    "Fixed: Upcoming tournaments said \"Couldn't read Tabroom's tournament list.\" Podium now reads the list the way Tabroom actually sends it, and says so plainly if Tabroom asks for a browser check."
+  ]},
   { "v": "2.0.3", "date": "2026-12-12", "items": [
     "Upcoming tournaments (Tournaments → Upcoming): every tournament posted on Tabroom, soonest first, as a list or a month. Pick a state or circuit, search by name or city, and press I'm going to add one to your tournaments with its dates and Tabroom link. The list refreshes every hour while it's open.",
     "Calendar: your tournaments show on their days, with a countdown on top (\"5 days to Glenbrooks\", \"starts today\", \"day 2 of 3\"). Switches show or hide My tournaments and Tabroom tournaments; click a Tabroom one to add it.",
