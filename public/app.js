@@ -123,6 +123,7 @@ const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   card: '<rect x="4" y="3" width="16" height="18"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.4.2 4 1.8 4.5 4.3"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
   cloud: '<path d="M7 18h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/>',
@@ -158,17 +159,22 @@ const themeMode = () => localStorage.getItem('dd-theme') || 'system';
 const isDark = () => themeMode() === 'dark' || (themeMode() === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 function applyTheme() {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
-  $('meta[name=theme-color]').content = isDark() ? '#000000' : '#ffffff';
+  $('meta[name=theme-color]').content = isDark() ? '#111112' : '#ffffff';
   $('#themeBtn').innerHTML = ic(isDark() ? 'sun' : 'moon');
 }
+// empty date and time boxes fade like placeholders until they have a value
+const DT_SEL = 'input[type=date],input[type=time]';
+function markDates() { for (const el of document.querySelectorAll(DT_SEL)) el.classList.toggle('noval', !el.value); }
+for (const ev of ['input', 'change', 'focusout', 'reset']) document.addEventListener(ev, () => requestAnimationFrame(markDates), true);
+new MutationObserver(() => { cancelAnimationFrame(markDates.raf); markDates.raf = requestAnimationFrame(markDates); }).observe(document.documentElement, { childList: true, subtree: true });
 function setTheme(m) { localStorage.setItem('dd-theme', m); applyTheme(); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 /* ================= navigation ================= */
 const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
 // Page keys follow the sidebar from top to bottom along the number row: 1 is the first page under Home,
-// 0 the tenth, then - and = for the eleventh and twelfth. Every page also has a ⌘K entry.
-const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+// 0 the tenth, then - = and [ for the eleventh to thirteenth. Every page also has a ⌘K entry.
+const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '['];
 const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home');
 const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
 const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
@@ -659,7 +665,7 @@ function renderTracker() {
   });
   $('#chart').innerHTML = `<div class="lbl h" style="display:flex;justify-content:space-between"><span>Last 14 days · hours</span><span class="legend2">${[...Array(nC)].map((_, i) => `<span>${swatch(i)}${esc(catLabel(i))}</span>`).join('')}</span></div>
     <svg viewBox="0 0 ${W} ${H}"><defs>${PATTERN_DEFS}</defs>
-    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>`;
+    <line x1="0" x2="${W}" y1="${base + .5}" y2="${base + .5}" stroke="currentColor"/>${bars}</svg>${data.some(x => x.v.some(Boolean)) ? '' : '<div class="chartempty">No hours in the last 14 days.<br>Press Start above, or add time by hand below.</div>'}`;
 
   // log
   const byDay = {};
@@ -1081,7 +1087,7 @@ function renderCards() {
   if (!CL.arch) clRefresh();
   if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
-  if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="empty">${clSrc() === 'live' ? 'Search openCaselist for a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search Logos for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</div>`; return; }
+  if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="emptyx"><span class="emptyic">${ic('search')}</span><b>${clSrc() === 'live' ? 'Search openCaselist' : clSrc() === 'logos' ? 'Search Logos + Haku' : 'Search your card archive'}</b><span>${clSrc() === 'live' ? 'Look up a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</span></div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   if (r.src === 'live') {
@@ -1273,7 +1279,7 @@ async function doUpdate() {
 /* ================= look: font, accent color, background ================= */
 const FONTS = { system: ['System'], serif: ['Serif'], rounded: ['Rounded'], readable: ['Readable'], mono: ['Mono'] };
 const ACCENTS = { blue: ['Blue', '#1a73e8'], purple: ['Purple', '#7c3aed'], green: ['Green', '#188038'], orange: ['Orange', '#e8710a'], pink: ['Pink', '#d01884'], red: ['Red', '#d93025'], black: ['Black', '#111'] };
-const BGS = { plain: ['White / black', '#ffffff', '#000000'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
+const BGS = { plain: ['White / black', '#ffffff', '#111112'], paper: ['Paper', '#f7f3ea', '#1c1915'], gray: ['Gray', '#f1f1ef', '#1b1b1d'], sky: ['Sky', '#eef3fa', '#0e1525'], sage: ['Sage', '#eff4ee', '#111a14'] };
 /* ================= accessibility ================= */
 function applyA11y() {
   const h = document.documentElement, st = S.settings;
@@ -1369,6 +1375,7 @@ function bindStatic() {
   $$('.nav .v').forEach(b => b.onclick = () => go(b.dataset.view));
   labelNavKeys();
   $('#fullBtn').onclick = () => toggleFull();
+  $('#fullNav').onclick = () => toggleFull(true);
   $('#taskFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.taskFilter = b.dataset.v; renderTasks(); } });
   $('#taskList').addEventListener('click', onTaskListClick);
   $('#addTask').addEventListener('submit', e => {
@@ -1482,8 +1489,8 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    // - and = by where they sit on the keyboard, so other layouts reach the last pages too
-    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=' })[e.code] || e.key;
+    // - = and [ by where they sit on the keyboard, so other layouts reach the last pages too
+    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=', BracketLeft: '[' })[e.code] || e.key;
     if (navKeyView(nk)) { e.preventDefault(); go(navKeyView(nk)); }
     else if (e.key === '?') { e.preventDefault(); openKeys(); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }
@@ -1590,7 +1597,7 @@ async function showChangelog(all) {
   const h = location.hash.slice(1);
   go(VIEWS.includes(h) ? h : 'home');
   wasUser = HAD_TERMS();
-  askBeta();
+  (typeof pdBootGate === 'function' ? pdBootGate(wasUser) : Promise.resolve()).then(askBeta);
   const qs = new URLSearchParams(location.search);
   if (qs.has('connected')) toast('Google Calendar connected');
   const upd = sessionStorage.getItem('dd-updated'); if (upd) { sessionStorage.removeItem('dd-updated'); toast('Updated to v' + upd); }

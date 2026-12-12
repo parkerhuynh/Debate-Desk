@@ -1,4 +1,10 @@
 [
+  { "v": "2.3.5", "date": "2026-12-12", "items": [
+    "First launch: the Podium logo, a Start button and a boot-up sequence.",
+    "RFDs (page 6): keep the reasons judges gave for each round, see what keeps coming up in your wins and losses, and export them to Word. The page keys after it move down one: Research map 7, Debate prep 8, Card search 9, Files 0, Engine -, Flow =, Drills [.",
+    "Look and feel: easier-to-read labels, a softer dark mode, new empty states, a tidier Home and calendar, hover tints, faded empty date boxes, and Full view moved to a button in the sidebar.",
+    "Drills > Record: the camera turns off when you leave Drills or the Record tab. If an old copy of the app is still opening, the Record tab says which version it is and how to replace it."
+  ]},
   { "v": "2.3.4", "date": "2026-12-12", "items": [
     "Drills > Record: a speech timer with each format's speech lengths (editable, and it can stop at time), attach recordings to a drill or round, and clearer help when macOS has the camera turned off.",
     "Every page has a key now: - opens Flow and = opens Drills. ⌘K shows each page's and action's key and can start drills, recordings, the timer or a new pref sheet. Press ? for a list of every shortcut.",

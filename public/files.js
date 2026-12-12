@@ -44,7 +44,7 @@ function paintFiles() {
   const el = $('#fsRes'); if (!el) return;
   const st = fs_.stat, r = fs_.res;
   if (st && !st.folders.length) {
-    el.innerHTML = `<div class="fsempty"><p>Add the folders you keep files in: your Dropbox, a team folder or backfiles. Podium reads the Word files, PDFs and text files in them, so you can find any file or card by name or by what it says. Nothing leaves your computer.</p>
+    el.innerHTML = `<div class="fsempty"><span class="emptyic">${ic('files')}</span><b>Find any file or card</b><p>Add the folders you keep files in: your Dropbox, a team folder or backfiles. Podium reads the Word files, PDFs and text files in them, so you can find any file or card by name or by what it says. Nothing leaves your computer.</p>
       <div class="actions"><button class="btn solid" data-fpick>Choose a folder…</button><button class="btn" data-ffolders>Type a path</button></div></div>`;
     return;
   }

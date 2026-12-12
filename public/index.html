@@ -9,10 +9,12 @@
 <meta name="theme-color" content="#ffffff">
 <script>(function(){try{var t=localStorage.getItem('dd-theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();</script>
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/rfds.css">
 </head>
 <body>
 <div id="intro" aria-hidden="true"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" class="lb"/><path d="M372 354 680 313 680 508 452 538 452 720 372 720Z M426 393 626 366 626 464 426 491Z M312 720 512 720 512 754 312 754Z" class="lf" fill-rule="evenodd"/><path d="M332 320 712 270 712 304 332 354Z" fill="#0a84ff"/></svg></div>
-<script>(function(){try{var r=matchMedia('(prefers-reduced-motion: reduce)').matches;if(r||sessionStorage.getItem('pd-intro')){document.getElementById('intro').remove();return;}sessionStorage.setItem('pd-intro','1');document.body.classList.add('intro');setTimeout(function(){var i=document.getElementById('intro');i&&i.remove();document.body.classList.remove('intro');},2600);}catch(e){}})();</script>
+<style>body.boothold #intro,body.boothold #intro svg{animation:none}body.boothold #intro::after{display:none}body.fromboot #intro,body.fromboot #intro svg,body.fromboot #intro::after{animation-delay:-.5s}</style>
+<script>(function(){var I=document.getElementById('intro');function play(){try{if(matchMedia('(prefers-reduced-motion: reduce)').matches||sessionStorage.getItem('pd-intro')){I.remove();return;}sessionStorage.setItem('pd-intro','1');document.body.classList.add('intro');setTimeout(function(){I.remove();document.body.classList.remove('intro');},2600);}catch(e){I.remove();}}window.pdIntro=play;var hold=false;try{hold=!localStorage.getItem('pd-booted');}catch(e){}if(!hold)return play();document.body.classList.add('boothold');/* first launch: boot.js decides once the data loads; never leave the screen black */setTimeout(function(){if(document.body.classList.contains('boothold')&&!document.getElementById('boot')){document.body.classList.remove('boothold');play();}},10000);})();</script>
 <div id="navEdge" aria-hidden="true"></div>
 <a class="skip" href="#main" onclick="setTimeout(()=>document.querySelector('.view.on')?.focus())">Skip to content</a>
 <nav class="nav" aria-label="Pages">
@@ -25,23 +27,24 @@
   <div class="navgrp">Tournaments</div>
   <button class="v" title="Tournaments (4)" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>4</kbd></button>
   <button class="v" title="Judge prefs (5)" data-view="prefs"><i data-ic="gavel"></i><span>Judge prefs</span><kbd>5</kbd></button>
+  <button class="v" title="RFDs (6)" data-view="rfds"><i data-ic="rfd"></i><span>RFDs</span><kbd>6</kbd></button>
   <div class="navgrp">Research</div>
-  <button class="v" title="Research map (6)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>6</kbd></button>
-  <button class="v" title="Debate prep (7)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>7</kbd></button>
-  <button class="v" title="Card search (8)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>8</kbd></button>
-  <button class="v" title="Files (9)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
-  <button class="v" title="Engine (0)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>0</kbd></button>
+  <button class="v" title="Research map (7)" data-view="map"><i data-ic="map"></i><span>Research map</span><kbd>7</kbd></button>
+  <button class="v" title="Debate prep (8)" data-view="prep"><i data-ic="book"></i><span>Debate prep</span><kbd>8</kbd></button>
+  <button class="v" title="Card search (9)" data-view="cards"><i data-ic="search"></i><span>Card search</span><kbd>9</kbd></button>
+  <button class="v" title="Files (0)" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>0</kbd></button>
+  <button class="v" title="Engine (-)" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>-</kbd></button>
   <div class="navgrp">Flow</div>
-  <button class="v" title="Flow (-)" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>-</kbd></button>
+  <button class="v" title="Flow (=)" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>=</kbd></button>
   <div class="navgrp">Practice</div>
-  <button class="v" title="Drills (=)" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>=</kbd></button>
+  <button class="v" title="Drills ([)" data-view="drills"><i data-ic="drill"></i><span>Drills</span><kbd>[</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
   <div id="gbox" class="gbox"></div>
   <div id="teamBox" class="gbox teambox"></div>
   <div class="ver" id="verLbl"></div>
-  <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode" aria-label="Switch light or dark mode"><i data-ic="moon"></i></button><button id="appSettings" class="iconbtn" title="Settings" aria-label="Settings"><i data-ic="settings"></i></button></div>
+  <div class="navfoot"><button id="themeBtn" class="iconbtn" title="Light / dark mode" aria-label="Switch light or dark mode"><i data-ic="moon"></i></button><button id="fullNav" class="iconbtn" title="Full view: hide the sidebar (F)" aria-label="Full view: hide the sidebar"><i data-ic="expand"></i></button><button id="appSettings" class="iconbtn" title="Settings" aria-label="Settings"><i data-ic="settings"></i></button></div>
 </nav>
 
 <main id="main">
@@ -133,6 +136,7 @@
   <section tabindex="-1" class="view" id="v-files"></section>
   <section tabindex="-1" class="view" id="v-tourn"></section>
   <section tabindex="-1" class="view" id="v-prefs"></section>
+  <section tabindex="-1" class="view" id="v-rfds"></section>
   <section tabindex="-1" class="view drills" id="v-drills"></section>
 
   <!-- TRACKER -->
@@ -178,6 +182,7 @@
 <script src="/cutter.js"></script>
 <script src="/tourn.js"></script>
 <script src="/prefs.js"></script>
+<script src="/rfds.js"></script>
 <script src="/team.js"></script>
 <script src="/tour.js"></script>
 <script src="/drillcards.js"></script>
@@ -185,5 +190,6 @@
 <script src="/recorder.js"></script>
 <script src="/find.js"></script>
 <script src="/ui21.js"></script>
+<script src="/boot.js"></script>
 </body>
 </html>
