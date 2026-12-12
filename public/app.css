@@ -1542,3 +1542,38 @@ body.full .fullbtn{display:block;opacity:.8}
 .pcur{position:absolute;right:-1px;top:-15px;z-index:3;padding:0 5px;font:600 10px/15px var(--sans,inherit);color:#fff;background:var(--pc);white-space:nowrap;pointer-events:none;max-width:140px;overflow:hidden;text-overflow:ellipsis}
 .fgrid tr:first-child td.fcell .pcur{top:auto;bottom:-15px}
 .ptab{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc);margin-left:6px;vertical-align:1px}
+
+/* Flow: the speech bar folds down to the current speech (▸ / ▾) */
+.speechbar .sptog{flex:none;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;width:22px;padding:2px 0;cursor:pointer;opacity:.7}
+.speechbar .sptog:hover{opacity:1}
+.speechbar.spshut .spc:not(.on){display:none}
+.speechbar.spshut .spc.on{cursor:pointer}
+/* Flow in focus view (F): the round bar at the top hides until you point at it */
+body.full #v-flow .ftop{max-height:10px;overflow:hidden;opacity:0;margin-bottom:-4px;transition:max-height .18s ease,opacity .18s ease,margin .18s ease}
+body.full #v-flow .ftop:hover,body.full #v-flow .ftop:focus-within,body.full #v-flow .ftop:has(details[open]){max-height:120px;opacity:1;margin-bottom:0;overflow:visible}
+body.touring #v-flow .ftop{max-height:none;opacity:1;overflow:visible}
+@media (hover:none){body.full #v-flow .ftop{max-height:none;opacity:1;overflow:visible;margin-bottom:0}}
+
+/* Flow: the argument counter sits at the right end of the tools row */
+.ftools .fref{margin-left:auto;min-width:0;border-right:0;padding:0 8px;opacity:.75}
+
+/* Flow settings: look and keys */
+.flowwrap .fgrid .ct{font-family:var(--ffont,inherit)}
+.fcolors{display:flex;flex-wrap:wrap;gap:10px 16px;margin:8px 0 4px}
+.fcol{display:flex!important;align-items:center;gap:6px;flex-direction:row!important;font:11px var(--mono)}
+.fcol input[type=color]{width:30px;height:24px;padding:0;border:1px solid var(--fg);background:none;cursor:pointer}
+.fkeys{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.fkrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px}
+.fkbtn{min-width:96px;font:11px var(--mono);text-transform:none;letter-spacing:0}
+.fkbtn.on{background:var(--fg);color:var(--bg)}
+.rsum{margin:4px 0 12px;padding-left:18px;font-size:12.5px}.rsum li{margin:3px 0}.rsum .lbl{margin-right:4px}
+.fmenul .fmsep{padding:6px 10px 2px;font-size:10px;opacity:.6;border-top:1px solid color-mix(in srgb,var(--fg) 15%,transparent);margin-top:4px}
+.cxnotes{display:flex;flex-direction:column;gap:4px;margin:6px 0}.cxnotes textarea{font:13px/1.4 var(--ffont,inherit);border:1px solid var(--fg);padding:6px 8px;background:var(--bg);color:var(--fg);resize:vertical}
+.stab .sby{font:9.5px var(--mono);opacity:.7;margin-left:6px;padding:0 4px;border:1px solid currentColor;border-radius:3px}
+.fgrid .bd .bans{color:var(--accent);font-weight:600}
+.blklist{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}.blkpick{width:100%;display:flex!important;flex-direction:column;align-items:flex-start;gap:2px;text-transform:none;letter-spacing:0;text-align:left;font:13px var(--sans,inherit)}.blkpick .note{margin:0;font-size:11px}
+.besidepane{width:min(32%,460px);flex:none;overflow:auto;border:1px solid var(--fg);padding:8px 10px;font-size:12px}
+.besidepane .bshead{display:flex;align-items:center;gap:10px;margin-bottom:6px}.besidepane .bshead .lbl{flex:1}
+.bstable{width:100%;border-collapse:collapse;table-layout:fixed}.bstable th,.bstable td{border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);padding:3px 5px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;font:11.5px/1.35 var(--ffont,inherit)}
+.bstable th{font:600 10.5px var(--mono);text-align:left}.bstable th.aff{color:var(--aff)}.bstable th.neg{color:var(--neg)}
+@media (max-width:1100px){.besidepane{display:none}}
