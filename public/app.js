@@ -166,6 +166,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ================= navigation ================= */
 const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
+// Number keys follow the sidebar from top to bottom (1 is the first page under Home, 0 is the tenth)
+const navKeyView = n => ([...document.querySelectorAll('.nav .v[data-view]')].map(b => b.dataset.view).filter(v => v !== 'home')[n - 1]);
 function go(v) {
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -1382,7 +1384,7 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (/^[0-9]$/.test(e.key) && VIEWS[(+e.key || 10) - 1]) go(VIEWS[(+e.key || 10) - 1]);
+    if (/^[0-9]$/.test(e.key) && navKeyView(+e.key || 10)) go(navKeyView(+e.key || 10));
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {
