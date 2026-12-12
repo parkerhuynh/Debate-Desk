@@ -1,5 +1,6 @@
 [
   { "v": "3.0.2", "date": "2026-12-12", "items": [
+    "Flow's top bar is tidier: Round details, Flow a doc, Download, Manage and Flow settings are in a More menu, and the sheet types are in one Add sheet menu.",
     "Settings → About: replay the first-launch intro, or play it every time Podium opens.",
     "The first-launch card no longer shows a blue outline when you click it (it still shows one when you use Tab)."
   ]},
