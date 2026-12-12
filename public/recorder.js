@@ -25,7 +25,7 @@ const REC_IC = {
 };
 const recSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const recWhen = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return (today ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
-const recUrl = n => '/api/rec/file?name=' + encodeURIComponent(n);
+const recUrl = n => { if (n.startsWith('team:')) { const t = teamRecs().find(x => 'team:' + x.id === n); return t ? recTeamUrl(t.file) : ''; } return '/api/rec/file?name=' + encodeURIComponent(n); };
 const recBase = n => n.replace(/\.[^.]+$/, '');
 
 /* --- sharing recordings with your team --- */
@@ -200,7 +200,7 @@ function recHTML() {
           ${r.mode === 'video' && REC.devs.cams.length > 1 ? `<label><span class="lbl">Camera</span><select data-recdev="cam">${REC.devs.cams.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.cam ? 'selected' : ''}>${esc(d.label || 'Camera')}</option>`).join('')}</select></label>` : ''}
           ${REC.devs.mics.length > 1 ? `<label><span class="lbl">Microphone</span><select data-recdev="mic">${REC.devs.mics.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === r.mic ? 'selected' : ''}>${esc(d.label || 'Microphone')}</option>`).join('')}</select></label>` : ''}
         </div>`}
-      <p class="note">${REC.saving ? 'Saving…' : sel && sel.startsWith('team:') ? 'Shared recordings play from your team folder. Space plays and pauses.' : sel ? 'Space plays and pauses. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
+      <p class="note">${REC.saving ? 'Saving…' : sel ? 'Space plays and pauses. Recordings are files on your computer, so you can also open them in QuickTime, Photos or any video player.' : 'Press the red button or Space to record, and again to stop. Each recording saves itself to your computer and plays right back. Nothing is uploaded.'}</p>
     </div>
     <aside class="recside">
       ${recTeamOn() || teamRecs().length ? `<div class="lbl h">Shared with your team${teamRecs().length ? ' · ' + teamRecs().length : ''}</div>
@@ -225,9 +225,7 @@ function recHTML() {
 // After the page is drawn (or redrawn): hook the camera and the player back up.
 function recMount() {
   const live = $('#recLive'), play = $('#recPlay'); if (!live) return;
-  const tsel = recTeamSel();
-  if (REC.sel && REC.sel.startsWith('team:') && (!tsel || !recTeamHas(tsel))) { /* not in the team folder yet: the stage says so */ }
-  else if (REC.sel) { play.src = tsel ? recTeamUrl(tsel.file) : recUrl(REC.sel); play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); }, { once: true }); }
+  if (REC.sel) { play.src = recUrl(REC.sel); play.addEventListener('loadedmetadata', () => { if (!play.videoWidth) play.parentElement.classList.add('paud'); }, { once: true }); }
   if (REC.stream) live.srcObject = REC.stream;
   if (!REC.list) recLoad(); else if (!REC.team && recTeamOn()) recTeamLoad().then(recSideRepaint);
   // a thumbnail with no picture is an audio recording
