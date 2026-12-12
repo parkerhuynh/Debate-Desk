@@ -100,6 +100,7 @@ const DR_DRILLS = [
   { id: 'crutch', name: 'Filler word', mins: 3.5, how: 'Say the filler word between every word of the text. It trains your mouth to move fast and keeps you from slurring words together. Change the word to switch it up.' },
   { id: 'back', name: 'Backwards', mins: 3.5, how: 'Start at the last word of each paragraph (the ▸) and read toward the first. With no sentences to lean on, your eyes have to take in every word, which builds the visual processing that lets you read ahead.' },
   { id: 'normal', name: 'Normal speed', mins: 3.5, how: 'Read at your top clear speed. Keep the clarity from the drills before. If you start to blur, slow down for a sentence, then build back up.' },
+  { id: 'cards', name: 'Card drills', mins: 3.5, how: 'Real cards, each its own exercise: the line on top says what it trains, and the highlighting is part of the drill (read only the green, then only the yellow, and so on). Read the highlighted words clearly at speed.' },
   { id: 'twist', name: 'Tongue twisters', mins: 3, how: 'Say each one until it is perfect three times in a row, then speed up. Long, many-syllable words train you for K and theory blocks.' },
   { id: 'stamina', name: 'Stamina', mins: 8, how: 'Spread through the whole text without stopping, and time it. No breaks: the point is to stay clear when you are tired, like the end of a 2NR.' },
 ];
@@ -110,6 +111,7 @@ const DR_IC = {
   crutch: '<path d="M3 9a9 9 0 0 0 18 0z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><circle cx="9" cy="13" r=".6"/><circle cx="12" cy="14.5" r=".6"/><circle cx="15" cy="13" r=".6"/>',
   back: '<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/>',
   normal: '<path d="M7 5l12 7-12 7z"/>',
+  cards: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M7.5 9h9M7.5 12.5h5"/><path d="M7.5 16h7" stroke-width="3" opacity=".45"/>',
   twist: '<path d="M4 5h16v11H9l-5 4z"/><path d="M7.5 10.5c1-1.5 2-1.5 3 0s2 1.5 3 0 2-1.5 3 0"/>',
   stamina: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M5 12h4l1.5-3 2.5 6 1.5-3H19"/>',
 };
@@ -201,6 +203,12 @@ function drPlay(on) { DR.playing = on === undefined ? !DR.playing : on; if (DR.p
 /* --- B: Drills from the doc --- */
 function drDrillText(id) {
   const d = drS();
+  if (id === 'cards') {
+    const n = DR_CARDS.length, i = ((DR.ci || 0) % n + n) % n, c = DR_CARDS[i];
+    return `<div class="drcyc"><button class="btn" data-dr="cprev" aria-label="Previous card">‹</button><span><span class="lbl">Card ${i + 1} of ${n}</span></span><button class="btn" data-dr="cnext" aria-label="Next card">›</button></div>
+      <div class="drcard"><p class="drtag">${c.tag}</p>${c.paras.map(x => x.trim() ? `<p>${x}</p>` : '<p class="drgap"></p>').join('')}</div>
+      <p class="note">← → also move between cards.</p>`;
+  }
   if (id === 'twist') {
     const n = DR_TWISTERS.length, i = ((DR.tw || 0) % n + n) % n, reps = DR.twr || 0;
     return `<div class="drtwone"><div class="lbl">Tongue twister ${i + 1} of ${n}</div><p class="drtwbig">${esc(DR_TWISTERS[i])}</p>
@@ -225,7 +233,7 @@ function drDrillsHTML() {
       <div class="drhead"><div><div class="lbl">${ro ? `Routine · ${ro.step + 1} of ${DR_ROUTINE.length}` : 'Drill'}</div><h2>${drIc(dr.id)}${esc(dr.name)}</h2></div>${drMiniTimer()}</div>
       <p class="drhow">${esc(dr.how)}</p>
       ${dr.id === 'crutch' ? `<div class="drcrutch"><span class="lbl">Filler word</span>${seg('drcrutch', ['watermelon', 'and', 'now', 'especially', 'ad hoc'].map(x => [x, x]), d.crutch)}</div>` : ''}
-      ${dr.id !== 'twist' ? drCycler() : ''}
+      ${dr.id !== 'twist' && dr.id !== 'cards' ? drCycler() : ''}
       <div class="drtext ${dr.id}">${drDrillText(dr.id)}</div>
     </div></div>`;
 }
@@ -375,6 +383,7 @@ RENDERERS.drills = renderDrills;
     if (a === 'sample') { delete S.drill.doc; DR.i = 0; DR.pass = null; DR._w = null; save(); return renderDrills(); }
     if (a === 'pnext') return drPass(1);
     if (a === 'pprev') return drPass(-1);
+    if (a === 'cnext' || a === 'cprev') { DR.ci = ((DR.ci || 0) + (a === 'cnext' ? 1 : -1) + DR_CARDS.length) % DR_CARDS.length; drBody(); const t = $('.drtext'); if (t) t.scrollTop = 0; return; }
     if (a === 'twnext') return drTw(1);
     if (a === 'twprev') return drTw(-1);
     if (a === 'twrand') { DR.tw = Math.floor(Math.random() * DR_TWISTERS.length); DR.twr = 0; return drBody(); }
@@ -414,6 +423,7 @@ RENDERERS.drills = renderDrills;
       if (DR.tab === 'timer' || DR.tab === 'drills') return drTimerGo();
       if (DR.tab === 'test') return DR.test && !DR.test.end ? drTestStop() : !DR.test ? drTestStart() : null;
     }
+    if (DR.tab === 'drills' && DR.drill === 'cards' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return $(`[data-dr=${e.key === 'ArrowRight' ? 'cnext' : 'cprev'}]`)?.click(); }
     if (DR.tab === 'drills' && DR.drill === 'twist' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return drTw(e.key === 'ArrowRight' ? 1 : -1); }
     if (DR.tab === 'speed') {
       if (e.key === 'ArrowLeft') { e.preventDefault(); DR.i -= 10; drShow(); }

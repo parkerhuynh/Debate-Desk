@@ -1342,3 +1342,11 @@ html.calm .homep:hover,html.calm .hstat:hover{transform:none}
 .clrow .clname{font-weight:600}
 .clrow .lbl:empty{display:none}
 #v-cards[data-src=live] #cardSide{display:none}
+
+/* Card drills: keep the file's highlighting, each color is part of the exercise */
+.drcard p{margin:0 0 8px}
+.drcard .drgap{margin:0;height:8px}
+.drcard u{text-decoration:underline}
+.drcard .em{font-weight:700;text-decoration:underline;outline:1px solid currentColor;outline-offset:0}
+.drcard mark{color:#000}
+.drcard .dhy{background:#ffff00}.drcard .dhg{background:#00ff00}.drcard .dhc{background:#00ffff}.drcard .dhl{background:#c0c0c0}
