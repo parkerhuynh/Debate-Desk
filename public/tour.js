@@ -13,9 +13,12 @@ const TOUR = [
   { view: 'flow', el: '[data-fa=share]', title: 'Share with your partner', body: 'Press Share for a code. Your partner enters it to flow the same round with you live, or to flow their own round that you both see.' },
   { view: 'engine', el: '.nav [data-view=engine]', title: 'Engine', body: 'Chat with Claude and the debate-engine skill: cut cards, build blocks and files, write theory, prep for a team, or ask anything. Edit any message, retry a reply, and watch your Claude plan usage. It walks you through setup the first time.' },
   { view: 'files', el: '.nav [data-view=files]', title: 'Files', body: 'Search your own folders. Add your Dropbox or backfile folders, then find any file or card by name, tag, cite or text, and filter by position: Aff, DA, CP, K, T and more. Copy a card straight into your speech doc.' },
+  { view: 'cut', el: '.nav [data-view=cut]', title: 'Cut a card', body: 'Paste a link, or open a PDF or Word file. Podium pulls out the article and writes the cite. Select words and press F9 to underline, F10 for emphasis, F11 to highlight, as in Verbatim. Then copy it, send it to CardMirror or save it in a Word file. No AI, so it uses none of your Claude plan.' },
+  { view: 'tourn', el: '.nav [data-view=tourn]', title: 'Tournaments', body: 'Paste entries and pairings from Tabroom and click who won. You get every team’s record, the top teams, the elim bracket, who you might hit next, and trends like aff and neg win rates. Season follows your team across tournaments.' },
+  { el: '#teamBox', title: 'Team sync', body: 'One code keeps your debate tasks, file checklists, research maps and tournaments in sync with your partner, encrypted. You see who checked off what.' },
   { el: '#appSettings', title: 'Settings', body: 'Font, colors and background, text size, full view, updates, Google Calendar, and the Mac app. The moon next to it switches light and dark mode.' },
   { el: '#verLbl', title: 'What’s new', body: 'Podium updates itself. After each update it shows what changed; click the version here to see every change.' },
-  { title: 'You’re set', body: 'Keys 1 to 8 jump between pages, and F hides the sidebar. Run this tour again any time from Settings.' },
+  { title: 'You’re set', body: 'Keys 1 to 9 jump between pages, and F hides the sidebar. Run this tour again any time from Settings.' },
 ];
 let tourAt = -1, tourBox = null;
 function startTour() {

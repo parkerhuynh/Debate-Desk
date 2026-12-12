@@ -1,4 +1,10 @@
 [
+  { "v": "2.0.0", "date": "2026-12-12", "items": [
+    "Cut a card, with no AI: paste a link (or open a PDF, Word or text file, or paste text) and Podium pulls out the article and writes the cite. Select words and press F9 to underline, F10 for emphasis, F11 to highlight and F12 to clear, as in Verbatim (or U, E, H, X). Unread text shrinks as on a real card. Then copy the card, send it to CardMirror, or save it into a Word file in your folders and check off a part of your file checklist.",
+    "Tournaments: paste entries and pairings from Tabroom and click who won. See how many teams entered, every team's record round by round, the top teams and the break, the elim bracket, who you'll likely hit next and your elim path, and trends: aff and neg win rates by round, split panels, records needed to break, top schools, upsets and speaks. Season follows your team across tournaments: by side, judge, opponent and the positions on your flows.",
+    "Team sync: one code keeps your debate tasks, file checklists, research maps and tournaments the same on your partner's computer, encrypted like shared flows. Things your partner changed show their name, and the Team sync panel lists what they did.",
+    "Cards look like real CardMirror cards everywhere: the same font (Times New Roman, or Tinos where it's missing) and sizes, in a white box you can select and copy."
+  ] },
   { "v": "1.19.1", "date": "2026-12-11", "items": [
     "Files: cards show in house format, as in Verbatim: unread text small, underlining and emphasis kept, highlights in yellow, and the author and date big in the cite. Copy card pastes it the same way. Your folders are read again once to pick up the formatting."
   ] },
