@@ -978,7 +978,8 @@ function renderPrep() {
 // Two sources, and neither uses Claude. The archive: cards from the OpenCaselist dataset that you download once,
 // by season, and search on this computer with no internet. Live: openCaselist's own search, signed in with Tabroom.
 const CL = { arch: null, live: null, lists: null, poll: null };
-const clSrc = () => ui.cardSrc === 'live' ? 'live' : 'archive';
+const clSrc = () => ui.cardSrc === 'live' || ui.cardSrc === 'logos' ? ui.cardSrc : 'archive';
+const isLogos = id => !String(id).includes(':'); // Logos ids are hex; archive ids are list:piece:row
 const fmtMB = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
 async function clRefresh() {
   try { CL.arch = await api('GET', '/api/caselist/archive'); } catch { }
@@ -1012,12 +1013,18 @@ function clBar() {
       + clJobLine(a.job);
     return;
   }
+  if (clSrc() === 'logos') {
+    const hq = 'https://haku.cards/search?q=' + encodeURIComponent(ui.cardQ || '').replace(/%20/g, '+');
+    el.innerHTML = `Results from <a href="https://logos-debate.netlify.app" target="_blank" rel="noopener">Logos</a>, a free volunteer-run card database. Also try <a href="${esc(ui.cardQ ? hq : 'https://haku.cards')}" target="_blank" rel="noopener">Haku ↗</a>. Database cards are someone else's cut: keep their credit and check them against the source.`;
+    return;
+  }
   const s = CL.live;
   if (!s) { el.innerHTML = 'Checking openCaselist…'; return; }
   if (!s.signedIn) {
+    if ($('#clSignin', el)) return; // already showing: don't wipe what's being typed
     el.innerHTML = `<form id="clSignin" class="clsign" autocomplete="on">
       <span>Sign in with your Tabroom account to search openCaselist live.</span>
-      <input name="user" type="email" placeholder="Tabroom email" autocomplete="username" aria-label="Tabroom email" required>
+      <input name="user" type="text" placeholder="Tabroom email" autocomplete="username" aria-label="Tabroom email" autocapitalize="off" spellcheck="false" required>
       <input name="pass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Tabroom password" required>
       <button class="btn">Sign in</button><span class="clmsg" role="alert"></span>
       <div class="note">Your password goes to openCaselist and nowhere else. Podium keeps only the sign-in it gets back, on this computer.</div></form>`;
@@ -1066,16 +1073,16 @@ function renderCards() {
   if (!CL.arch) clRefresh();
   if (clSrc() === 'live' && !CL.live) clLiveRefresh();
   const r = ui.cardRes, el = $('#cardResults'); el.classList.add('fsres');
-  if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="empty">${clSrc() === 'live' ? 'Search openCaselist for a team, a school or words in their disclosed files.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</div>`; return; }
+  if (!r || r.src !== clSrc()) { el.innerHTML = `<div class="empty">${clSrc() === 'live' ? 'Search openCaselist for a team, a school or words in their disclosed files.' : clSrc() === 'logos' ? 'Search Logos for a claim, an author or a topic word.' : 'Search for a claim, an author or a topic word. "Quote" a phrase to match it exactly.'}</div>`; return; }
   if (r.loading && !r.items.length) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
   if (r.error) { el.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   if (r.src === 'live') {
     el.innerHTML = `<div class="lbl rescount">${r.items.length} result${r.items.length === 1 ? '' : 's'} on openCaselist</div>` + r.items.map(liveRow).join('');
     return;
   }
-  const items = r.items;
+  const items = r.src === 'logos' ? r.items.filter(c => !ui.cardSide || c.side === ui.cardSide) : r.items, total = r.src === 'logos' ? items.length : r.total;
   ui.cardOpen = ui.cardOpen || {};
-  el.innerHTML = `<div class="lbl rescount">${r.total.toLocaleString()} card${r.total === 1 ? '' : 's'}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}</div>` +
+  el.innerHTML = `<div class="lbl rescount">${total.toLocaleString()} card${total === 1 ? '' : 's'}${r.src === 'logos' ? ' from Logos' : ''}${ui.cardSide ? ' (' + (ui.cardSide === 'A' ? 'aff' : 'neg') + ' only)' : ''}${r.total > 2000 ? ', best 2,000 shown' : ''}</div>` +
     items.map(clRow).join('') +
     (r.more ? `<div class="actions"><button class="btn" data-more>${r.loading ? 'Loading…' : 'More results'}</button></div>` : '');
 }
@@ -1101,7 +1108,7 @@ function clHouse(c) {
   while (i < cite.length) { let j = i; while (j < cite.length && fl[j] === fl[i]) j++; citeRuns.push([fl[i] ? 2 : 0, cite.slice(i, j)]); i = j; }
   return { tag: (c.tag || '').trim(), cite, citeRuns, runs };
 }
-const clCredit = c => [c.list, c.team, c.tournament, c.round ? 'round ' + c.round : ''].filter(Boolean).join(' · ');
+const clCredit = c => [c.list, c.school, c.team, !c.list && c.year ? '’' + c.year : '', c.division, c.tournament, c.round ? 'round ' + c.round : ''].filter(Boolean).join(' · ');
 function clRow(c) {
   const o = ui.cardOpen[c.id], side = c.side === 'A' ? 'Aff' : c.side === 'N' ? 'Neg' : '—';
   const crumbs = [clCredit(c), c.headings, c.dup ? `read ${c.dup + 1} times` : ''].filter(Boolean).map(esc).join(' · ');
@@ -1130,14 +1137,14 @@ async function toggleCard(id) {
   if (ui.cardOpen[id]) { delete ui.cardOpen[id]; return renderCards(); }
   ui.cardOpen[id] = cardCache[id] || 1; renderCards();
   if (cardCache[id]) return;
-  try { const c = await api('GET', '/api/caselist/card?id=' + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
+  try { const c = await api('GET', (isLogos(id) ? '/api/cards/card?id=' : '/api/caselist/card?id=') + encodeURIComponent(id)); cardCache[id] = c; if (ui.cardOpen[id]) ui.cardOpen[id] = c; }
   catch (e) { if (ui.cardOpen[id]) ui.cardOpen[id] = { error: 'Couldn’t load this card (' + e.message + ').' }; }
   renderCards();
 }
 function cardToMap(c) {
   const b = curBoard(), r = stageSize(), v = b.view, src = urlIn(c.cite), credit = clCredit(c);
   const x = (r.width ? (r.width / 2 - v.x) / v.k : 300) - 100 + Math.random() * 80, y = (r.height ? (r.height / 2 - v.y) / v.k : 300) - 40 + Math.random() * 80;
-  S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (openCaselist)` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
+  S.nodes.push({ id: uid(), boardId: b.id, type: 'card', title: (c.tag || '').trim().slice(0, 140), body: `${(c.cite || '').trim()}\n\nRead mode: ${(c.highlighted_text || '').trim()}${credit ? `\n\nFrom ${credit} (${isLogos(c.id) ? 'Logos' : 'openCaselist'})` : ''}`, url: safeUrl(src), x: Math.round(x), y: Math.round(y) });
   save(); toast('Added to “' + b.name + '”');
 }
 async function searchCards(more) {
@@ -1152,6 +1159,16 @@ async function searchCards(more) {
       if (j.signedOut) { CL.live = { signedIn: false }; ui.cardRes = { src, items: [], error: 'Your openCaselist sign-in ran out. Sign in again above.' }; }
       else ui.cardRes = j.error ? { src, items: [], error: j.error } : { src, items: j.results || [] };
     } catch (e) { ui.cardRes = { src, items: [], error: 'openCaselist didn’t answer (' + e.message + ').' }; }
+    return renderCards();
+  }
+  if (src === 'logos') {
+    const prev = more && ui.cardRes && ui.cardRes.src === src ? ui.cardRes : { src, items: [], cursor: 0 };
+    ui.cardRes = { ...prev, loading: true, error: null }; renderCards(); clBar();
+    try {
+      const j = await api('GET', `/api/cards/search?q=${encodeURIComponent(q)}&cursor=${prev.cursor}`);
+      const items = prev.items.concat(j.results || []);
+      ui.cardRes = { src, items, cursor: j.cursor || items.length, more: (j.results || []).length >= 100, loading: false };
+    } catch (e) { ui.cardRes = { ...prev, loading: false, error: 'Logos is unavailable right now (' + e.message + '). It\'s a small volunteer server: try again in a minute, or use Haku.' }; }
     return renderCards();
   }
   if (CL.arch && !Object.keys(CL.arch.have || {}).length) { ui.cardRes = { src, items: [], error: 'Your archive is empty. Use “Choose seasons to download” above, or switch to Live.' }; return renderCards(); }
@@ -1169,7 +1186,12 @@ const urlIn = s => ((s || '').match(/https?:\/\/[^\s\]\)"']+/) || [''])[0];
 // Card text as runs: each paragraph is a list of [text, bits] (1 underline, 2 highlight, 4 emphasis).
 // Spans are [paragraph, from, to]; p0 says which number the first body paragraph has.
 function cardRuns(c) {
-  const body = c.body || [], off = c.p0 || 0;
+  const body = c.body || [];
+  let off = c.p0;
+  if (off == null) { // Logos counts paragraphs from 2 (the tag and cite come first) when the spans fit that way
+    const ps = [...(c.underlines || []), ...(c.highlights || []), ...(c.emphasis || [])].map(x => x[0]);
+    off = ps.length && Math.min(...ps) >= 2 && Math.max(...ps) - 2 < body.length ? 2 : 0;
+  }
   return body.map((para, pi) => {
     const f = new Uint8Array(para.length);
     const mark = (arr, bit) => (arr || []).forEach(([p, a, b]) => { if (p - off === pi) for (let i = Math.max(0, a); i < Math.min(b, para.length); i++) f[i] |= bit; });
