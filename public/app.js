@@ -166,8 +166,16 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 /* ================= navigation ================= */
 const VIEWS = ['tasks', 'calendar', 'map', 'tracker', 'prep', 'cards'];
-// Number keys follow the sidebar from top to bottom (1 is the first page under Home, 0 is the tenth)
-const navKeyView = n => ([...document.querySelectorAll('.nav .v[data-view]')].map(b => b.dataset.view).filter(v => v !== 'home')[n - 1]);
+// Page keys follow the sidebar from top to bottom along the number row: 1 is the first page under Home,
+// 0 the tenth, then - and = for the eleventh and twelfth. Every page also has a ⌘K entry.
+const NAV_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+const navPages = () => [...document.querySelectorAll('.nav .v[data-view]')].filter(b => b.dataset.view !== 'home');
+const navKeyView = k => { const i = NAV_KEYS.indexOf(k); return i < 0 ? undefined : navPages()[i]?.dataset.view; };
+const navKeyFor = v => v === 'home' ? 'H' : NAV_KEYS[navPages().findIndex(b => b.dataset.view === v)] || '';
+// the sidebar's key labels and tooltips come from the same list, so they can't drift from what the keys do
+function labelNavKeys() {
+  navPages().forEach((b, i) => { const k = NAV_KEYS[i] || '', kb = $('kbd', b), n = $('span', b)?.textContent || ''; if (kb) kb.textContent = k; b.title = k ? `${n} (${k})` : n; });
+}
 function go(v) {
   ui.view = v;
   $$('.nav .v').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -1295,7 +1303,7 @@ function openAppSettings() {
       <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
       <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages, H goes Home, ⌘K (Ctrl+K) finds anything.</p></div>
-    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button></div></div>
+    <div data-st="about"><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button><button class="btn" data-a="keys">Keyboard shortcuts <kbd>?</kbd></button></div></div>
     <div data-st="look"><div class="lbl h">Layout</div>
       <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
       <label><span class="lbl">Accent color</span><div class="swatches" data-seg="accent">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="acsw ${(S.settings.accent || 'blue') === k ? 'on' : ''}" data-v="${k}" style="--sw:${v[1]}" title="${v[0]}" aria-label="${v[0]}"></button>`).join('')}</div></label>
@@ -1343,6 +1351,7 @@ function openAppSettings() {
     if (a === 'check') { $('#updMsg').textContent = 'Checking…'; await checkUpdate(); $('#updMsg').textContent = G.update?.error ? 'Couldn’t reach GitHub' : G.update?.update ? `v${G.update.latest} is ready — installing…` : `Up to date (v${G.update?.current || ''})`; if (G.update?.update) doUpdate(); return; }
     if (a === 'pwa') { closeDrawer(); return installPwa(); }
     if (a === 'tour') { closeDrawer(); return startTour(); }
+    if (a === 'keys') return openKeys();
     if (a === 'flowset') { closeDrawer(); go('flow'); return openFlowSettings(); }
     if (a === 'macapp') { try { const r = await api('POST', '/api/mac-app'); G.update.macApp = true; toast(r && r.dock ? 'Podium is in Applications and your Dock' : 'Added to Applications — drag it to your Dock'); openAppSettings(); } catch (err) { toast('Couldn’t make the app: ' + err.message); } return; }
     if (a === 'quit') { await settle(); api('POST', '/api/quit').catch(() => { }); closeDrawer(); document.body.insertAdjacentHTML('beforeend', '<div class="closed"><div><b>Podium is closed.</b><br>You can close this window. Open Podium again to start it.</div></div>'); return; }
@@ -1358,6 +1367,7 @@ function openAppSettings() {
 /* ================= wiring ================= */
 function bindStatic() {
   $$('.nav .v').forEach(b => b.onclick = () => go(b.dataset.view));
+  labelNavKeys();
   $('#fullBtn').onclick = () => toggleFull();
   $('#taskFilter').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { ui.taskFilter = b.dataset.v; renderTasks(); } });
   $('#taskList').addEventListener('click', onTaskListClick);
@@ -1472,7 +1482,10 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (/^[0-9]$/.test(e.key) && navKeyView(+e.key || 10)) go(navKeyView(+e.key || 10));
+    // - and = by where they sit on the keyboard, so other layouts reach the last pages too
+    const nk = e.shiftKey ? e.key : ({ Minus: '-', Equal: '=' })[e.code] || e.key;
+    if (navKeyView(nk)) { e.preventDefault(); go(navKeyView(nk)); }
+    else if (e.key === '?') { e.preventDefault(); openKeys(); }
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {
