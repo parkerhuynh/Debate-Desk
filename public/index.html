@@ -27,7 +27,7 @@
   <button class="v" data-view="flow"><i data-ic="flow"></i><span>Flow</span><kbd>7</kbd></button>
   <button class="v" data-view="engine"><i data-ic="spark"></i><span>Engine</span><kbd>8</kbd></button>
   <button class="v" data-view="files"><i data-ic="files"></i><span>Files</span><kbd>9</kbd></button>
-  <button class="v" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span></button>
+  <button class="v" data-view="tourn"><i data-ic="trophy"></i><span>Tournaments</span><kbd>10</kbd></button>
   <div class="grow"></div>
   <button id="navTimer" class="navtimer" hidden></button>
   <div id="upd" class="upd" hidden></div>
@@ -67,9 +67,11 @@
         <button class="btn" id="calNext" title="Next month" aria-label="Next month">›</button>
       </div>
     </header>
+    <div class="calcount" id="calCount"></div>
+    <div class="caltogs" id="calTogs"></div>
     <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
     <div class="calgrid" id="calGrid"></div>
-    <div class="legend"><span><i class="sq"></i>task</span><span><i class="sq f"></i>done</span><span><i class="bar"></i>all-day event</span><span><b>9a</b> timed event</span></div>
+    <div class="legend"><span><i class="sq"></i>task</span><span><i class="sq f"></i>done</span><span><i class="bar"></i>all-day event</span><span><b>9a</b> timed event</span><span><i class="bar tnm"></i>your tournament</span><span><i class="bar tnu"></i>Tabroom tournament</span></div>
   </section>
 
   <!-- MAP -->

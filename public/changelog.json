@@ -1,4 +1,12 @@
 [
+  { "v": "2.0.3", "date": "2026-12-12", "items": [
+    "Upcoming tournaments (Tournaments → Upcoming): every tournament posted on Tabroom, soonest first, as a list or a month. Pick a state or circuit, search by name or city, and press I'm going to add one to your tournaments with its dates and Tabroom link. The list refreshes every hour while it's open.",
+    "Calendar: your tournaments show on their days, with a countdown on top (\"5 days to Glenbrooks\", \"starts today\", \"day 2 of 3\"). Switches show or hide My tournaments and Tabroom tournaments; click a Tabroom one to add it.",
+    "Tournaments have a first and last day, and Tournaments is page 10 (key 0).",
+    "Files: whole files that match come first, above the cards, even with Cards picked (with T: T---Citizenship and the like). Open them, see their cards, or show them in the folder.",
+    "Card font: cards show and copy in Calibri by default (Carlito is included for computers without Calibri). Change it in Settings → Card font.",
+    "Neatening: Perms/Theory is capitalized in checklists, and choice buttons in side panels (like the day's category on Calendar) wrap into a tidy grid instead of breaking apart."
+  ]},
   { "v": "2.0.2", "date": "2026-12-12", "items": [
     "Sign in to Tabroom (optional, on a linked tournament): results come in on their own, with winners, ballots, speaks when Tabroom shows them, and every entry's school. Your password goes straight to Tabroom and is never saved. Podium keeps only the sign-in session on this computer, never shares it through Team sync, only reads pages, and Sign out of Tabroom deletes it.",
     "Flow: rename an advantage or off-case sheet by typing right on its tab. Enter goes back to the flow, Esc undoes. Double-click a tab for its other options.",

@@ -50,8 +50,14 @@ function paintFiles() {
   }
   if (!fs_.q.trim() && !fs_.pos) { el.innerHTML = `<div class="empty">Type a word, a tag, an author or a file name. Put a phrase in "quotes". Pick a position to see only those files and cards.</div>`; return; }
   if (!r) { el.innerHTML = '<div class="empty">Searching…</div>'; return; }
-  if (!r.results.length) { el.innerHTML = `<div class="empty">Nothing found${st && st.scan && st.scan.running ? ' yet. Still reading files.' : '. Try fewer words, or Rescan if you added files.'}</div>`; return; }
-  el.innerHTML = `<div class="lbl rescount">${r.total > r.results.length ? `Top ${r.results.length} of ${r.total}` : r.total} result${r.total === 1 ? '' : 's'}</div>` + r.results.map((x, i) => x.type === 'card' ? fcardRow(x, i) : ffileRow(x, i)).join('');
+  if (!r.results.length && !(r.files || []).length) { el.innerHTML = `<div class="empty">Nothing found${st && st.scan && st.scan.running ? ' yet. Still reading files.' : '. Try fewer words, or Rescan if you added files.'}</div>`; return; }
+  // Whole files that match (for T: "T---Citizenship" and the like) come first, then the cards.
+  const fl = r.files || [], n0 = r.results.length;
+  fs_.all = [...r.results, ...fl];
+  const fileSec = fl.length ? `<div class="fsfiles"><div class="lbl h">Files${fs_.pos ? ' in ' + esc(fposName(fs_.pos)) : ''} · ${r.fileTotal > fl.length ? `top ${fl.length} of ${r.fileTotal}` : fl.length}</div>
+      ${fl.map((f, k) => `<div class="fsfile" data-fi="${n0 + k}"><span class="ctag">${ic('doc')}${fmark(esc(f.name.replace(/\.\w+$/, '')))}</span><span class="lbl">${esc(fshort(f.file).replace(/[\\/][^\\/]*$/, ''))}${f.cards ? ' · ' + f.cards + ' card' + (f.cards === 1 ? '' : 's') : ''}</span>
+        <span class="grow"></span><button class="link" data-fofile="${n0 + k}">Open</button>${f.cards ? `<button class="link" data-fin="${n0 + k}">Its cards</button>` : ''}<button class="link" data-freveal="${n0 + k}">Show in folder</button></div>`).join('')}</div>` : '';
+  el.innerHTML = fileSec + (n0 ? `<div class="lbl rescount">${fl.length ? 'Cards · ' : ''}${r.total > n0 ? `Top ${n0} of ${r.total}` : r.total} result${r.total === 1 ? '' : 's'}</div>` + r.results.map((x, i) => x.type === 'card' ? fcardRow(x, i) : ffileRow(x, i)).join('') : '');
 }
 function fcardRow(c, i) {
   const key = c.file + '#' + c.ci, open = fs_.open[key];
@@ -150,7 +156,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-fpos],[data-fscan],[data-ffolders],[data-fpick],[data-funfold],[data-faddpath],[data-faddsug],[data-fopen],[data-fcopy],[data-fofile],[data-freveal],[data-fin],[data-fclear],[data-seg="fskind"] button');
   if (!t) return;
-  const r = fs_.res, item = i => r && r.results[+i];
+  const r = fs_.res, item = i => r && (fs_.all || r.results)[+i];
   if (t.closest('[data-seg="fskind"]')) { fs_.kind = t.dataset.v; return fsearch(); }
   if (t.dataset.fpos !== undefined) { fs_.pos = t.dataset.fpos; $$('#v-files [data-fpos]').forEach(b => b.classList.toggle('on', b === t)); return fsearch(); }
   if (t.dataset.fscan !== undefined) return fscan();

@@ -107,14 +107,14 @@ function tNext(t, st, code) {
 function renderTourn() {
   if (!ui.tabAuth) { ui.tabAuth = { signedIn: false }; api('GET', '/api/tabroom/status').then(s => { ui.tabAuth = s; if (ui.view === 'tourn' && s.signedIn) renderTourn(); }).catch(() => { }); }
   const v = $('#v-tourn'), list = tourns();
-  if (tu.id && tu.id !== 'season' && !tcur()) tu.id = '';
-  if (!tu.id && list.length) tu.id = list[0].id;
-  const t = tcur(), season = tu.id === 'season';
+  if (tu.id && tu.id !== 'season' && tu.id !== 'upcoming' && !tcur()) tu.id = '';
+  if (!tu.id) tu.id = list.length ? list[0].id : 'upcoming';
+  const t = tcur(), season = tu.id === 'season', upc = tu.id === 'upcoming';
   v.innerHTML = `<header class="vh"><div><div class="lbl">Results, standings, bracket and trends</div><h1>Tournaments</h1></div>
       <div class="row"><button class="btn" data-tn="manage">Manage</button><button class="btn solid" data-tn="new">New tournament</button></div></header>
-    <div class="tnlist" role="tablist">${list.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}" data-tnopen="${x.id}">${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
+    <div class="tnlist" role="tablist"><button class="chip ${upc ? 'on' : ''}" data-tnopen="upcoming">Upcoming</button>${list.map(x => `<button class="chip ${x.id === tu.id ? 'on' : ''}" data-tnopen="${x.id}">${esc(x.name)}${x.date ? ` <span class="lbl">${esc(x.date.slice(5).replace('-', '/'))}</span>` : ''}</button>`).join('')}
       ${list.length ? `<button class="chip ${season ? 'on' : ''}" data-tnopen="season">Season</button>` : ''}</div>
-    <div id="tnBody">${season ? tSeasonHTML() : t ? tBodyHTML(t) : `<div class="empty">Make a tournament, then paste its entries and pairings from Tabroom (select the table, copy, paste).
+    <div id="tnBody">${upc ? tUpHTML() : season ? tSeasonHTML() : t ? tBodyHTML(t) : `<div class="empty">Make a tournament, then paste its entries and pairings from Tabroom (select the table, copy, paste).
       Click who won each round and Podium works out the records, top teams, bracket and who you might hit next.</div>`}</div>`;
 }
 function tBodyHTML(t) {
@@ -282,7 +282,7 @@ function tEdit(t) {
   openDrawer(`<div class="lbl">${isNew ? 'New tournament' : 'Tournament'}</div><h2>${isNew ? 'Add a tournament' : esc(d.name)}</h2>
     <form id="tnForm" autocomplete="off">
       <label><span class="lbl">Name</span><input name="name" value="${esc(d.name)}" placeholder="e.g. Glenbrooks" required></label>
-      <label><span class="lbl">Date</span><input type="date" name="date" value="${esc(d.date || '')}"></label>
+      <div class="row2"><label><span class="lbl">First day</span><input type="date" name="date" value="${esc(d.date || '')}"></label><label><span class="lbl">Last day</span><input type="date" name="end" value="${esc(d.end || '')}"></label></div>
       <label><span class="lbl">Your team’s code (as Tabroom writes it)</span><input name="me" value="${esc(d.me || '')}" placeholder="e.g. Lincoln HP"></label>
       <label><span class="lbl">Tabroom link (optional: pairings come in on their own)</span><input name="tab" value="${esc(d.tabroom ? 'https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=' + d.tabroom.id : '')}" placeholder="Paste the tournament’s Tabroom link"></label>
       <div id="tnTabEv">${d.tabroom && d.tabroom.events ? tEventPick(d.tabroom.events, d.tabroom.event) : ''}</div>
@@ -298,7 +298,7 @@ function tEdit(t) {
     ui.tabLook = r; $('#tnTabEv').innerHTML = tEventPick(r.events, (t && t.tabroom && t.tabroom.event) || (r.events.includes('CX') ? 'CX' : r.events[0]));
   });
   $('#tnForm').onsubmit = e => {
-    e.preventDefault(); const f = e.target, vals = { name: f.name.value.trim(), date: f.date.value, me: f.me.value.trim() };
+    e.preventDefault(); const f = e.target, vals = { name: f.name.value.trim(), date: f.date.value, end: f.end.value && f.end.value >= f.date.value ? f.end.value : '', me: f.me.value.trim() };
     if (!vals.name) return;
     const link = f.tab.value.trim(), tid = (link.match(/tourn_id=(\d+)/) || [])[1], ev = $('#tnEvent') && $('#tnEvent').value;
     if (!link) vals.tabroom = null;
@@ -409,6 +409,96 @@ async function tSync(t, quiet) {
 // While a linked tournament is open, check Tabroom for new pairings every 5 minutes.
 setInterval(() => { const t = ui.view === 'tourn' && tcur(); if (t && t.tabroom && t.tabroom.event && !document.hidden && Date.now() - (t.tabroom.at || 0) > 5 * 60000) tSync(t, true); }, 30000);
 
+/* --- Upcoming: Tabroom's list of tournaments, to add the ones you're going to --- */
+const UP = ui.up = ui.up || { data: null, key: null, loading: false, err: '', q: '', view: 'list', month: null };
+const upKey = () => { const st = S.settings || {}; return (st.upState || '') + '|' + (st.upCircuit || ''); };
+async function upLoad(force) {
+  const k = upKey(); if (UP.loading || (!force && UP.key === k && UP.data && Date.now() - UP.data.at < 3600000)) return;
+  UP.loading = true; UP.err = ''; upRepaint();
+  const [st, ci] = k.split('|');
+  const r = await api('GET', `/api/tabroom/upcoming?state=${encodeURIComponent(st)}&circuit=${encodeURIComponent(ci)}`).catch(() => ({ error: 'Couldn’t reach Podium’s server.' }));
+  UP.loading = false;
+  if (r.error) UP.err = r.error; else { UP.data = r; UP.key = k; if (r.states) UP.states = r.states; if (r.circuits) UP.circuits = r.circuits; }
+  upRepaint();
+}
+function upRepaint() {
+  if (ui.view === 'tourn' && tu.id === 'upcoming') { const b = $('#tnBody'); if (b) b.innerHTML = tUpHTML(); }
+  if (ui.view === 'calendar' && typeof renderCalendar === 'function') renderCalendar();
+}
+// Tabroom's list changes as tournaments open, close and get added: check again every hour while Podium is open.
+setInterval(() => { if (!document.hidden && UP.key && ((ui.view === 'tourn' && tu.id === 'upcoming') || (S.settings || {}).calTab)) upLoad(true); }, 3600000);
+const upMine = id => tourns().find(t => t.tabroom && String(t.tabroom.id) === String(id));
+const upFmt = (a, b) => { const o = { month: 'short', day: 'numeric' }, s = parseYmd(a).toLocaleDateString(undefined, o); return b && b !== a ? s + ' – ' + (a.slice(5, 7) === b.slice(5, 7) ? String(+b.slice(8)) : parseYmd(b).toLocaleDateString(undefined, o)) : s; };
+function upList() {
+  const q = (UP.q || '').toLowerCase(), td = today();
+  return ((UP.data && UP.data.list) || []).filter(x => x.end >= td && (!q || (x.name + ' ' + x.city + ' ' + x.loc).toLowerCase().includes(q))).sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
+}
+function tUpHTML() {
+  if (!UP.data && !UP.loading && !UP.err) setTimeout(() => upLoad(), 0);
+  const st = S.settings || {}, list = upList();
+  const opts = (arr, cur, none) => `<option value="">${none}</option>` + (arr || []).map(([v, n]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const row = x => { const m = upMine(x.id); return `<tr class="${m ? 'mine' : ''}">
+      <td class="tnupd">${esc(upFmt(x.start, x.end))}</td>
+      <td><b>${esc(x.name)}</b><div class="lbl">${esc([x.city, x.loc, x.mode].filter(Boolean).join(' · '))}</div></td>
+      <td class="lbl">${esc(x.reg || '')}</td>
+      <td class="tnupgo">${m ? `<button class="link" data-upopen="${m.id}">On your list ✓</button>` : `<button class="btn" data-upgo="${esc(x.id)}">I’m going</button>`}
+        <a class="link tnuptab" href="https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Tabroom ↗</a></td></tr>`; };
+  return `<div class="tnup">
+    <div class="row tnupbar">
+      <label><span class="sr">State</span><select id="upState">${opts(UP.states, st.upState || '', 'Every state')}</select></label>
+      <label><span class="sr">Circuit</span><select id="upCircuit">${opts(UP.circuits, st.upCircuit || '', 'Every circuit')}</select></label>
+      <input id="upQ" placeholder="Search by name or city" value="${esc(UP.q || '')}" autocomplete="off">
+      ${seg('upview', [['list', 'List'], ['month', 'Month']], UP.view)}
+      <span class="grow"></span>
+      <span class="lbl">${UP.loading ? 'Checking Tabroom…' : UP.data ? 'Tabroom ' + tAgo(UP.data.at) : ''}</span><button class="link" data-upref>Refresh</button>
+    </div>
+    <p class="note">Tournaments posted on Tabroom, soonest first. Press <b>I’m going</b> to add one to your tournaments: its pairings come in once they’re posted, and Calendar counts down the days. Show them on Calendar too with the switch there.</p>
+    ${UP.err ? `<div class="empty">${esc(UP.err)}</div>` : ''}
+    ${!UP.data && UP.loading ? '<div class="empty">Getting the list from Tabroom…</div>' : ''}
+    ${UP.data ? (UP.view === 'month' ? upMonthHTML(list) : list.length ? `<table class="tntable tnuptable"><colgroup><col class="c1"><col><col class="c3"><col class="c4"></colgroup><thead><tr><th>Dates</th><th>Tournament</th><th>Registration</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>` : '<div class="empty">No upcoming tournaments match.</div>') : ''}
+  </div>`;
+}
+function upMonthHTML(list) {
+  const m = UP.month || (UP.month = (() => { const d = new Date(); d.setDate(1); return d; })());
+  const start = new Date(m); start.setDate(1 - m.getDay());
+  let cells = '';
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i); const day = ymd(d);
+    const on = list.filter(x => x.start <= day && day <= x.end);
+    cells += `<div class="upcell ${d.getMonth() !== m.getMonth() ? 'out' : ''} ${day === today() ? 'today' : ''}"><div class="dn">${d.getDate()}</div>${on.slice(0, 5).map(x => `<div class="it tnu ${upMine(x.id) ? 'mine' : ''}" data-upinfo="${esc(x.id)}" title="${esc(x.name + ' · ' + [x.city, x.loc].filter(Boolean).join(', '))}">${esc(x.name)}</div>`).join('')}${on.length > 5 ? `<div class="more">+${on.length - 5} more</div>` : ''}</div>`;
+  }
+  return `<div class="row tnupmon"><button class="btn" data-upm="-1" aria-label="Previous month">‹</button><b>${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="btn" data-upm="1" aria-label="Next month">›</button></div>
+    <div class="calhead"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="upgrid">${cells}</div>`;
+}
+const upFind = id => ((UP.data && UP.data.list) || []).find(x => String(x.id) === String(id));
+function upGoing(x) {
+  const have = upMine(x.id); if (have) return have;
+  const nt = { id: uid(), name: x.name, date: x.start, end: x.end !== x.start ? x.end : '', where: [x.city, x.loc].filter(Boolean).join(', '), me: (S.settings || {}).myTeam || '', teams: [], rounds: [], bracket: { wins: {} }, tabroom: { id: String(x.id), event: '', events: [] } };
+  tourns().push(nt); tourns().sort((a, b) => (b.date || '').localeCompare(a.date || '')); save();
+  const c = upCountText(nt); toast(`${x.name} is on your list${c ? ': ' + c : ''}.`, 5000); return nt;
+}
+function upInfo(x) {
+  const m = upMine(x.id);
+  openDrawer(`<div class="lbl">Tabroom tournament</div><h2>${esc(x.name)}</h2>
+    <p>${esc(upFmt(x.start, x.end))}${x.start.slice(0, 4) !== String(new Date().getFullYear()) ? ', ' + x.start.slice(0, 4) : ''}</p>
+    <p class="note">${esc([x.city, x.loc, x.mode].filter(Boolean).join(' · '))}${x.reg ? '<br>Registration: ' + esc(x.reg) : ''}</p>
+    <div class="actions">${m ? `<button class="btn solid" data-upopen="${m.id}">Open it in Tournaments</button>` : `<button class="btn solid" data-upgo="${esc(x.id)}">I’m going</button>`}
+      <a class="btn" href="https://www.tabroom.com/index/tourn/index.mhtml?tourn_id=${encodeURIComponent(x.id)}" target="_blank" rel="noopener">Open on Tabroom</a></div>`, 'upinfo');
+  drawer.onclick = e => {
+    const g = e.target.closest('[data-upgo]'); if (g) { upGoing(x); closeDrawer(); upRepaint(); return; }
+    const o = e.target.closest('[data-upopen]'); if (o) { closeDrawer(); tu.id = o.dataset.upopen; go('tourn'); }
+  };
+}
+// "Glenbrooks in 12 days" (and "today", "day 2 of 3")
+function upDays(t) { const td = parseYmd(today()); return Math.round((parseYmd(t.date) - td) / 86400000); }
+function upCountText(t) {
+  const n = upDays(t), last = t.end || t.date;
+  if (n > 1) return `${n} days to go`; if (n === 1) return 'tomorrow'; if (n === 0) return 'starts today';
+  if (today() <= last) return `day ${1 - n} of ${Math.round((parseYmd(last) - parseYmd(t.date)) / 86400000) + 1}`;
+  return '';
+}
+const upAhead = () => tourns().filter(t => t.date && (t.end || t.date) >= today()).sort((a, b) => a.date.localeCompare(b.date));
+
 function tabExpired() { if (ui.tabAuth && ui.tabAuth.signedIn) toast('Your Tabroom sign-in ran out. Sign in again to keep getting results.', 7000); ui.tabAuth = { signedIn: false }; }
 // Sign in to Tabroom: the password goes straight to Tabroom; Podium keeps only the session on this computer.
 async function openTabLogin(t) {
@@ -488,6 +578,12 @@ function tRepaint() { const k = tKeep(); renderTourn(); $('#v-tourn').scrollTop 
 document.addEventListener('click', e => {
   if (ui.view !== 'tourn' && !e.target.closest('#drawer')) return;
   const o = e.target.closest('[data-tnopen]'); if (o) { tu.id = o.dataset.tnopen; return renderTourn(); }
+  const ug = e.target.closest('[data-upgo]'); if (ug) { const x = upFind(ug.dataset.upgo); if (x) { upGoing(x); renderTourn(); } return; }
+  const uo = e.target.closest('[data-upopen]'); if (uo) { tu.id = uo.dataset.upopen; return renderTourn(); }
+  const ui_ = e.target.closest('[data-upinfo]'); if (ui_) { const x = upFind(ui_.dataset.upinfo); if (x) upInfo(x); return; }
+  if (e.target.closest('[data-upref]')) return upLoad(true);
+  const um = e.target.closest('[data-upm]'); if (um) { const d = new Date(UP.month); d.setMonth(d.getMonth() + +um.dataset.upm); UP.month = d; return upRepaint(); }
+  const uv = e.target.closest('[data-seg=upview] button'); if (uv) { UP.view = uv.dataset.v; return upRepaint(); }
   const sb = e.target.closest('[data-seg="tntab"] button'); if (sb) { tu.tab = sb.dataset.v; return tRepaint(); }
   const fl = e.target.closest('[data-tnflow]'); if (fl) { ui.flowId = fl.dataset.tnflow; ui.sheetId = null; return go('flow'); }
   const t = tcur();
@@ -520,10 +616,15 @@ document.addEventListener('change', e => {
   if (ui.view !== 'tourn') return; const t = tcur();
   if (e.target.id === 'tnBreak' && t) { t.breakSize = e.target.value; t.bracket = { wins: {} }; save(); return tRepaint(); }
   if (e.target.id === 'tnWho') { tu.who = e.target.value; return tRepaint(); }
+  if (e.target.id === 'upState' || e.target.id === 'upCircuit') { S.settings = S.settings || {}; S.settings[e.target.id] = e.target.value; save(); return upLoad(); }
   const f = e.target.dataset && e.target.dataset.tf; if (!f || !t) return;
   const r = t.rounds.find(x => x.id === e.target.closest('[data-tr]').dataset.tr), p = r.pairs.find(x => x.id === e.target.closest('[data-tp]').dataset.tp);
   if (f === 'ballots') p.ballots = e.target.value.trim();
   if (f === 'sa' || f === 'sn') { p.spk = p.spk || {}; p.spk[f === 'sa' ? 'aff' : 'neg'] = e.target.value.trim(); }
   save();
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'upQ') return; UP.q = e.target.value;
+  const at = e.target.selectionStart; upRepaint(); const q = $('#upQ'); if (q) { q.focus(); q.setSelectionRange(at, at); }
 });
 RENDERERS.tourn = renderTourn;

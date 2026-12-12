@@ -268,7 +268,7 @@ input.u,.stack input,.drawer input,.drawer select,.drawer textarea,.addbar input
 .cmeta{display:flex;gap:10px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;margin-top:6px;opacity:.75}
 .cmeta .tag{border:1px solid var(--fg);padding:0 4px}.cmeta .tag.d{background:var(--fg);color:var(--bg)}
 .ctagbig{font-size:18px!important;line-height:1.3}
-.cardtext{font-size:13.5px;line-height:1.6}
+.cardtext{font-size:13.5px;line-height:1.6;font-family:var(--cardfont,Calibri,Carlito,Arial,sans-serif)}
 .cardtext p{margin-bottom:8px}
 :root{--hl:#ffff00}
 .cardtext .sm,.cardkey .sm{font-size:11px;opacity:.78}
@@ -422,7 +422,8 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none!important;tran
 .drawer div > label{display:block}
 .drawer div > label + label{margin-top:14px}
 .drawer div > label > .seg{margin-top:6px}
-.drawer .seg{flex-wrap:wrap}
+.drawer .seg{flex-wrap:wrap;flex:initial;border:none;padding:1px 0 0 1px;max-width:100%}
+.drawer .seg button,.drawer .seg button+button{border:1px solid var(--fg);margin:-1px 0 0 -1px}
 
 /* ---------- a little color ---------- */
 .brand .mark{background:var(--accent)}
@@ -816,7 +817,7 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 @font-face{font-family:"Times New Roman";font-weight:400;font-style:normal;font-display:swap;src:local("Times New Roman"),local("Tinos"),url("fonts/tinos-400.woff2") format("woff2")}
 @font-face{font-family:"Times New Roman";font-weight:700;font-style:normal;font-display:swap;src:local("Times New Roman Bold"),local("Tinos Bold"),url("fonts/tinos-700.woff2") format("woff2")}
 @font-face{font-family:"Times New Roman";font-weight:400;font-style:italic;font-display:swap;src:local("Times New Roman Italic"),local("Tinos Italic"),url("fonts/tinos-400-italic.woff2") format("woff2")}
-.cmcard{background:#fff;color:#000;font-family:"Times New Roman",Times,serif;font-size:11pt;line-height:1.3;padding:18px 22px;border:1px solid #d6d6d6;box-shadow:0 1px 3px rgba(0,0,0,.08);max-width:900px;user-select:text;-webkit-user-select:text;cursor:text}
+.cmcard{background:#fff;color:#000;font-family:var(--cardfont,Calibri,Carlito,Arial,sans-serif);font-size:11pt;line-height:1.3;padding:18px 22px;border:1px solid #d6d6d6;box-shadow:0 1px 3px rgba(0,0,0,.08);max-width:900px;user-select:text;-webkit-user-select:text;cursor:text}
 .cmcard .cm-tag{font-size:13pt;font-weight:700;line-height:1.2;margin:0 0 3px;font-family:inherit;letter-spacing:0;text-transform:none}
 .cmcard .cm-citep{margin:0 0 2px;line-height:1.2}
 .cmcard .cm-cite{font-size:13pt;font-weight:700}
@@ -947,3 +948,46 @@ body:has(.updbanner:not([hidden])) main .view{top:var(--ubh,42px)}
 .stab .stabname{font:inherit;color:inherit;background:transparent;border:none;border-bottom:1px dashed currentColor;padding:0;margin:0;outline:none;min-width:4ch;cursor:text}
 .stab .stabname:focus{border-bottom-style:solid}
 #tlForm label{display:block;margin:0 0 14px}
+@font-face{font-family:"Carlito";font-weight:400;font-style:normal;font-display:swap;src:local("Carlito"),url("fonts/carlito-400.woff2") format("woff2")}
+@font-face{font-family:"Carlito";font-weight:700;font-style:normal;font-display:swap;src:local("Carlito Bold"),url("fonts/carlito-700.woff2") format("woff2")}
+@font-face{font-family:"Carlito";font-weight:400;font-style:italic;font-display:swap;src:local("Carlito Italic"),url("fonts/carlito-400-italic.woff2") format("woff2")}
+.calcount{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.calcount:empty{display:none}
+.calcd{display:flex;align-items:baseline;gap:8px;border:1px solid var(--fg);padding:8px 12px;background:var(--bg);color:var(--fg);text-align:left;cursor:pointer}
+.calcd b{font:600 22px var(--mono)}
+.calcd.now{background:var(--fg);color:var(--bg)}
+.caltogs{display:flex;gap:18px;margin:0 0 10px;font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.caltog{display:flex;align-items:center;gap:6px;cursor:pointer}
+.it.tnm{background:var(--accent,#1a73e8);color:#fff;font-weight:600}
+.it.tnu{border:1px dashed var(--fg);opacity:.85}
+.legend .bar.tnm{background:var(--accent,#1a73e8);border-color:var(--accent,#1a73e8)}
+.legend .bar.tnu{border-style:dashed}
+.tnupbar{flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+.tnupbar select,.tnupbar input{max-width:240px}
+.tnuptable td{vertical-align:top}
+.tnuptable tr.mine td{background:color-mix(in srgb,var(--accent,#1a73e8) 10%,transparent)}
+.tnupd{white-space:nowrap;font:12px var(--mono)}
+.tnupgo{white-space:nowrap;text-align:right}
+.tnupgo .link{margin-left:10px}
+.tnupmon{align-items:center;gap:12px;margin:8px 0}
+.upgrid{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--fg);border-left:1px solid var(--fg)}
+.upcell{min-height:96px;border-right:1px solid var(--fg);border-bottom:1px solid var(--fg);padding:4px;overflow:hidden}
+.upcell.out{opacity:.45}
+.upcell.today .dn{font-weight:700;text-decoration:underline}
+.upcell .it{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;margin-top:2px;padding:1px 4px}
+.upcell .it.mine{background:var(--accent,#1a73e8);color:#fff;border-style:solid}
+html[data-theme=dark] .it.tnm,html[data-theme=dark] .upcell .it.mine{color:#000}
+.fsfiles{border:1px solid var(--fg);padding:8px 12px;margin:0 0 14px}
+.fsfiles .lbl.h{margin-bottom:4px}
+.fsfile{display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+.fsfile:first-of-type{border-top:none}
+.fsfile .ctag{display:flex;align-items:center;gap:6px;font-weight:600}
+.fsfile .link{white-space:nowrap}
+.tnuptable{width:100%;border-collapse:collapse;table-layout:fixed}
+.tnuptable col.c1{width:120px}.tnuptable col.c3{width:180px}.tnuptable col.c4{width:230px}
+.tnuptable th{text-align:left;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:6px 8px;border-bottom:1px solid var(--fg)}
+.tnuptable td{padding:8px;border-bottom:1px solid color-mix(in srgb,var(--fg) 15%,transparent)}
+.tnuptable td b{display:block;overflow:hidden;text-overflow:ellipsis}
+.tnupbar .lbl{margin-right:4px}
+.tnuptab{color:inherit;font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.calcd .lbl{margin-left:4px}

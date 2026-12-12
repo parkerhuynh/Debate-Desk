@@ -325,13 +325,23 @@ function renderCalendar() {
   $('#calTitle').textContent = m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   $('#calSub').textContent = G.connected ? `Calendar · ${G.calendars.length} Google calendar${G.calendars.length === 1 ? '' : 's'}` : 'Calendar · Google not connected';
   const start = new Date(m); start.setDate(1 - m.getDay());
-  const evs = calEvents(), td = today();
+  const evs = calEvents(), td = today(), st = S.settings;
+  const mineOn = st.calMine !== false && typeof tourns === 'function', tabOn = !!st.calTab && typeof UP !== 'undefined';
+  if (tabOn && (!UP.data || UP.key !== upKey())) upLoad();
+  const mine = mineOn ? tourns().filter(t => t.date) : [];
+  const theirs = tabOn && UP.data && UP.key === upKey() ? UP.data.list.filter(x => !upMine(x.id)) : [];
+  const ahead = mineOn ? upAhead().slice(0, 4) : [];
+  $('#calCount').innerHTML = ahead.map(t => `<button class="calcd ${upDays(t) <= 0 ? 'now' : ''}" data-tnid="${t.id}"><b>${upDays(t) > 0 ? upDays(t) : '●'}</b><span>${upDays(t) > 1 ? 'days to ' : upDays(t) === 1 ? 'day to ' : ''}${esc(t.name)}</span><span class="lbl">${esc(upDays(t) > 1 ? upFmt(t.date, t.end) : upCountText(t))}</span></button>`).join('');
+  $('#calTogs').innerHTML = `<label class="caltog"><input type="checkbox" data-caltog="calMine" ${mineOn ? 'checked' : ''}> My tournaments</label><label class="caltog"><input type="checkbox" data-caltog="calTab" ${tabOn ? 'checked' : ''}> Tabroom tournaments${tabOn && st.upState ? ' (' + esc(st.upState) + ')' : ''}</label>`;
   let html = '';
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const day = ymd(d);
     const { tasks, es } = dayItems(day, evs);
+    const tn = d => d.date <= day && day <= (d.end || d.date);
     const items = [
+      ...mine.filter(tn).map(t => `<div class="it tnm" data-tnid="${t.id}" title="${esc(t.name)}">${esc(t.name)}</div>`),
+      ...theirs.filter(x => x.start <= day && day <= x.end).map(x => `<div class="it tnu" data-upinfo="${esc(x.id)}" title="${esc(x.name + ' · ' + [x.city, x.loc].filter(Boolean).join(', '))}">${esc(x.name)}</div>`),
       ...es.filter(e => e.allDay).map(e => `<div class="it ad" data-ev="${esc(e.calendarId)}|${esc(e.id)}">${esc(e.title)}</div>`),
       ...tasks.map(t => `<div class="it tk ${t.done ? 'done' : ''}" data-task="${t.id}" role="button" tabindex="0">${t.time ? `<b>${fmtTime(t.time)}</b>` : ''}${esc(t.title)}</div>`),
       ...es.filter(e => !e.allDay).map(e => `<div class="it" data-ev="${esc(e.calendarId)}|${esc(e.id)}"><b>${fmtTime(hhmm(new Date(e.start)))}</b>${esc(e.title)}</div>`),
@@ -356,7 +366,7 @@ function openDay(day) {
     <div class="lbl">Day</div><h2>${parseYmd(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
     <form id="dayAdd" class="stack" autocomplete="off">
       <input name="title" placeholder="Add a task on this day — Enter">
-      <div class="row2"><input type="time" name="time">${catSeg()}</div>
+      <input type="time" name="time" aria-label="Time (optional)">${catSeg()}
     </form>
     <div><div class="lbl h">Tasks · ${tasks.length}</div><div class="list" id="dayTasks">${tasks.map(taskRow).join('') || '<div class="empty" style="padding:8px 0">None</div>'}</div></div>
     <div><div class="lbl h">Google Calendar · ${es.length}</div>${es.map(eventHtml).join('') || `<div class="empty" style="padding:8px 0">${G.connected ? 'No events' : 'Not connected'}</div>`}</div>`, 'day:' + day);
@@ -1106,7 +1116,7 @@ function applyA11y() {
   h.classList.toggle('hc', !!st.contrast);
   h.classList.toggle('calm', !!st.calm);
   document.body.classList.toggle('full', !!st.full);
-  h.dataset.font = st.font || 'system'; h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
+  h.dataset.font = st.font || 'system'; if (typeof applyCardFont === 'function') applyCardFont(); h.dataset.accent = st.accent || 'blue'; h.dataset.bgc = st.bgc || 'plain';
   const fb = $('#fullBtn'); if (fb) { fb.textContent = st.full ? '⤡ Exit full view' : '⤢ Full view'; fb.setAttribute('aria-pressed', !!st.full); }
 }
 // Full view hides the sidebar so Flow, Card search and every other page use the whole window. Key: F.
@@ -1120,8 +1130,9 @@ function openAppSettings() {
       <label><span class="lbl">Text size</span>${seg('tsize', [['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Larger'], ['1.5', 'Largest']], String(S.settings.textSize || 1))}</label>
       <label><span class="lbl">High contrast (no faded text, thicker lines)</span>${seg('hc', [['off', 'Off'], ['on', 'On']], S.settings.contrast ? 'on' : 'off')}</label>
       <label><span class="lbl">Reduce motion and timer flashing</span>${seg('calm', [['off', 'Off'], ['on', 'On']], S.settings.calm ? 'on' : 'off')}</label>
+      <label><span class="lbl">Card font (how cards look and copy)</span>${seg('cfont', Object.entries(CARD_FONTS).map(([k, v]) => [k, v[0]]), cardFontKey())}</label>
       <label><span class="lbl">Card highlight color</span>${seg('hl', Object.entries(HL_COLORS).map(([k, v]) => [k, v[2]]), hlName())}</label>
-      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–7 switch pages.</p></div>
+      <p class="note" style="margin-top:10px">Everything works from the keyboard: Tab moves between controls, Enter or Space opens things, Esc closes this panel, 1–9 and 0 switch pages.</p></div>
     <div><div class="lbl h">Introduction</div><div class="actions"><button class="btn" data-a="tour">Take the tour</button></div></div>
     <div><div class="lbl h">Layout</div>
       <label><span class="lbl">Font</span>${seg('font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]), S.settings.font || 'system')}</label>
@@ -1154,6 +1165,7 @@ function openAppSettings() {
   segSet('calm', v => { S.settings.calm = v === 'on'; });
   segSet('hl', v => { S.settings.hl = v; });
   segSet('font', v => { S.settings.font = v; });
+  segSet('cfont', v => { S.settings.cardFont = v; applyCardFont(); });
   const pickSwatch = (name, key) => $(`[data-seg=${name}]`, drawer).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.settings[key] = b.dataset.v; $$(`[data-seg=${name}] button`, drawer).forEach(x => x.classList.toggle('on', x === b)); save(); applyA11y(); });
   pickSwatch('accent', 'accent'); pickSwatch('bgc', 'bgc');
   segSet('full', v => { S.settings.full = v === 'on'; if (ui.view === 'map' || ui.view === 'flow') renderView(); });
@@ -1198,10 +1210,18 @@ function bindStatic() {
   $('#calToday').onclick = () => { const n = new Date(); ui.calMonth = new Date(n.getFullYear(), n.getMonth(), 1); moveMonth(0); };
   $('#calGrid').addEventListener('click', e => {
     const tk = e.target.closest('[data-task]'); if (tk) return openTask(tk.dataset.task);
+    const tm = e.target.closest('[data-tnid]'); if (tm) { tu.id = tm.dataset.tnid; return go('tourn'); }
+    const tx = e.target.closest('[data-upinfo]'); if (tx) { const x = upFind(tx.dataset.upinfo); if (x) upInfo(x); return; }
     const ev = e.target.closest('[data-ev]'); if (ev) { const x = findEvent(ev.dataset.ev); if (x) return openDrawer(`<div class="lbl">Google Calendar event</div>${eventHtml(x)}`, 'event'); }
     const c = e.target.closest('[data-day]'); if (c) openDay(c.dataset.day);
   });
 
+  $('#calCount').addEventListener('click', e => { const tm = e.target.closest('[data-tnid]'); if (tm) { tu.id = tm.dataset.tnid; go('tourn'); } });
+  $('#calTogs').addEventListener('change', e => {
+    const k = e.target.dataset.caltog; if (!k) return; S.settings[k] = e.target.checked; save();
+    if (k === 'calTab' && e.target.checked && !S.settings.upState && !S.settings.upCircuit) toast('Showing every state. Pick a state or circuit under Tournaments → Upcoming to see fewer.', 6000);
+    renderCalendar();
+  });
   $('#boardSel').onchange = e => { ui.boardId = e.target.value; ui.sel = null; closeDrawer(); renderMap(); };
   $('#boardNew').onclick = openTemplates;
   $('#boardRen').onclick = () => { const b = curBoard(); const name = prompt('Rename board', b.name); if (name) { b.name = name; save(); renderMap(); } };
@@ -1259,7 +1279,7 @@ function bindStatic() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (drawer.classList.contains('on')) closeDrawer(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (/^[1-9]$/.test(e.key) && VIEWS[e.key - 1]) go(VIEWS[e.key - 1]);
+    if (/^[0-9]$/.test(e.key) && VIEWS[(+e.key || 10) - 1]) go(VIEWS[(+e.key || 10) - 1]);
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFull(); }
     else if (e.key === 'n') { e.preventDefault(); go('tasks'); $('#addTitle').focus(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.view === 'map' && ui.sel) {

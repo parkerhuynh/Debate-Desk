@@ -4,8 +4,8 @@
 const FILE_TYPES = [
   ['1ac', '1AC', ['Plan text', 'Inherency', 'Advantage 1: uniqueness', 'Advantage 1: internal link', 'Advantage 1: impact', 'Advantage 2', 'Solvency', 'Framing']],
   ['da', 'Disad (DA)', ['1NC shell', 'Uniqueness', 'Link', 'Internal link', 'Impact']],
-  ['cp', 'Counterplan (CP)', ['1NC shell', 'Solvency', 'Net benefits', 'Perms/theory']],
-  ['k', 'Kritik (K)', ['1NC shell', 'Link', 'Impact', 'Alternative', 'Perms/theory']],
+  ['cp', 'Counterplan (CP)', ['1NC shell', 'Solvency', 'Net benefits', 'Perms/Theory']],
+  ['k', 'Kritik (K)', ['1NC shell', 'Link', 'Impact', 'Alternative', 'Perms/Theory']],
   ['t', 'Topicality (T)', ['Interpretation', 'Violation', 'Standards', 'Voters']],
   ['theory', 'Theory', ['Interpretation', 'Violation', 'Standards', 'Voters']],
   ['case', 'Case neg', ['Solvency', 'Advantage answers', 'Impact defense', 'Case turns']],
@@ -18,6 +18,7 @@ const ftype = k => FILE_TYPES.find(t => t[0] === k) || FILE_TYPES[FILE_TYPES.len
 function renderFileCheck() {
   const el = $('#fileCheck'); if (!el) return;
   S.fileLists = S.fileLists || [];
+  for (const l of S.fileLists) for (const p of l.parts || []) if (p.text === 'Perms/theory') p.text = 'Perms/Theory';
   const sel = ui.fcType || 'da';
   el.innerHTML = `<div class="group fcwrap"><div class="lbl"><span>File checklist</span><span>${S.fileLists.length || ''}</span></div>
     <div class="fcnew">

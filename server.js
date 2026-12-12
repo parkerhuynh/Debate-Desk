@@ -477,6 +477,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/tabroom/round' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabRound(b.tourn, b.round)); }
   if (p === '/api/tabroom/results' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabResults(b.tourn, b.round)); }
   if (p === '/api/tabroom/entries' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabEntries(b.tourn, b.event)); }
+  if (p === '/api/tabroom/upcoming' && m === 'GET') return send(res, 200, await tabUpcoming(u.searchParams.get('state'), u.searchParams.get('circuit')));
   if (p === '/api/tabroom/status' && m === 'GET') return send(res, 200, tabStatus());
   if (p === '/api/tabroom/signin' && m === 'POST') { const b = await readBody(req); return send(res, 200, await tabSignIn(b.user, b.pass)); }
   if (p === '/api/tabroom/signout' && m === 'POST') return send(res, 200, tabSignOut());
@@ -1055,6 +1056,43 @@ async function tabRound(tid, rid) {
   }
   return { pairs, flip, elim: /elimination round|this round is the final/i.test(h) };
 }
+// Upcoming tournaments: Tabroom's public front page, by state or circuit. Kept for an hour per filter.
+const tabUpCache = new Map();
+function tabUpParse(h) {
+  const tb = (h.match(/<table\b[^>]*id="tournlist"[\s\S]*?<\/table>/) || [''])[0];
+  const out = [], seen = new Set();
+  for (const tr of ((tb.match(/<tbody[\s\S]*?<\/tbody>/) || [''])[0].match(/<tr\b[\s\S]*?<\/tr>/g) || [])) {
+    const td = [...tr.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)];
+    if (td.length < 4) continue;
+    const id = (tr.match(/tourn_id=(\d+)/) || [])[1]; if (!id || seen.has(id)) continue; seen.add(id);
+    const key = (td[0][1].match(/data-text="(\d{4})-(\d+)/) || []), wk = +key[2] || 0;
+    const ds = stripTags(td[0][2]).split(/\s*-\s*/).map(x => x.match(/(\d{1,2})\/(\d{1,2})/)).filter(Boolean);
+    if (!ds.length || !key[1]) continue;
+    let y = +key[1]; const m0 = +ds[0][1];
+    if (m0 === 12 && wk <= 2) y--; else if (m0 === 1 && wk >= 50) y++; // the sort key counts weeks, which can spill across new year
+    const iso = (yy, m, d) => `${yy}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const start = iso(y, m0, +ds[0][2]), e = ds[ds.length - 1], end = iso(+e[1] < m0 ? y + 1 : y, +e[1], +e[2]);
+    const mode = (stripTags((td[4] || [])[2] || '').match(/\b([OPH])\b/) || [])[1] || '';
+    const reg = stripTags((td[5] || [])[2] || '').replace(/\s+/g, ' ').trim();
+    out.push({ id, name: stripTags(td[1][2]), start, end, city: stripTags(td[2][2]), loc: stripTags(td[3][2]), mode: { O: 'Online', P: 'In person', H: 'Hybrid' }[mode] || '', reg });
+  }
+  return out;
+}
+function tabUpOptions(h, name) {
+  const s = (h.match(new RegExp(`<select\\b[^>]*name="${name}"[\\s\\S]*?<\\/select>`)) || [''])[0];
+  return [...s.matchAll(/<option\b[^>]*value="([^"]+)"[^>]*>([\s\S]*?)<\/option>/g)].map(m => [m[1], stripTags(m[2])]).filter(o => o[1]);
+}
+async function tabUpcoming(state, circuit) {
+  state = /^[A-Z]{2}(-[A-Z]{2,3})?$/.test(String(state || '')) ? state : ''; circuit = /^\d{1,5}$/.test(String(circuit || '')) ? String(circuit) : '';
+  const k = state + '|' + circuit, c = tabUpCache.get(k);
+  if (c && Date.now() - c.at < 3600000) return c.v;
+  const g = await tabGet(`/index/index.mhtml?state=${state}&country=&circuit_id=${circuit}&year=0`, { jar: {} }); // public page: no sign-in sent
+  if (g.error) return c ? c.v : g;
+  const list = tabUpParse(g.html);
+  if (!list.length) return { error: 'Couldn’t read Tabroom’s tournament list.' };
+  const v = { list, states: tabUpOptions(g.html, 'state'), circuits: tabUpOptions(g.html, 'circuit_id'), at: Date.now() };
+  tabUpCache.set(k, { at: Date.now(), v }); return v;
+}
 // A table's header names and body rows (cells as HTML).
 function tabTable(h, want) {
   for (const tb of h.match(/<table\b[\s\S]*?<\/table>/g) || []) {
@@ -1395,7 +1433,7 @@ function runSearch(q, pos, kind, folder) {
         out.push({ type: 'card', score: score + (f.mtime / 1e13), file, name: f.name, ci, tag: c.tag, cite: c.cite, author: c.author, block: c.block, hat: c.hat, pocket: c.pocket, pos: c.pos, snippet: snippet(c.text.replace(/[\u0001\u0002]/g, ''), terms.find(t => has(c.text, t))) });
       });
     }
-    if (kind !== 'cards') {
+    { // whole files: in the results for Files and All, and always in their own list on top
       if (pos && f.pos !== pos) continue;
       let score = 0;
       for (const t of terms) { const s = (has(f.name, t) ? 8 : 0) + (has(file, t) ? 2 : 0) + (has(f.text, t) ? 1 : 0); if (!s) { score = -1; break; } score += s; }
@@ -1404,7 +1442,9 @@ function runSearch(q, pos, kind, folder) {
     }
   }
   out.sort((a, b) => b.score - a.score);
-  return { results: out.slice(0, 150), total: out.length };
+  const files = out.filter(x => x.type === 'file'), rest = kind === 'cards' ? out.filter(x => x.type === 'card') : kind === 'files' ? files : out.filter(x => x.type === 'card');
+  if (kind === 'files') return { results: files.slice(0, 150), total: files.length };
+  return { results: rest.slice(0, 150), total: rest.length, files: files.slice(0, 40), fileTotal: files.length };
 }
 function searchCard(file, ci) {
   const f = loadSearchIdx().files[file]; if (!f || !f.cards) return null;

@@ -3,6 +3,18 @@
 // (emphasis when underlined), 4 highlighted; "\n" in a run's text starts a new paragraph.
 // cardBox() draws it in a white box you can select and copy; cardClipboard() is what Copy card puts on the clipboard.
 const CARD_PT = { tag: 13, cite: 13, citeRest: 11, under: 11, small: 8 };
+// The font cards show and copy in (Settings → Card font). Calibri by default, like most debaters' Verbatim.
+const CARD_FONTS = {
+  calibri: ['Calibri', "Calibri,Carlito,'Segoe UI',Arial,sans-serif"],
+  times: ['Times New Roman', "'Times New Roman',Times,serif"],
+  arial: ['Arial', 'Arial,Helvetica,sans-serif'],
+  cambria: ['Cambria', 'Cambria,Georgia,serif'],
+  georgia: ['Georgia', 'Georgia,serif'],
+  garamond: ['Garamond', "Garamond,'EB Garamond',Georgia,serif"],
+};
+const cardFontKey = () => CARD_FONTS[(S.settings || {}).cardFont] ? S.settings.cardFont : 'calibri';
+const cardFontStack = () => CARD_FONTS[cardFontKey()][1];
+function applyCardFont() { document.documentElement.style.setProperty('--cardfont', cardFontStack()); }
 
 function cardParas(runs) {
   const paras = [[]];
@@ -47,7 +59,7 @@ function cardBox(card, opts = {}) {
 }
 function cardClipboard(card) {
   const runs = card.runs && card.runs.length ? card.runs : runsFromMarked(card.text);
-  const font = 'font-family:\'Times New Roman\',Times,serif;';
+  const font = 'font-family:' + cardFontStack().replace(/'/g, '"').replace(/"/g, "'") + ';';
   const html = `<div style="${font}"><h4 style="${font}font-size:${CARD_PT.tag}pt;font-weight:bold;margin:0">${esc(card.tag || '')}</h4>`
     + (citeRunsOf(card).length ? `<p style="${font}margin:0">${cardCiteHTML(card, true)}</p>` : '')
     + cardParas(runs).map(p => `<p style="${font}margin:0">${p.map(r => cardRun(r, true)).join('')}</p>`).join('') + '</div>';
