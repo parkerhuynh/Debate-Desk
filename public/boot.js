@@ -32,6 +32,7 @@
 #boot .bt-logo>svg:first-child{width:100%;height:100%;display:block;overflow:visible}
 #boot .bt-lb{fill:#000;stroke:rgba(255,255,255,.22);stroke-width:6}
 #boot .bt-lf{fill:#fff}
+html[data-logo=blue] #boot .bt-lb{fill:#0a84ff}html[data-logo=blue] #boot .bt-ac{fill:#000}
 #boot .bt-ac{fill:#0a84ff;animation:btAc .7s .55s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes btLogo{from{opacity:0;transform:scale(.6);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
 @keyframes btAc{from{transform:translateY(-120px);opacity:0}to{transform:none;opacity:1}}
