@@ -1,4 +1,11 @@
 [
+  { "v": "2.3.0", "date": "2026-12-12", "items": [
+    "Podium is in beta: the first time you open it, a one-time notice says so. Keep your own copies of anything important.",
+    "Judge prefs (page 5): one pref sheet per tournament. Paste the judge list, then put judges in tiers (as many as you like, with the tournament's limits checked) or rank them in order for ordinals. All judges keeps every judge you've preffed, where you put them, and your notes and tags. Team sync shares them with your partner.",
+    "Card search uses openCaselist now, with no AI: download seasons of the openCaselist archive once and search them offline, or sign in with Tabroom to search a caselist live. Logos and Haku are gone.",
+    "Drills: new Card drills, real cards where each one is its own exercise and the highlighting is part of it (read only the green, then only the yellow). ← → move between them.",
+    "Sidebar: Tournaments and Flow each have their own section, like Plan, Research and Practice, and the pages are numbered 1, 2, 3… straight down from the top. The number keys follow the same order (1 to 9, then 0 for the tenth), and so does the tour."
+  ]},
   { "v": "2.2.5", "date": "2026-12-12", "items": [
     "Sidebar: pages are grouped under Plan, Research and Practice, and the shortcut numbers stay hidden until you point at a page. The number keys still work."
   ]},
